@@ -23,15 +23,20 @@ async function getMyProfile(req, res) {
   return ok(res, { profile });
 }
 
-// Req 6: Get directory of all GUC students
+
+
+// Req 6 & 7: Get directory of all GUC students with search functionality
 async function getStudentsDirectory(req, res, next) {
   try {
-    const students = await userService.getAllStudents();
+    const searchQuery = req.query.search; 
+    const students = await userService.getAllStudents(searchQuery);
     return ok(res, { students });
   } catch (error) {
     next(error);
   }
 }
+
+
 
 module.exports = { 
   getMyProfile, 
