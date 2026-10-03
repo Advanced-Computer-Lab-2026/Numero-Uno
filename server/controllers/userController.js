@@ -33,7 +33,24 @@ async function getStudentsDirectory(req, res, next) {
   }
 }
 
+// Req 9: Handle the request to get a single student's details
+async function getStudentDetails(req, res, next) {
+  try {
+    const studentId = req.params.id; // Extract the ID from the URL (e.g., /students/12345)
+    const student = await userService.getStudentById(studentId);
+    
+    if (!student) {
+      return res.status(404).json({ success: false, message: 'Student not found' });
+    }
+    
+    return ok(res, { student });
+  } catch (error) {
+    next(error);
+  }
+}
+
 module.exports = { 
   getMyProfile, 
-  getStudentsDirectory 
+  getStudentsDirectory,
+  getStudentDetails
 };
