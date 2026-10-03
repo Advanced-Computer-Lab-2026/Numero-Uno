@@ -5,6 +5,7 @@
 require('dotenv').config({ quiet: true });
 const mongoose = require('mongoose');
 const User = require('./models/User');
+const Notification = require('./models/Notification');
 const { ROLES } = require('./constants/roles');
 
 const PASSWORD = process.env.SEED_PASSWORD || 'Password123!';
@@ -125,6 +126,52 @@ async function upsertUser(data) {
   return user;
 }
 
+// Sample inbox contents (Req 5), keyed by account email. `hoursAgo` only spreads out the timestamps so
+// the newest-first order is visible; `read` is the state the sample starts in.
+// Mariam Khaled deliberately has none, so the empty state can be seen.
+const sampleNotifications = {
+  'ahmed.hassan@student.guc.edu.eg': [
+    { message: 'Welcome to the University Scheduling System. Your account is ready to use.', type: 'general', read: true, hoursAgo: 72 },
+    { message: 'Course registration for next semester opens on Sunday. Check your schedule status on your profile.', type: 'announcement', read: false, hoursAgo: 30 },
+    { message: 'Your advisor has updated your advising notes.', type: 'general', read: false, hoursAgo: 5 },
+    { message: 'Reminder: please review your academic standing before your next advising meeting.', type: 'general', read: true, hoursAgo: 48 },
+    { message: 'The advising schedule for Winter 2026 has been published.', type: 'announcement', read: false, hoursAgo: 1 },
+  ],
+  'rana.wael@student.guc.edu.eg': [
+    { message: 'Welcome to the University Scheduling System. Your account is ready to use.', type: 'general', read: true, hoursAgo: 96 },
+    { message: 'Registration for elective courses opens next week.', type: 'announcement', read: false, hoursAgo: 12 },
+  ],
+  'nadia.farouk@guc.edu.eg': [
+    { message: 'You have been assigned two advisees for Winter 2026.', type: 'general', read: true, hoursAgo: 120 },
+    { message: 'The advising schedule for Winter 2026 has been published.', type: 'announcement', read: false, hoursAgo: 2 },
+    { message: 'Reminder: advising meetings begin next week.', type: 'general', read: false, hoursAgo: 20 },
+  ],
+  'tarek.zaki@guc.edu.eg': [
+    { message: 'The advising schedule for Winter 2026 has been published.', type: 'announcement', read: false, hoursAgo: 3 },
+  ],
+  'mona.ibrahim@guc.edu.eg': [
+    { message: 'Welcome to the University Scheduling System. Your account is ready to use.', type: 'general', read: true, hoursAgo: 150 },
+  ],
+};
+
+// Matched by (recipient, message) so re-running updates in place instead of duplicating. Re-running also
+// puts each sample back to its starting read/unread state, which makes "mark as read" easy to retest.
+async function seedNotifications() {
+  for (const [email, items] of Object.entries(sampleNotifications)) {
+    const recipient = await User.findOne({ email });
+    if (!recipient) continue;
+    for (const { hoursAgo, ...item } of items) {
+      const existing = await Notification.findOne({ recipient: recipient._id, message: item.message });
+      if (existing) {
+        existing.set(item);
+        await existing.save();
+      } else {
+        await Notification.create({ ...item, recipient: recipient._id, createdAt: new Date(Date.now() - hoursAgo * 3600 * 1000) });
+      }
+    }
+  }
+}
+
 async function seed() {
   if (!process.env.MONGO_URI) throw new Error('MONGO_URI is not set. See server/.env.example.');
   if (process.env.NODE_ENV === 'production') throw new Error('Refusing to seed in production.');
@@ -139,9 +186,11 @@ async function seed() {
     await upsertUser({ ...student, advisor: savedAdvisors[advisorIndex]._id });
   }
   for (const student of otherStudents) await upsertUser(student);
+  await seedNotifications();
 
   const counts = await User.aggregate([{ $group: { _id: '$role', n: { $sum: 1 } } }]);
   console.log('Seeded users by role:', Object.fromEntries(counts.map((c) => [c._id, c.n])));
+  console.log('Sample notifications: ahmed.hassan has 5 (3 unread); mariam.khaled has none (empty state).');
   console.log(`All seeded accounts use the password: ${PASSWORD}`);
   console.log('Try: ahmed.hassan@student.guc.edu.eg (advising student), nadia.farouk@guc.edu.eg (advisor),');
   console.log('     tarek.zaki@guc.edu.eg (coordinator), mona.ibrahim@guc.edu.eg (administrator),');

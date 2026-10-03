@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import './ui.css'
 
 const VARIANTS = ['primary', 'secondary', 'destructive', 'link']
+const SIZES = ['md', 'sm']
 
 // Reassuring text for actions that may be slow, used when `loadingStages` is simply `true`.
 const DEFAULT_LOADING_STAGES = [
@@ -35,8 +36,11 @@ function useReachedStages(loading, stages) {
 //   loadingStages  — optional, for slow actions: `true` swaps the label to "Still working..." after 4s and
 //                    "Almost there..." after 8s; or pass your own array of { after: ms, text }
 // With no loadingText the button falls back to a small spinner next to its normal label.
+// `size` is 'md' (the default) or 'sm', the compact version for buttons that sit in a header, a toolbar or
+// a list row.
 function Button({
   variant = 'primary',
+  size = 'md',
   type = 'button',
   loading = false,
   loadingText,
@@ -53,6 +57,7 @@ function Button({
   const classes = [
     'button',
     VARIANTS.includes(variant) && variant !== 'primary' ? `button-${variant}` : '',
+    SIZES.includes(size) && size !== 'md' ? `button-${size}` : '',
     block ? 'button-block' : '',
     className,
   ]
