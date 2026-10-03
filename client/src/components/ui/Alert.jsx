@@ -4,6 +4,7 @@ const TONES = {
   error: { className: 'message-error', role: 'alert' },
   success: { className: 'message-success', role: 'status' },
   info: { className: 'message-info', role: 'status' },
+  warning: { className: 'message-warning', role: 'status' },
 }
 
 // Inline feedback banner for the result of an action. Errors are announced immediately by screen readers.

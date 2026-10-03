@@ -134,9 +134,40 @@
   }
 }
 
+.app-header-main {
+  display: flex;
+  align-items: center;
+  gap: 8px 24px;
+  min-width: 0;
+}
+
 .app-header-title {
   font-weight: 500;
   color: var(--text-h);
+}
+
+.app-nav {
+  display: flex;
+  gap: 8px;
+
+  /* Links look like plain text until hovered; the current page is marked with weight and underline. */
+  .button.button-link {
+    padding: 4px 8px;
+    color: var(--text);
+    font-size: 15px;
+    text-decoration: none;
+
+    &:hover:not(:disabled) {
+      color: var(--text-h);
+    }
+    &[aria-current='page'] {
+      color: var(--text-h);
+      text-decoration: underline;
+      text-decoration-color: var(--accent);
+      text-decoration-thickness: 2px;
+      text-underline-offset: 6px;
+    }
+  }
 }
 
 .app-header-user {
@@ -157,10 +188,14 @@
     padding: 12px 16px;
   }
   .app-header-title {
-    display: none; /* the user's name and Log out matter more than the app name on a phone */
+    display: none; /* the links, the user's name and Log out matter more than the app name on a phone */
   }
+  .app-header {
+    flex-wrap: wrap;
+  }
+  /* The links and the user's name don't fit side by side on a narrow phone; the user row drops below. */
   .app-header-user {
-    flex: 1;
+    flex: 1 1 200px;
     justify-content: space-between;
   }
 }
@@ -179,4 +214,10 @@
     margin: 0;
     overflow-wrap: anywhere;
   }
+}
+
+/* Secondary line under a value, e.g. the advisor's email under their name. */
+.details-meta {
+  display: block;
+  font-size: 14px;
 }

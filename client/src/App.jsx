@@ -1,32 +1,50 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useSession } from './auth/useSession'
 import AppHeader from './components/AppHeader'
 import HomePage from './pages/HomePage'
 import LoginPage from './pages/LoginPage'
+import ProfilePage from './pages/ProfilePage'
 import './App.css'
 
 // The auth gate: signed-out users only ever get the login page, signed-in users get the header
-// (with Log out) around whichever page is showing.
+// (with its links and Log out) around whichever page is showing. Pages are switched with plain state
+// rather than a router; the header links are the way between them.
 function App() {
   const { session, signIn, signOut } = useSession()
-  const [logoutNotice, setLogoutNotice] = useState('')
+  // What the login screen shows above the form after being sent back to it: { tone, message } or null.
+  const [loginNotice, setLoginNotice] = useState(null)
+  const [page, setPage] = useState('home')
 
   const handleLoggedIn = (newSession) => {
-    setLogoutNotice('')
+    setLoginNotice(null)
+    setPage('home')
     signIn(newSession)
   }
 
   const handleLogout = () => {
     signOut()
-    setLogoutNotice('You have been logged out.')
+    setLoginNotice({ tone: 'success', message: 'You have been logged out.' })
   }
 
-  if (!session) return <LoginPage onLoggedIn={handleLoggedIn} initialNotice={logoutNotice} />
+  // A page's request came back 401: the token expired or the account was deactivated.
+  const handleSessionExpired = useCallback(
+    (message) => {
+      signOut()
+      setLoginNotice({ tone: 'warning', message })
+    },
+    [signOut],
+  )
+
+  if (!session) return <LoginPage onLoggedIn={handleLoggedIn} initialNotice={loginNotice} />
 
   return (
     <>
-      <AppHeader user={session.user} onLogout={handleLogout} />
-      <HomePage user={session.user} />
+      <AppHeader user={session.user} currentPage={page} onNavigate={setPage} onLogout={handleLogout} />
+      {page === 'profile' ? (
+        <ProfilePage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
+      ) : (
+        <HomePage user={session.user} />
+      )}
     </>
   )
 }
