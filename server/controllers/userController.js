@@ -1,17 +1,3 @@
-// const profileService = require('../services/profileService');
-// const { ok } = require('../utils/response');
-
-// // Reads only req.user (set by `authenticate` from the verified token). Params, query and body are
-// // deliberately ignored, so a client can never ask for another user's profile.
-// async function getMyProfile(req, res) {
-//   const profile = await profileService.getOwnProfile(req.user);
-//   return ok(res, { profile });
-// }
-
-// module.exports = { getMyProfile };
-
-
-
 const profileService = require('../services/profileService');
 const userService = require('../services/userService');
 const { ok } = require('../utils/response');
@@ -23,20 +9,29 @@ async function getMyProfile(req, res) {
   return ok(res, { profile });
 }
 
-
-
-// Req 6 & 7: Get directory of all GUC students with search functionality
+// Req 6, 7 & 8: Get directory of all GUC students with search and filter functionality
 async function getStudentsDirectory(req, res, next) {
   try {
     const searchQuery = req.query.search; 
-    const students = await userService.getAllStudents(searchQuery);
+    
+    // Extract all allowed filters from the URL
+    const filters = {
+      role: req.query.role,
+      advisor: req.query.advisor,
+      major: req.query.major,
+      currentSemester: req.query.currentSemester,
+      academicStanding: req.query.academicStanding,
+      scheduleStatus: req.query.scheduleStatus,
+      blockingStep: req.query.blockingStep,
+      isActive: req.query.isActive
+    };
+
+    const students = await userService.getAllStudents(searchQuery, filters);
     return ok(res, { students });
   } catch (error) {
     next(error);
   }
 }
-
-
 
 module.exports = { 
   getMyProfile, 
