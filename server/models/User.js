@@ -22,6 +22,13 @@ const userSchema = new mongoose.Schema(
     role: { type: String, enum: Object.values(ROLES), required: true, index: true },
     isActive: { type: Boolean, default: true },
 
+    // --- Password reset (Req 2) ---
+    // Only a bcrypt hash of the emailed OTP is stored, never the code itself. All three fields are
+    // cleared once the OTP is used, expires, runs out of attempts, or is replaced by a new request.
+    resetOtpHash: { type: String, select: false },
+    resetOtpExpires: { type: Date, select: false },
+    resetOtpAttempts: { type: Number, default: 0, select: false },
+
     // --- Students only (Req 4 profile + the "Evaluation DB" sheet) ---
     // The student type (normal vs advising) is the role itself, so it is not duplicated here.
     studentId: { type: String, trim: true, unique: true, sparse: true },
@@ -60,6 +67,9 @@ userSchema.methods.comparePassword = function (plainPassword) {
 userSchema.set('toJSON', {
   transform: (_doc, ret) => {
     delete ret.password;
+    delete ret.resetOtpHash;
+    delete ret.resetOtpExpires;
+    delete ret.resetOtpAttempts;
     delete ret.__v;
     return ret;
   },
