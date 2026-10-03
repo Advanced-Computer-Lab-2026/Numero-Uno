@@ -8,10 +8,10 @@ import Button from '../components/ui/Button'
 // The signed-out area. It switches between three views with plain state, so every step has an
 // explicit button back to the previous one (no reliance on the browser back button):
 //   login -> request a code -> enter code + new password -> login (with a success notice)
-function LoginPage({ onLoggedIn }) {
+function LoginPage({ onLoggedIn, initialNotice = '' }) {
   const [view, setView] = useState('login')
   const [resetEmail, setResetEmail] = useState('')
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = useState(initialNotice)
 
   // When the view changes the button that was clicked disappears; put focus on the new heading
   // (skipping the first render) so keyboard and screen-reader users start at the top of the new view.
