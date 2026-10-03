@@ -1,4 +1,5 @@
 const authService = require('../services/authService');
+const passwordResetService = require('../services/passwordResetService');
 const { ok } = require('../utils/response');
 
 // Thin by design: parse the request, call the service, wrap the result.
@@ -7,4 +8,14 @@ async function login(req, res) {
   return ok(res, result);
 }
 
-module.exports = { login };
+async function forgotPassword(req, res) {
+  const result = await passwordResetService.requestReset(req.body ?? {});
+  return ok(res, result);
+}
+
+async function resetPassword(req, res) {
+  const result = await passwordResetService.resetPassword(req.body ?? {});
+  return ok(res, result);
+}
+
+module.exports = { login, forgotPassword, resetPassword };

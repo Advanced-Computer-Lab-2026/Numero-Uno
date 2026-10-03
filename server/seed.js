@@ -82,6 +82,22 @@ const otherStudents = [
     enrollmentStatus: 'Enrolled',
     scheduleStatus: 'Not submitted',
   },
+  // Dedicated account for trying password reset (Req 2), so demo accounts keep their known password.
+  // Re-running the seed puts its password back and discards any unused reset code.
+  {
+    fullName: 'Reset Tester',
+    email: 'reset.tester@student.guc.edu.eg',
+    role: ROLES.NORMAL_STUDENT,
+    studentId: '58-2004',
+    gpa: 2.0,
+    faculty: 'MET',
+    major: 'CS',
+    currentSemester: 3,
+    academicStanding: 'Good Standing',
+    studyGroup: 'G2',
+    enrollmentStatus: 'Enrolled',
+    scheduleStatus: 'Not submitted',
+  },
   {
     fullName: 'Inactive Student',
     email: 'inactive.student@student.guc.edu.eg',
@@ -103,6 +119,8 @@ const otherStudents = [
 async function upsertUser(data) {
   const user = (await User.findOne({ email: data.email })) ?? new User();
   user.set({ isActive: true, ...data, password: PASSWORD });
+  // Drop any reset code left over from earlier testing (the fields are select:false, so unset explicitly).
+  user.set({ resetOtpHash: undefined, resetOtpExpires: undefined, resetOtpAttempts: 0 });
   await user.save();
   return user;
 }
@@ -128,6 +146,7 @@ async function seed() {
   console.log('Try: ahmed.hassan@student.guc.edu.eg (advising student), nadia.farouk@guc.edu.eg (advisor),');
   console.log('     tarek.zaki@guc.edu.eg (coordinator), mona.ibrahim@guc.edu.eg (administrator),');
   console.log('     inactive.student@student.guc.edu.eg (should be rejected as inactive).');
+  console.log('Password reset: reset.tester@student.guc.edu.eg (the code arrives as an Ethereal preview URL in the server console).');
 }
 
 seed()

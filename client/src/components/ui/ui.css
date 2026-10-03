@@ -1,0 +1,144 @@
+/* Styles for the shared components in this folder (see frontend-design-system).
+   Base look (.button, .field, .message, .field-error) lives in App.css so Button/FormField/Alert match
+   the login screen exactly; this file only adds what those classes don't cover. Variant selectors are
+   doubled (.button.button-x) so they win over App.css regardless of CSS load order. */
+
+:root {
+  --success: #067647;
+  --success-bg: #ecfdf3;
+  --success-border: #75e0a7;
+  --link: #7e22ce; /* darker shade of the accent: the accent itself is too light for small link text on white */
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --success: #75e0a7;
+    --success-bg: rgba(6, 118, 71, 0.2);
+    --success-border: rgba(117, 224, 167, 0.5);
+    --link: var(--accent);
+  }
+}
+
+/* --- Button --- */
+.button.button-secondary {
+  color: var(--text-h);
+  background: transparent;
+  border-color: var(--input-border);
+}
+.button.button-secondary:hover:not(:disabled) {
+  background: var(--code-bg);
+  border-color: var(--input-border);
+}
+
+.button.button-destructive {
+  color: #fff;
+  background: #b42318; /* solid in both themes: --error turns pale in dark mode, which white text can't sit on */
+}
+.button.button-destructive:hover:not(:disabled) {
+  border-color: var(--error-border);
+}
+
+.button.button-link {
+  padding: 8px 4px; /* a larger tap target on phones */
+  color: var(--link);
+  background: transparent;
+  border-color: transparent;
+  font-size: 15px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.button.button-link:hover:not(:disabled) {
+  border-color: transparent;
+  text-decoration-thickness: 2px;
+}
+
+.button-block {
+  width: 100%;
+}
+
+/* Link-style buttons sit centred under a form's main action instead of stretching full width. */
+.form > .button.button-link,
+.page-link {
+  align-self: center;
+}
+.page-link {
+  margin: 18px 0 0; /* same gap as between a form's own controls */
+  text-align: center;
+}
+.form-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 24px;
+}
+
+/* Spinner shown inside a loading button. */
+.button-spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 8px;
+  vertical-align: -2px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: button-spin 0.7s linear infinite;
+}
+@keyframes button-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .button-spinner {
+    animation-duration: 2s;
+  }
+}
+
+/* --- Input (used inside FormField) --- */
+.input {
+  font: inherit;
+  padding: 10px 12px;
+  color: var(--text-h);
+  background: var(--bg);
+  border: 1px solid var(--input-border);
+  border-radius: 8px;
+}
+.input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.input[aria-invalid='true'] {
+  border-color: var(--error);
+}
+.input:disabled {
+  opacity: 0.6;
+}
+
+/* --- FormField --- */
+.field-hint {
+  margin: 0;
+  font-size: 14px;
+}
+
+/* --- Alert --- */
+/* Long addresses (name.surname@student.guc.edu.eg) have no break points; don't let them widen the card. */
+.card .subtitle,
+.message {
+  overflow-wrap: anywhere;
+}
+
+/* An alert placed directly in a card (outside a .form) needs its own gap below it. */
+.card > .message {
+  margin: 0 0 16px;
+}
+.message.message-success {
+  color: var(--success);
+  background: var(--success-bg);
+  border: 1px solid var(--success-border);
+}
+.message.message-info {
+  color: var(--text-h);
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+}
