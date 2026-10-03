@@ -41,6 +41,7 @@ const userSchema = new mongoose.Schema(
     enrollmentStatus: { type: String, trim: true },
     advisor: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     scheduleStatus: { type: String, trim: true },
+    blockingStep: { type: String, trim: true },
   },
   { timestamps: true },
 );
