@@ -7,3 +7,7 @@ const ROLE_LABELS = {
 }
 
 export const roleLabel = (role) => ROLE_LABELS[role] ?? role
+
+const STUDENT_ROLES = ['normal_student', 'advising_student']
+
+export const isStudentRole = (role) => STUDENT_ROLES.includes(role)

@@ -33,7 +33,7 @@ describe('logout', () => {
 
     expect(localStorage.getItem(STORAGE_KEY)).toBeNull()
     expectLoginScreen()
-    expect(screen.getByText('You have been logged out.')).toBeInTheDocument()
+    expect(screen.getByText('You have been logged out.')).toHaveClass('message-success')
     expect(screen.queryByText('You are logged in.')).not.toBeInTheDocument()
   })
 })
