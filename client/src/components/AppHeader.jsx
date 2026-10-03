@@ -2,11 +2,12 @@ import Button from './ui/Button'
 
 const NAV_ITEMS = [
   { page: 'home', label: 'Home' },
+  { page: 'notifications', label: 'Notifications' },
   { page: 'profile', label: 'My profile' },
 ]
 
 // The bar shown on every authenticated screen: where you are, how to get elsewhere, who is signed in,
-// and the way out. Later requirements (notifications, ...) add their links to NAV_ITEMS.
+// and the way out. Later requirements add their links to NAV_ITEMS.
 function AppHeader({ user, currentPage, onNavigate, onLogout }) {
   return (
     <header className="app-header">
@@ -29,7 +30,7 @@ function AppHeader({ user, currentPage, onNavigate, onLogout }) {
         <span className="app-header-name" title={user.fullName}>
           {user.fullName}
         </span>
-        <Button variant="secondary" onClick={onLogout}>
+        <Button variant="secondary" size="sm" onClick={onLogout}>
           Log out
         </Button>
       </div>

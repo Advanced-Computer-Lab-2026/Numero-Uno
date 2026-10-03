@@ -3,6 +3,7 @@ import { useSession } from './auth/useSession'
 import AppHeader from './components/AppHeader'
 import HomePage from './pages/HomePage'
 import LoginPage from './pages/LoginPage'
+import NotificationsPage from './pages/NotificationsPage'
 import ProfilePage from './pages/ProfilePage'
 import './App.css'
 
@@ -40,11 +41,13 @@ function App() {
   return (
     <>
       <AppHeader user={session.user} currentPage={page} onNavigate={setPage} onLogout={handleLogout} />
-      {page === 'profile' ? (
+      {page === 'profile' && (
         <ProfilePage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
-      ) : (
-        <HomePage user={session.user} />
       )}
+      {page === 'notifications' && (
+        <NotificationsPage token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {page === 'home' && <HomePage user={session.user} />}
     </>
   )
 }
