@@ -41,6 +41,7 @@ const toDto = (course) => ({
     .sort((a, b) => MAJORS.indexOf(a.major) - MAJORS.indexOf(b.major)),
   seasons: [...course.seasons].sort(inOrderOf(SEASONS)),
   prerequisites: course.prerequisites
+    .filter(Boolean) // a link to a course deleted at the same moment no longer resolves (Req 21)
     .map((p) => ({ id: p.id, code: p.code, name: p.name }))
     .sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true })),
   createdAt: course.createdAt,
@@ -232,10 +233,41 @@ async function updateCourse(id, body) {
   return toDto(course);
 }
 
+// "CSEN 202", "CSEN 202 and CSEN 301", "CSEN 202, CSEN 301 and DMET 502"
+const listInWords = (items) =>
+  items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+
+// Req 21: an Administrator deletes a course. It stays while other courses list it as a prerequisite: the
+// admin removes it from them first (Req 20), so nothing changes silently. Returns what was deleted.
+// When course offerings exist (Req 22+), a course that has offerings must be blocked here in the same way.
+async function deleteCourse(id) {
+  if (!OBJECT_ID.test(String(id))) throw new AppError(404, NOT_FOUND);
+
+  const course = await Course.findById(id).select('code');
+  if (!course) throw new AppError(404, NOT_FOUND);
+
+  const dependents = await Course.find({ prerequisites: course._id })
+    .collation(LIST_COLLATION)
+    .sort({ code: 1 })
+    .select('code');
+  if (dependents.length > 0) {
+    throw new AppError(
+      409,
+      `${course.code} is a prerequisite of ${listInWords(dependents.map((d) => d.code))}. Remove it from ${
+        dependents.length === 1 ? 'that course' : 'those courses'
+      } first.`,
+    );
+  }
+
+  const { deletedCount } = await Course.deleteOne({ _id: course._id });
+  if (deletedCount === 0) throw new AppError(404, NOT_FOUND); // deleted by another request a moment ago
+  return { id: course.id, code: course.code };
+}
+
 // The whole catalogue, by code (CSEN 102 before CSEN 1001), each with its prerequisites' codes and names.
 async function listCourses() {
   const courses = await Course.find().collation(LIST_COLLATION).sort({ code: 1 }).populate('prerequisites', 'code name');
   return courses.map(toDto);
 }
 
-module.exports = { parseCourseInput, createCourse, updateCourse, listCourses };
+module.exports = { parseCourseInput, createCourse, updateCourse, deleteCourse, listCourses };

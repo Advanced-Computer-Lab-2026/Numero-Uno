@@ -13,8 +13,14 @@ async function update(req, res) {
   return ok(res, { course });
 }
 
+// Req 21: responds with { course: { id, code } }, what was deleted.
+async function remove(req, res) {
+  const course = await courseService.deleteCourse(req.params.id);
+  return ok(res, { course });
+}
+
 async function list(_req, res) {
   return ok(res, { courses: await courseService.listCourses() });
 }
 
-module.exports = { create, update, list };
+module.exports = { create, update, remove, list };
