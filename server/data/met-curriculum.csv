@@ -1,0 +1,66 @@
+code,name,credit hours,type,major,recommended semester,offering season,prerequisites
+CSEN 102,Introduction to Computer Science,6,core,CS;DMET,1,Winter,
+MATH 103,Maths,8,core,CS;DMET,1,Winter,
+CHEMp 102,Chemistry,2,core,CS;DMET,1,Winter,
+CHEMt 102,Chemistry,4,core,CS;DMET,1,Winter,
+PHYS 101,Physics,5,core,CS;DMET,1,Winter,
+EDPT 201,Production Technology,3,core,CS;DMET,1,Winter,
+AS 102,English for Academic Purposes,2,core,CS;DMET,1,Winter,
+SM 101,Scientific Methods,2,core,CS;DMET,1,Winter,
+DE 101,German 1,4,huma,CS;DMET,1,Winter,
+MATH 203,Mathematics I,8,core,CS;DMET,2,Spring,MATH 103
+PHYS 202,Physics II,5,core,CS;DMET,2,Spring,PHYS 101
+CSEN 202,Introduction to Computer Programming,6,core,CS;DMET,2,Spring,CSEN 102
+ENGD 301,Engineering Drawing & Design,3,core,CS;DMET,2,Spring,
+ELCT 201,Digital Logic Design,4,core,CS;DMET,2,Spring,
+DE 202,German 2,4,huma,CS;DMET,2,Spring,
+MATH 301,Mathematics III,8,core,CS;DMET,3,Winter,MATH 103;MATH 203
+PHYSp 301,Physics III (p),2,core,CS;DMET,3,Winter,
+PHYSt 301,Physics III (t),5,core,CS;DMET,3,Winter,PHYS 101;PHYS 202
+ELCT 301,Electric Circuits I,6,core,CS;DMET,3,Winter,
+CSEN 301,Data Structures and Algorithms,6,core,CS;DMET,3,Winter,CSEN 102;CSEN 202
+DE 303,German 3,4,huma,CS;DMET,3,Winter,
+MATH 401,Mathematics IV Probability and Statistics,4,core,CS;DMET,4,Spring,MATH 103;MATH 203;MATH 301
+CSEN 403,Concepts of Programming Languages,4,core,CS;DMET,4,Spring,CSEN 202
+CSIS 402,Computer Organization and System Programming,4,core,CS;DMET,4,Spring,ELCT 201
+CSEN 401,Computer Programming Lab,4,core,CS;DMET,4,Spring,CSEN 202;CSEN 301
+ELCT 401,Electric Circuits II,6,core,CS;DMET,4,Spring,ELCT 301
+COMM 401,Signal and System Theory,6,core,CS;DMET,4,Spring,MATH 103
+CPS 402,Communication and Presentation Skills,2,core,CS;DMET,4,Spring,
+RPW 401,Research Paper Writing,2,core,CS;DMET,4,Spring,
+DE 404,German 4,4,huma,CS;DMET,4,Spring,
+MATH 501,Mathematics V (Discrete Math),4,core,CS;DMET,5,Winter,
+DMET 501,Introduction to Media Engineering,4,core,CS;DMET,5,Winter,CSEN 202
+CSEN 501,Data Base I,6,core,CS;DMET,5,Winter,
+CSEN 503,Introduction to Communication Networks,4,core,CS;DMET,5,Winter,CSEN 301
+CSEN 605,Digital System Design,4,core,CS;DMET,5,Winter,
+CSEN 502,Theory of Computation,6,core,CS,5,Winter,CSEN 202
+DMET 502,Computer Graphics,6,core,CS;DMET,CS:7;DMET:5,Winter,CSEN 202;CSEN 301
+CSEN 601,Computer System Architecture,6,core,CS;DMET,6,Spring,ELCT 201;CSIS 402
+CSEN 602,Operating Systems,4,core,CS;DMET,6,Spring,CSEN 301
+MNGT 601,Introduction to Management,2,huma,CS;DMET,6,Spring,
+DMET 602,Network and Media Lab,4,core,CS;DMET,6,Spring,CSEN 503
+CSEN 603,Software Engineering,4,core,CS,6,Spring,
+CSEN 604,Data Bases II,4,core,CS,6,Spring,CSEN 501
+DMET 601,Web Technologies and Usability,4,core,DMET,6,Spring,CSEN 202
+DMET 603,Digital Signal Processing,4,core,DMET,6,Spring,COMM 401
+CSEN 701,Embedded System Architecture,5,core,CS;DMET,7,Winter,
+CSEN 703,Analysis and Design of Algorithms,4,core,CS,7,Winter,
+CSEN 702,Microprocessors,5,core,CS,7,Winter,CSEN 601
+CSEN 704,Advanced Computer Lab,4,core,CS,7,Winter,
+DMET 702,Visualization and Animation,7,core,DMET,7,Winter,CSEN 202;CSEN 301;DMET 502
+DMET 703,Video and Audio Technology,4,core,DMET,7,Winter,DMET 603
+DMET 704,Multimedia & Networking,4,core,DMET,7,Winter,CSEN 503
+DMET 706,Advanced Media Lab,4,core,DMET,7,Winter,
+DMET 901,Computer Vision,4,core,CS;DMET,9,Winter,DMET 502
+CSEN 901,Artificial Intelligence,4,core,CS,9,Winter,CSEN 301
+CSEN 903,Advanced Computer Lab,4,core,CS,9,Winter,
+DMET 902,Advanced Video Processing,4,core,DMET,9,Winter,DMET 603;DMET 703
+DMET 904,Advanced Media Lab,4,core,DMET,9,Winter,
+HUMA 1001,Project Management,4,huma,CS;DMET,10,Spring,
+CSEN 1001,Computer and Network Security,4,core,CS,10,Spring,
+CSEN 1002,Advanced Computer Lab,4,core,CS,10,Spring,
+CSEN 1003,Compiler,4,core,CS,10,Spring,CSEN 502
+DMET 1001,Image Processing,4,core,DMET,10,Spring,DMET 603
+DMET 1002,Advanced Media Lab,4,core,DMET,10,Spring,
+DMET 1003,Audio and Acoustics,4,core,DMET,10,Spring,DMET 603;COMM 401
