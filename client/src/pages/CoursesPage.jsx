@@ -3,11 +3,13 @@ import { getCourses } from '../api/courseApi'
 import CourseDetails from '../components/CourseDetails'
 import CourseForm from '../components/CourseForm'
 import CourseTable from '../components/CourseTable'
+import DeleteCourse from '../components/DeleteCourse'
 import Alert from '../components/ui/Alert'
 import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
 import FormField from '../components/ui/FormField'
 import Skeleton from '../components/ui/Skeleton'
+import { requiredBy } from '../utils/courseDisplay'
 import { byCourseCode } from '../utils/courseRules'
 
 const LINE_HEIGHT = 26 // one line of real text (18px x 1.45)
@@ -17,11 +19,12 @@ const LIST = { name: 'list' }
 const matches = (course, search) =>
   course.code.toLowerCase().includes(search) || course.name.toLowerCase().includes(search)
 
-// Req 18–20 (Administrator): the course catalogue. The catalogue is loaded once and drives every view:
+// Req 18–21 (Administrator): the course catalogue. The catalogue is loaded once and drives every view:
 //   list     -> loading line, then the count, a search box and the table (or an info Alert when empty, or an
 //               error + Try again)
 //   new      -> CourseForm (Req 18)
-//   details  -> CourseDetails for one course (Req 19); its prerequisites and dependents open their own details
+//   details  -> CourseDetails for one course (Req 19); its prerequisites and dependents open their own details.
+//               Edit course and DeleteCourse (Req 21) sit below; deleting returns to the list
 //   edit     -> CourseForm filled in with the course (Req 20); saving or Cancel returns to its details
 // Every view has an in-app way back, so nothing relies on the browser's Back button. Coming back from a
 // course's details puts focus on that row's Details button; after a change, a success message gets it.
@@ -114,6 +117,13 @@ function CoursesPage({ token, onSessionExpired }) {
     setView({ name: 'details', id: saved.id })
   }
 
+  // Req 21: only a course nothing requires can be deleted, so no other course needs updating here.
+  const handleDeleted = (deleted) => {
+    setState((current) => ({ ...current, courses: current.courses.filter((course) => course.id !== deleted.id) }))
+    setNotice(`${deleted.code} ${deleted.name} was deleted.`)
+    setView(LIST)
+  }
+
   const courses = state.status === 'loaded' ? state.courses : []
 
   if (view.name === 'new') {
@@ -182,6 +192,15 @@ function CoursesPage({ token, onSessionExpired }) {
             <Button variant="secondary" onClick={() => show({ name: 'edit', id: selected.id })}>
               Edit course
             </Button>
+            {/* Keyed by course, so an open confirmation never carries over to another course's details. */}
+            <DeleteCourse
+              key={selected.id}
+              course={selected}
+              dependents={requiredBy(selected.id, courses)}
+              token={token}
+              onDeleted={handleDeleted}
+              onSessionExpired={onSessionExpired}
+            />
           </div>
         </Card>
       </main>

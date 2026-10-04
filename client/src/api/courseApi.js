@@ -11,3 +11,7 @@ export const createCourse = (token, course) => request('/courses', { method: 'PO
 // Resolves with { course } (the whole updated course).
 export const updateCourse = (token, id, changes) =>
   request(`/courses/${encodeURIComponent(id)}`, { method: 'PATCH', body: changes, token })
+
+// Administrators only (Req 21). Resolves with { course: { id, code } } (what was deleted). Rejected with a
+// 409 while other courses list it as a prerequisite.
+export const deleteCourse = (token, id) => request(`/courses/${encodeURIComponent(id)}`, { method: 'DELETE', token })
