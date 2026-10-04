@@ -122,6 +122,7 @@
 /* Header shown on every signed-in screen. */
 .app-header {
   display: flex;
+  flex-wrap: wrap; /* when an administrator's links don't fit, the name and Log out move to a second row */
   align-items: center;
   justify-content: space-between;
   gap: 8px 16px;
@@ -140,6 +141,7 @@
 .app-header-title {
   font-weight: 500;
   color: var(--text-h);
+  white-space: nowrap;
 }
 
 .app-nav {
@@ -172,6 +174,12 @@
   align-items: center;
   gap: 16px;
   min-width: 0;
+  margin-left: auto; /* stays on the right, also when it has moved to its own row */
+
+  .button {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
 }
 
 .app-header-name {
@@ -356,8 +364,118 @@
   margin-top: 8px;
 }
 
+/* A group of related controls under one legend (Fieldset): majors, seasons, prerequisites. */
+.fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+
+  legend {
+    margin-bottom: 4px;
+    padding: 0;
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--text-h);
+  }
+}
+
+/* A checkbox and its label (Checkbox); the whole label is the click target. */
+.checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  color: var(--text-h);
+  cursor: pointer;
+
+  input {
+    flex-shrink: 0;
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: var(--button-bg);
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    &:disabled,
+    &:disabled + span {
+      cursor: default;
+      opacity: 0.6;
+    }
+  }
+}
+
+.checkbox-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 28px;
+}
+
+/* New course form: a major's checkbox beside its recommended-semester field, level with the input. */
+.major-row {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 220px);
+  gap: 8px 16px;
+  align-items: start;
+
+  /* Same top as the input (the field's 15px label line plus its 6px gap) and same height as the input, so the
+     checkbox sits level with it at either root font size. */
+  .checkbox {
+    min-height: calc(1.45em + 22px);
+    margin-top: calc(15px * 1.45 + 6px);
+  }
+}
+
+.catalogue-count {
+  margin: 0;
+}
+
+/* Prerequisite picker: a search box over a scrollable list of course checkboxes. */
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.picker-summary {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.picker-list {
+  max-height: 240px;
+  margin: 0;
+  padding: 6px 12px;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+
+  li + li {
+    border-top: 1px solid var(--border);
+  }
+  .checkbox {
+    width: 100%;
+    padding: 6px 0;
+  }
+}
+
 @media (max-width: 480px) {
   .field-row {
     grid-template-columns: 1fr;
+  }
+  .major-row {
+    grid-template-columns: 1fr;
+
+    .checkbox {
+      margin-top: 0;
+    }
   }
 }

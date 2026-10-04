@@ -4,6 +4,7 @@ import Button from './ui/Button'
 const NAV_ITEMS = [
   { page: 'home', label: 'Home' },
   { page: 'terms', label: 'Academic terms', roles: ['administrator'] },
+  { page: 'courses', label: 'Course catalogue', roles: ['administrator'] },
   { page: 'notifications', label: 'Notifications' },
   { page: 'profile', label: 'My profile' },
 ]
