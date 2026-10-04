@@ -61,6 +61,11 @@ const postCourse = (token, body) => {
 
 const listCourses = (token) => withAuth(request(app).get('/api/courses'), token);
 
+const patchCourse = (token, id, body) => {
+  const req = withAuth(request(app).patch(`/api/courses/${id}`), token);
+  return body === undefined ? req : req.send(body);
+};
+
 const expectRejected = (res, status, message) => {
   expect(res.status).toBe(status);
   expect(res.body.success).toBe(false);
@@ -433,6 +438,256 @@ describe('GET /api/courses', () => {
 
   it('returns 401 without a token', async () => {
     expectRejected(await listCourses(undefined), 401);
+  });
+});
+
+describe('PATCH /api/courses/:id', () => {
+  let admin;
+  let token;
+  let intro; // CSEN 102, no prerequisites
+  let programming; // CSEN 202, requires CSEN 102
+
+  // Creates a course through the API and returns it as the API sent it back.
+  const addCourse = async (overrides) => {
+    const res = await postCourse(token, validCourse(overrides));
+    expect(res.status).toBe(201);
+    return res.body.data.course;
+  };
+
+  beforeEach(async () => {
+    admin = await createAdmin();
+    token = signToken(admin);
+    intro = await addCourse();
+    programming = await addCourse({
+      code: 'CSEN 202',
+      name: 'Introduction to Computer Programming',
+      majors: [
+        { major: 'CS', semester: 2 },
+        { major: 'DMET', semester: 2 },
+      ],
+      seasons: ['Spring'],
+      prerequisites: [intro.id],
+    });
+  });
+
+  const stored = (id) => Course.findById(id).lean();
+
+  describe('updating a course', () => {
+    it('updates every field, returns 200 with the course, and keeps the original creator', async () => {
+      const maths = await addCourse({ code: 'MATH 103', name: 'Maths', creditHours: 8 });
+      const secondAdmin = await createAdmin({ fullName: 'Second Admin', email: 'admin2@guc.edu.eg' });
+      const changes = {
+        code: 'CSEN 203',
+        name: 'Programming II',
+        creditHours: 4,
+        type: 'elective',
+        majors: [{ major: 'CS', semester: 4 }],
+        seasons: ['Spring', 'Summer'],
+        prerequisites: [maths.id],
+      };
+
+      const res = await patchCourse(signToken(secondAdmin), programming.id, changes);
+
+      expect(res.status).toBe(200);
+      expect(res.body.success).toBe(true);
+      expect(res.body.data.course).toMatchObject({
+        id: programming.id,
+        code: 'CSEN 203',
+        name: 'Programming II',
+        creditHours: 4,
+        type: 'elective',
+        faculty: 'MET',
+        majors: [{ major: 'CS', semester: 4 }],
+        seasons: ['Spring', 'Summer'],
+        prerequisites: [{ id: maths.id, code: 'MATH 103', name: 'Maths' }],
+      });
+      expect((await stored(programming.id)).createdBy.toString()).toBe(admin.id);
+      expect(await Course.countDocuments()).toBe(3);
+    });
+
+    it('changes only the fields that are sent and returns the same shape as create', async () => {
+      const res = await patchCourse(token, programming.id, { creditHours: 4 });
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.course).toEqual({ ...programming, creditHours: 4, updatedAt: expect.any(String) });
+      expect(JSON.stringify(res.body)).not.toContain('createdBy');
+    });
+
+    it('keeps the links of courses that require it when its code changes', async () => {
+      const res = await patchCourse(token, intro.id, { code: 'csen 103' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.course.code).toBe('CSEN 103');
+      const list = await listCourses(token);
+      const listed = list.body.data.courses.find((c) => c.id === programming.id);
+      expect(listed.prerequisites).toEqual([{ id: intro.id, code: 'CSEN 103', name: 'Introduction to Computer Science' }]);
+    });
+
+    it('accepts the course\'s own current values (a course never conflicts with itself)', async () => {
+      const res = await patchCourse(token, intro.id, { code: 'CSEN 102', name: intro.name });
+
+      expect(res.status).toBe(200);
+    });
+
+    it('can remove every prerequisite', async () => {
+      const res = await patchCourse(token, programming.id, { prerequisites: [] });
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.course.prerequisites).toEqual([]);
+      expect((await stored(programming.id)).prerequisites).toEqual([]);
+    });
+
+    it('ignores createdBy, _id, faculty and unknown fields', async () => {
+      const other = await createAdmin({ fullName: 'Other Admin', email: 'admin3@guc.edu.eg' });
+
+      const res = await patchCourse(token, intro.id, {
+        name: 'Intro to CS',
+        createdBy: other.id,
+        _id: '64b000000000000000000001',
+        faculty: 'Engineering',
+        isArchived: true,
+      });
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.course).toMatchObject({ id: intro.id, name: 'Intro to CS', faculty: 'MET' });
+      const doc = await stored(intro.id);
+      expect(doc.createdBy.toString()).toBe(admin.id);
+      expect(doc).not.toHaveProperty('isArchived');
+    });
+  });
+
+  describe('rejected updates leave the course unchanged', () => {
+    let before;
+
+    beforeEach(async () => {
+      before = await stored(programming.id);
+    });
+
+    afterEach(async () => {
+      expect(await stored(programming.id)).toEqual(before);
+    });
+
+    it.each([
+      ['an invalid code', { code: 'CS-202' }, /Course code must be/],
+      ['a blank name', { name: '  ' }, 'Course name is required.'],
+      ['credit hours of 0', { creditHours: 0 }, /Credit hours/],
+      ['an unknown type', { type: 'lab' }, 'Course type must be core, elective or huma.'],
+      ['no majors', { majors: [] }, 'Choose at least one major.'],
+      ['a semester of 11', { majors: [{ major: 'CS', semester: 11 }] }, /Recommended semester for CS/],
+      ['no seasons', { seasons: [] }, 'Choose at least one offering season.'],
+      ['a cleared code', { code: null }, 'Course code is required.'],
+    ])('returns 400 for %s', async (_name, changes, message) => {
+      expectRejected(await patchCourse(token, programming.id, changes), 400, message);
+    });
+
+    it.each([
+      ['no body', undefined],
+      ['an empty object', {}],
+      ['only unknown fields', { createdBy: 'someone', faculty: 'ENG', notes: 'x' }],
+      ['an array', [validCourse()]],
+    ])('returns 400 "Nothing to update." for %s', async (_name, body) => {
+      expectRejected(await patchCourse(token, programming.id, body), 400, 'Nothing to update.');
+    });
+
+    it('returns 409 for a code another course already uses, in any case', async () => {
+      expectRejected(await patchCourse(token, programming.id, { code: 'csen102' }), 409, 'CSEN 102 already exists.');
+    });
+
+    it('returns 400 when the course is listed as its own prerequisite', async () => {
+      expectRejected(
+        await patchCourse(token, programming.id, { prerequisites: [intro.id, programming.id] }),
+        400,
+        "A course can't be its own prerequisite.",
+      );
+    });
+
+    it('returns 400 for a prerequisite that is not in the catalogue', async () => {
+      expectRejected(
+        await patchCourse(token, programming.id, { prerequisites: [new mongoose.Types.ObjectId().toString()] }),
+        400,
+        'One or more prerequisites are not in the catalogue.',
+      );
+    });
+
+    it('returns 404 for a well-formed id that does not exist', async () => {
+      expectRejected(
+        await patchCourse(token, new mongoose.Types.ObjectId().toString(), { name: 'X' }),
+        404,
+        'Course not found.',
+      );
+    });
+
+    it.each(['not-an-object-id', '123', 'zzzzzzzzzzzzzzzzzzzzzzzz'])(
+      'returns 404 (not 500) for the malformed id "%s"',
+      async (badId) => {
+        expectRejected(await patchCourse(token, badId, { name: 'X' }), 404, 'Course not found.');
+      },
+    );
+
+    describe('who may update a course', () => {
+      it.each(OTHER_ROLES)('returns 403 for a %s', async (_name, user) => {
+        const other = await createUser({ ...user });
+
+        expectRejected(await patchCourse(signToken(other), programming.id, { creditHours: 4 }), 403);
+      });
+
+      it('returns 401 without a token', async () => {
+        expectRejected(await patchCourse(undefined, programming.id, { creditHours: 4 }), 401);
+      });
+
+      it('returns 401 for a valid token whose admin account has been deactivated', async () => {
+        await User.updateOne({ _id: admin._id }, { isActive: false });
+
+        expectRejected(await patchCourse(token, programming.id, { creditHours: 4 }), 401);
+      });
+    });
+  });
+
+  describe('prerequisite cycles', () => {
+    it('rejects a direct cycle: CSEN 102 cannot require CSEN 202, which requires CSEN 102', async () => {
+      const before = await stored(intro.id);
+
+      expectRejected(
+        await patchCourse(token, intro.id, { prerequisites: [programming.id] }),
+        400,
+        "CSEN 202 can't be a prerequisite of CSEN 102, because CSEN 202 already requires CSEN 102.",
+      );
+      expect(await stored(intro.id)).toEqual(before);
+    });
+
+    it('rejects a cycle through a chain: CSEN 102 -> CSEN 301 -> CSEN 202 -> CSEN 102', async () => {
+      const dataStructures = await addCourse({
+        code: 'CSEN 301',
+        name: 'Data Structures and Algorithms',
+        prerequisites: [programming.id],
+      });
+
+      expectRejected(
+        await patchCourse(token, intro.id, { prerequisites: [dataStructures.id] }),
+        400,
+        "CSEN 301 can't be a prerequisite of CSEN 102, because CSEN 301 already requires CSEN 102.",
+      );
+    });
+
+    it('allows a prerequisite that shares an ancestor but forms no cycle', async () => {
+      const dataStructures = await addCourse({ code: 'CSEN 301', name: 'Data Structures', prerequisites: [intro.id] });
+
+      // CSEN 202 and CSEN 301 both require CSEN 102; CSEN 202 requiring CSEN 301 too is still a valid order.
+      const res = await patchCourse(token, programming.id, { prerequisites: [intro.id, dataStructures.id] });
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.course.prerequisites.map((p) => p.code)).toEqual(['CSEN 102', 'CSEN 301']);
+    });
+  });
+
+  it('lets only one of two simultaneous renames claim the same code', async () => {
+    const responses = await Promise.all([
+      patchCourse(token, intro.id, { code: 'CSEN 999' }),
+      patchCourse(token, programming.id, { code: 'CSEN 999' }),
+    ]);
+
+    expect(responses.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(await Course.countDocuments({ code: 'CSEN 999' })).toBe(1);
   });
 });
 
