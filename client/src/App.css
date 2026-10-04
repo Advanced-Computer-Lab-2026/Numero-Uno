@@ -144,6 +144,7 @@
 
 .app-nav {
   display: flex;
+  flex-wrap: wrap; /* an administrator's extra links must not push the header off a phone screen */
   gap: 8px;
 
   /* Links look like plain text until hovered; the current page is marked with weight and underline. */
@@ -283,5 +284,64 @@
   }
   .notification-actions {
     flex-wrap: wrap;
+  }
+}
+
+/* Two related fields side by side (a start and an end), stacked on phones. */
+.field-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 16px;
+}
+
+/* A form's main action with Cancel beside it. */
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+/* A page title with the page's main action (e.g. "New term") on the same line. */
+.page-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 8px;
+
+  h1 {
+    margin: 0;
+  }
+}
+
+/* Academic terms page: one row per term, its name above its dates. */
+.term-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.term {
+  padding: 16px 0;
+  border-top: 1px solid var(--border);
+
+  h2 {
+    margin: 0 0 12px;
+    font-size: 20px;
+  }
+}
+
+.term-skeleton-heading {
+  margin-bottom: 12px;
+}
+
+.term-skeleton-line + .term-skeleton-line {
+  margin-top: 8px;
+}
+
+@media (max-width: 480px) {
+  .field-row {
+    grid-template-columns: 1fr;
   }
 }
