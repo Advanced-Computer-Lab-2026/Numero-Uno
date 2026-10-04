@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react'
 import { useSession } from './auth/useSession'
 import AppHeader from './components/AppHeader'
+import CoursesPage from './pages/CoursesPage'
 import HomePage from './pages/HomePage'
 import LoginPage from './pages/LoginPage'
 import NotificationsPage from './pages/NotificationsPage'
@@ -48,9 +49,12 @@ function App() {
       {page === 'notifications' && (
         <NotificationsPage token={session.token} onSessionExpired={handleSessionExpired} />
       )}
-      {/* Req 16: only administrators get the header link; the server rejects anyone else too. */}
+      {/* Req 16 & 18: only administrators get these header links; the server rejects anyone else too. */}
       {page === 'terms' && session.user.role === 'administrator' && (
         <TermsPage token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {page === 'courses' && session.user.role === 'administrator' && (
+        <CoursesPage token={session.token} onSessionExpired={handleSessionExpired} />
       )}
       {page === 'home' && <HomePage user={session.user} />}
     </>

@@ -4,6 +4,7 @@ const authRoutes = require('./routes/authRoutes');
 const userRoutes = require('./routes/userRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
 const termRoutes = require('./routes/termRoutes');
+const courseRoutes = require('./routes/courseRoutes');
 const { notFound, errorHandler } = require('./middleware/errorHandler');
 
 // Built separately from index.js (which connects to MongoDB and listens) so tests can import it.
@@ -16,6 +17,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/terms', termRoutes);
+app.use('/api/courses', courseRoutes);
 
 app.use(notFound);
 app.use(errorHandler);
