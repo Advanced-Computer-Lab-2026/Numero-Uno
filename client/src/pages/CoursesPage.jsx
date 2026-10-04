@@ -1,34 +1,48 @@
 import { useEffect, useRef, useState } from 'react'
 import { getCourses } from '../api/courseApi'
+import CourseDetails from '../components/CourseDetails'
 import CourseForm from '../components/CourseForm'
+import CourseTable from '../components/CourseTable'
 import Alert from '../components/ui/Alert'
 import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
+import FormField from '../components/ui/FormField'
 import Skeleton from '../components/ui/Skeleton'
 import { byCourseCode } from '../utils/courseRules'
 
 const LINE_HEIGHT = 26 // one line of real text (18px x 1.45)
 
-// Req 18 (Administrator): the course catalogue page and its "New course" form. The catalogue is loaded once:
-// it supplies the course count here and the prerequisites the form offers. (Req 19 adds the catalogue table
-// and course details to this page.)
-//   page  -> loading line, then the count (or an info Alert when empty, or an error + Try again)
-//   new   -> CourseForm; Cancel comes back without relying on the browser's Back button
-// After a course is added the count updates, with a success message that receives focus.
+const LIST = { name: 'list' }
+
+const matches = (course, search) =>
+  course.code.toLowerCase().includes(search) || course.name.toLowerCase().includes(search)
+
+// Req 18 & 19 (Administrator): the course catalogue. The catalogue is loaded once and drives every view:
+//   list     -> loading line, then the count, a search box and the table (or an info Alert when empty, or an
+//               error + Try again)
+//   new      -> CourseForm (Req 18)
+//   details  -> CourseDetails for one course (Req 19); its prerequisites and dependents open their own details
+// Every view has an in-app way back, so nothing relies on the browser's Back button. Coming back from a
+// course's details puts focus on that row's Details button; after adding a course, a success message gets it.
 function CoursesPage({ token, onSessionExpired }) {
   const [state, setState] = useState({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
-  const [adding, setAdding] = useState(false)
-  const [notice, setNotice] = useState(null) // success text after adding a course
+  const [view, setView] = useState(LIST) // LIST, { name: 'new' } or { name: 'details', id }
+  const [query, setQuery] = useState('') // kept while visiting details, so the filtered list is still there
+  const [notice, setNotice] = useState(null) // success text after a change
   const headingRef = useRef(null)
   const noticeRef = useRef(null)
+  const detailsButtons = useRef(new Map())
+  const returnToId = useRef(null) // the course whose Details button gets focus back on the list
 
-  // Arriving from the header link, or switching between the page and the form: start at the top of the
-  // page, or on the success message right after a course was added.
+  // A new view: start at its heading, or on the success message, or (back on the list) on the row just left.
   useEffect(() => {
-    if (!adding && notice) noticeRef.current?.focus()
+    const backToRow = view.name === 'list' && returnToId.current && detailsButtons.current.get(returnToId.current)
+    returnToId.current = null
+    if (view.name === 'list' && notice) noticeRef.current?.focus()
+    else if (backToRow) backToRow.focus()
     else headingRef.current?.focus()
-  }, [adding, notice])
+  }, [view, notice])
 
   useEffect(() => {
     let cancelled = false
@@ -52,18 +66,32 @@ function CoursesPage({ token, onSessionExpired }) {
     setAttempt((n) => n + 1)
   }
 
-  const startAdding = () => {
-    setNotice(null)
-    setAdding(true)
+  const registerButton = (id, element) => {
+    if (element) detailsButtons.current.set(id, element)
+    else detailsButtons.current.delete(id)
   }
 
-  const handleSaved = (course) => {
+  const show = (next) => {
+    setNotice(null)
+    setView(next)
+  }
+
+  const openDetails = (id) => show({ name: 'details', id })
+
+  const backToList = (fromId) => {
+    returnToId.current = fromId ?? null
+    show(LIST)
+  }
+
+  const handleAdded = (course) => {
     setState((current) => ({ ...current, courses: [...current.courses, course].sort(byCourseCode) }))
     setNotice(`${course.code} ${course.name} was added to the catalogue.`)
-    setAdding(false)
+    setView(LIST)
   }
 
-  if (adding) {
+  const courses = state.status === 'loaded' ? state.courses : []
+
+  if (view.name === 'new') {
     return (
       <main className="page page-top">
         <Card wide>
@@ -73,9 +101,9 @@ function CoursesPage({ token, onSessionExpired }) {
           <p className="subtitle">Add a course or elective to the catalogue.</p>
           <CourseForm
             token={token}
-            courses={state.courses}
-            onSaved={handleSaved}
-            onCancel={() => setAdding(false)}
+            courses={courses}
+            onSaved={handleAdded}
+            onCancel={() => backToList()}
             onSessionExpired={onSessionExpired}
           />
         </Card>
@@ -83,18 +111,39 @@ function CoursesPage({ token, onSessionExpired }) {
     )
   }
 
-  const count = state.status === 'loaded' ? state.courses.length : 0
+  const selected = view.name === 'details' ? courses.find((course) => course.id === view.id) : null
+  if (selected) {
+    return (
+      <main className="page page-top">
+        <Card wide>
+          <Button variant="link" className="back-link" onClick={() => backToList(selected.id)}>
+            <span aria-hidden="true">← </span>Back to catalogue
+          </Button>
+          <h1 ref={headingRef} tabIndex={-1}>
+            {selected.code} {selected.name}
+          </h1>
+          <p className="subtitle">Everything the catalogue records about this course.</p>
+          <CourseDetails course={selected} courses={courses} onOpenCourse={openDetails} />
+        </Card>
+      </main>
+    )
+  }
+
+  const search = query.trim().toLowerCase()
+  const visible = search ? courses.filter((course) => matches(course, search)) : courses
+  const count = courses.length
+  const plural = (n) => `${n} ${n === 1 ? 'course' : 'courses'}`
 
   return (
     <main className="page page-top">
-      <Card wide>
+      <Card wide className="card-catalogue">
         <div className="page-heading">
           <h1 ref={headingRef} tabIndex={-1}>
             Course catalogue
           </h1>
           {/* Offered once the catalogue has loaded: the form needs it to list prerequisites. */}
           {state.status === 'loaded' && (
-            <Button size="sm" onClick={startAdding}>
+            <Button size="sm" onClick={() => show({ name: 'new' })}>
               New course
             </Button>
           )}
@@ -117,9 +166,27 @@ function CoursesPage({ token, onSessionExpired }) {
           <Alert tone="info">The catalogue has no courses yet. Use &quot;New course&quot; to add the first one.</Alert>
         )}
         {state.status === 'loaded' && count > 0 && (
-          <p className="catalogue-count">
-            The catalogue has {count} {count === 1 ? 'course' : 'courses'}.
-          </p>
+          <>
+            <div className="catalogue-toolbar">
+              <FormField
+                id="catalogue-search"
+                label="Search the catalogue"
+                type="search"
+                placeholder="Code or name, e.g. CSEN 202"
+                autoComplete="off"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+              />
+              <p className="catalogue-count" aria-live="polite">
+                {search ? `Showing ${visible.length} of ${plural(count)}.` : `The catalogue has ${plural(count)}.`}
+              </p>
+            </div>
+            {visible.length === 0 ? (
+              <Alert tone="info">No courses match &quot;{query.trim()}&quot;.</Alert>
+            ) : (
+              <CourseTable courses={visible} onView={openDetails} registerButton={registerButton} />
+            )}
+          </>
         )}
         {state.status === 'error' && (
           <>

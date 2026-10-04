@@ -33,6 +33,7 @@
   h1 {
     margin: 0 0 8px;
     font-size: 28px;
+    line-height: 1.2; /* the inherited 145% line height is fixed at the 18px root size: too tight for a 2-line title */
     letter-spacing: -0.6px;
   }
 }
@@ -435,6 +436,130 @@
 
 .catalogue-count {
   margin: 0;
+}
+
+/* --- Course catalogue (Req 19) --- */
+
+/* The catalogue table needs more room than the usual data card. (Three classes, so it wins over .card-wide.) */
+.card.card-wide.card-catalogue {
+  max-width: 960px;
+}
+
+/* Search box and the "Showing 3 of 12 courses." line above the table. */
+.catalogue-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px 24px;
+  margin-bottom: 16px;
+
+  .field {
+    flex: 1 1 260px;
+    max-width: 380px;
+  }
+  .catalogue-count {
+    padding-bottom: 10px; /* level with the search input's text */
+    font-size: 15px;
+  }
+}
+
+.course-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 16px;
+
+  th,
+  td {
+    padding: 10px 12px;
+    text-align: left;
+    vertical-align: top;
+    border-top: 1px solid var(--border);
+  }
+  thead th {
+    padding-top: 0;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--text);
+    white-space: nowrap;
+    border-top: 0;
+  }
+  tbody th {
+    font-weight: 500;
+    color: var(--text-h);
+    white-space: nowrap;
+  }
+  td:first-of-type {
+    color: var(--text-h);
+  }
+}
+
+.course-table-actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* A list inside a cell or a details value: no bullets, no indent. */
+.plain-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The way back from a details page, above its heading. */
+.button.button-link.back-link {
+  align-self: flex-start;
+  margin: -8px 0 8px -4px;
+  padding: 4px;
+  font-size: 15px;
+}
+
+/* A course named inside running text or a details list, e.g. a prerequisite. */
+.button.button-link.inline-link {
+  padding: 2px 0;
+  text-align: left;
+}
+
+/* Narrow screens: each course becomes a stacked card of label/value lines instead of a squeezed table. */
+@media (max-width: 700px) {
+  .course-table {
+    thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    tbody,
+    tr,
+    th,
+    td {
+      display: block;
+    }
+    tr {
+      padding: 12px 0;
+      border-top: 1px solid var(--border);
+    }
+    tbody th,
+    td {
+      display: grid;
+      grid-template-columns: 9.5em minmax(0, 1fr);
+      gap: 8px;
+      padding: 3px 0;
+      border-top: 0;
+      white-space: normal;
+    }
+    [data-label]::before {
+      content: attr(data-label);
+      font-weight: 500;
+      color: var(--text-h);
+    }
+    td.course-table-actions {
+      display: block;
+      padding-top: 8px;
+      text-align: left;
+    }
+  }
 }
 
 /* Prerequisite picker: a search box over a scrollable list of course checkboxes. */
