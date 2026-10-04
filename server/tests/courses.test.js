@@ -66,6 +66,8 @@ const patchCourse = (token, id, body) => {
   return body === undefined ? req : req.send(body);
 };
 
+const deleteCourse = (token, id) => withAuth(request(app).delete(`/api/courses/${id}`), token);
+
 const expectRejected = (res, status, message) => {
   expect(res.status).toBe(status);
   expect(res.body.success).toBe(false);
@@ -688,6 +690,118 @@ describe('PATCH /api/courses/:id', () => {
 
     expect(responses.map((r) => r.status).sort()).toEqual([200, 409]);
     expect(await Course.countDocuments({ code: 'CSEN 999' })).toBe(1);
+  });
+});
+
+describe('DELETE /api/courses/:id', () => {
+  let admin;
+  let token;
+  let intro; // CSEN 102, required by CSEN 202 and CSEN 301
+  let programming; // CSEN 202, requires CSEN 102
+  let dataStructures; // CSEN 301, requires CSEN 102
+  let maths; // MATH 103, required by nothing
+
+  const addCourse = async (overrides) => {
+    const res = await postCourse(token, validCourse(overrides));
+    expect(res.status).toBe(201);
+    return res.body.data.course;
+  };
+
+  beforeEach(async () => {
+    admin = await createAdmin();
+    token = signToken(admin);
+    intro = await addCourse();
+    programming = await addCourse({ code: 'CSEN 202', name: 'Introduction to Computer Programming', prerequisites: [intro.id] });
+    dataStructures = await addCourse({ code: 'CSEN 301', name: 'Data Structures and Algorithms', prerequisites: [intro.id] });
+    maths = await addCourse({ code: 'MATH 103', name: 'Maths', creditHours: 8 });
+  });
+
+  it('deletes a course no other course requires and responds with what was deleted', async () => {
+    const res = await deleteCourse(token, maths.id);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ success: true, data: { course: { id: maths.id, code: 'MATH 103' } } });
+    expect(await Course.findById(maths.id)).toBeNull();
+    expect(await Course.countDocuments()).toBe(3);
+  });
+
+  it('leaves the deleted course out of the catalogue and frees its code', async () => {
+    await deleteCourse(token, maths.id);
+
+    const list = await listCourses(token);
+    expect(list.body.data.courses.map((c) => c.code)).toEqual(['CSEN 102', 'CSEN 202', 'CSEN 301']);
+    expect((await postCourse(token, validCourse({ code: 'MATH 103', name: 'Maths' }))).status).toBe(201);
+  });
+
+  it('returns 409 naming every course that requires it, and keeps it', async () => {
+    expectRejected(
+      await deleteCourse(token, intro.id),
+      409,
+      'CSEN 102 is a prerequisite of CSEN 202 and CSEN 301. Remove it from those courses first.',
+    );
+    expect(await Course.findById(intro.id)).not.toBeNull();
+  });
+
+  it('can delete a course once the courses that required it no longer do', async () => {
+    await patchCourse(token, programming.id, { prerequisites: [] });
+    expectRejected(
+      await deleteCourse(token, intro.id),
+      409,
+      'CSEN 102 is a prerequisite of CSEN 301. Remove it from that course first.',
+    );
+
+    await patchCourse(token, dataStructures.id, { prerequisites: [] });
+    const res = await deleteCourse(token, intro.id);
+
+    expect(res.status).toBe(200);
+    expect(await Course.findById(intro.id)).toBeNull();
+  });
+
+  it('can delete a course that has prerequisites itself; they stay', async () => {
+    const res = await deleteCourse(token, programming.id);
+
+    expect(res.status).toBe(200);
+    expect(await Course.findById(intro.id)).not.toBeNull();
+  });
+
+  it('returns 404 for a course that was already deleted', async () => {
+    await deleteCourse(token, maths.id);
+
+    expectRejected(await deleteCourse(token, maths.id), 404, 'Course not found.');
+  });
+
+  it('returns 404 for a well-formed id that does not exist', async () => {
+    expectRejected(await deleteCourse(token, new mongoose.Types.ObjectId().toString()), 404, 'Course not found.');
+    expect(await Course.countDocuments()).toBe(4);
+  });
+
+  it.each(['not-an-object-id', '123', 'zzzzzzzzzzzzzzzzzzzzzzzz'])(
+    'returns 404 (not 500) for the malformed id "%s"',
+    async (badId) => {
+      expectRejected(await deleteCourse(token, badId), 404, 'Course not found.');
+    },
+  );
+
+  describe('who may delete a course', () => {
+    afterEach(async () => {
+      expect(await Course.findById(maths.id)).not.toBeNull();
+    });
+
+    it.each(OTHER_ROLES)('returns 403 for a %s', async (_name, user) => {
+      const other = await createUser({ ...user });
+
+      expectRejected(await deleteCourse(signToken(other), maths.id), 403);
+    });
+
+    it('returns 401 without a token', async () => {
+      expectRejected(await deleteCourse(undefined, maths.id), 401);
+    });
+
+    it('returns 401 for a valid token whose admin account has been deactivated', async () => {
+      await User.updateOne({ _id: admin._id }, { isActive: false });
+
+      expectRejected(await deleteCourse(token, maths.id), 401);
+    });
   });
 });
 
