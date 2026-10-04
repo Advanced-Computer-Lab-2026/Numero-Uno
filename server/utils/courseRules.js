@@ -27,6 +27,22 @@ function normalizeCourseCode(value) {
 
 const isWholeNumberBetween = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
 
+// Whether `fromId` requires `targetId`, directly or through a chain of prerequisites. `links` maps every course
+// id to its prerequisite ids. Used to refuse prerequisite loops when updating (Req 20) and importing (Req 128).
+function requires(links, fromId, targetId) {
+  const seen = new Set();
+  const queue = [fromId];
+  while (queue.length > 0) {
+    const id = queue.shift();
+    if (id === targetId) return true;
+    if (!seen.has(id)) {
+      seen.add(id);
+      queue.push(...(links.get(id) ?? []));
+    }
+  }
+  return false;
+}
+
 // Server only. Codes are unique however they are capitalised ("CSEN 102" and "csen 102" are one course).
 const CODE_COLLATION = Object.freeze({ locale: 'en', strength: 2 });
 // For listing: the same, plus numbers compared as numbers, so CSEN 102 comes before CSEN 1001.
@@ -43,6 +59,7 @@ module.exports = {
   MAX_PREREQUISITES,
   normalizeCourseCode,
   isWholeNumberBetween,
+  requires,
   CODE_COLLATION,
   LIST_COLLATION,
 };

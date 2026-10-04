@@ -506,6 +506,76 @@
   list-style: none;
 }
 
+/* Several buttons beside a page title (e.g. "Import CSV" and "New course"). */
+.page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* --- Import courses from CSV (Req 128) --- */
+.course-import {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+
+  .field input[type='file'] {
+    padding: 8px;
+    cursor: pointer;
+  }
+}
+
+.import-format {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+
+  h2 {
+    margin: 0;
+    font-size: 18px;
+  }
+  .details {
+    font-size: 15px;
+  }
+}
+
+.import-example {
+  margin: 0;
+  padding: 10px 12px;
+  overflow-x: auto; /* long rows scroll inside the box, never the page */
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-h);
+  background: var(--code-bg);
+  border-radius: 6px;
+}
+
+.import-result {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+
+  &:empty {
+    display: none;
+  }
+  .message {
+    margin: 0;
+  }
+}
+
+/* Row numbers and course codes stay on one line; the problem text wraps. */
+.import-errors td:nth-child(-n + 2) {
+  white-space: nowrap;
+}
+
+.import-summary dd {
+  overflow-wrap: anywhere;
+}
+
 /* What can be done with the thing a details page shows (Edit, Delete), below its details. */
 .details-actions {
   display: flex;

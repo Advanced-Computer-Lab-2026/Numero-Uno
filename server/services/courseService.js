@@ -12,6 +12,7 @@ const {
   MAX_PREREQUISITES,
   normalizeCourseCode,
   isWholeNumberBetween,
+  requires,
   CODE_COLLATION,
   LIST_COLLATION,
 } = require('../utils/courseRules');
@@ -136,22 +137,6 @@ async function assertPrerequisitesExist(ids) {
   if (ids.length === 0) return;
   const found = await Course.countDocuments({ _id: { $in: ids } });
   if (found !== ids.length) throw new AppError(400, PREREQUISITES_NOT_FOUND);
-}
-
-// Whether `fromId` requires `targetId`, directly or through a chain of prerequisites.
-// `links` maps every course id to its prerequisite ids.
-function requires(links, fromId, targetId) {
-  const seen = new Set();
-  const queue = [fromId];
-  while (queue.length > 0) {
-    const id = queue.shift();
-    if (id === targetId) return true;
-    if (!seen.has(id)) {
-      seen.add(id);
-      queue.push(...(links.get(id) ?? []));
-    }
-  }
-  return false;
 }
 
 // Req 20: a course can't list a prerequisite that already requires it (CSEN 202 -> CSEN 301 -> CSEN 202), or

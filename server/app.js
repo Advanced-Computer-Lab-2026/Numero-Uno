@@ -11,6 +11,9 @@ const { notFound, errorHandler } = require('./middleware/errorHandler');
 const app = express();
 
 app.use(cors({ origin: process.env.CLIENT_ORIGIN || 'http://localhost:5173' }));
+// Req 128: a whole CSV file (up to 500 courses) is sent as JSON, so this one route gets a larger limit. It runs
+// first; the general parser below then leaves the already-parsed body alone.
+app.use('/api/courses/import', express.json({ limit: '1mb' }));
 app.use(express.json({ limit: '10kb' }));
 
 app.use('/api/auth', authRoutes);
