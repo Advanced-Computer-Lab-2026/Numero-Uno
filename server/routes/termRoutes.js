@@ -10,7 +10,8 @@ router.use(authenticate);
 // Any signed-in user may read terms: their dates and deadlines concern every role.
 router.get('/', termController.list);
 
-// Req 16: only an Administrator creates a term.
+// Req 16 & 17: only an Administrator creates or updates a term.
 router.post('/', authorize(ROLES.ADMINISTRATOR), termController.create);
+router.patch('/:id', authorize(ROLES.ADMINISTRATOR), termController.update);
 
 module.exports = router;
