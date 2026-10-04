@@ -9,24 +9,24 @@ import Card from '../components/ui/Card'
 
 const byNewestFirst = (a, b) => b.termStart.localeCompare(a.termStart) // "YYYY-MM-DD" sorts as text
 
-// Req 16 (Administrator): the academic terms, and the "New term" form that creates one.
-//   list    -> loading skeleton, then the terms (or an info Alert when there are none, or an error + Try again)
-//   create  -> TermForm; Cancel comes back to the list without relying on the browser's Back button
-// After a term is created the list shows it straight away, with a success message that receives focus.
+// Req 16 & 17 (Administrator): the academic terms, with the forms that create and edit them.
+//   list         -> loading skeleton, then the terms (or an info Alert when there are none, or an error + Try again)
+//   new / edit   -> TermForm; Cancel comes back to the list without relying on the browser's Back button
+// After a term is saved the list shows it straight away, with a success message that receives focus.
 function TermsPage({ token, onSessionExpired }) {
   const [state, setState] = useState({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
-  const [creating, setCreating] = useState(false)
-  const [notice, setNotice] = useState(null) // success text after creating a term
+  const [form, setForm] = useState(null) // null = the list, 'new', or the term being edited
+  const [notice, setNotice] = useState(null) // success text after saving a term
   const headingRef = useRef(null)
   const noticeRef = useRef(null)
 
-  // Arriving from the header link, or switching between the list and the form: start at the top of the
-  // page, or on the success message right after a term was created.
+  // Arriving from the header link, or switching between the list and a form: start at the top of the
+  // page, or on the success message right after a term was saved.
   useEffect(() => {
-    if (!creating && notice) noticeRef.current?.focus()
+    if (!form && notice) noticeRef.current?.focus()
     else headingRef.current?.focus()
-  }, [creating, notice])
+  }, [form, notice])
 
   useEffect(() => {
     let cancelled = false
@@ -50,33 +50,44 @@ function TermsPage({ token, onSessionExpired }) {
     setAttempt((n) => n + 1)
   }
 
-  const startCreating = () => {
+  const openForm = (next) => {
     setNotice(null)
-    setCreating(true)
+    setForm(next)
   }
 
-  const handleCreated = (term) => {
+  const handleSaved = (saved) => {
+    const isNew = form === 'new'
     if (state.status === 'loaded') {
-      setState((current) => ({ ...current, terms: [...current.terms, term].sort(byNewestFirst) }))
+      // An edited term replaces its old version; its dates may have moved it, so the list is re-sorted.
+      setState((current) => ({
+        ...current,
+        terms: [...current.terms.filter((t) => t.id !== saved.id), saved].sort(byNewestFirst),
+      }))
     } else {
-      reload() // the list never loaded, so fetch it again (it now includes the new term)
+      reload() // the list never loaded, so fetch it again (it now includes the change)
     }
-    setNotice(`${term.label} was created.`)
-    setCreating(false)
+    setNotice(`${saved.label} was ${isNew ? 'created' : 'updated'}.`)
+    setForm(null)
   }
 
-  if (creating) {
+  if (form) {
+    const isNew = form === 'new'
     return (
       <main className="page page-top">
         <Card wide>
           <h1 ref={headingRef} tabIndex={-1}>
-            New academic term
+            {isNew ? 'New academic term' : 'Edit academic term'}
           </h1>
-          <p className="subtitle">Set the term&apos;s dates and its advising and swap deadlines.</p>
+          <p className="subtitle">
+            {isNew
+              ? "Set the term's dates and its advising and swap deadlines."
+              : `Change ${form.label}'s dates and deadlines.`}
+          </p>
           <TermForm
             token={token}
-            onCreated={handleCreated}
-            onCancel={() => setCreating(false)}
+            term={isNew ? undefined : form}
+            onSaved={handleSaved}
+            onCancel={() => setForm(null)}
             onSessionExpired={onSessionExpired}
           />
         </Card>
@@ -91,7 +102,7 @@ function TermsPage({ token, onSessionExpired }) {
           <h1 ref={headingRef} tabIndex={-1}>
             Academic terms
           </h1>
-          <Button size="sm" onClick={startCreating}>
+          <Button size="sm" onClick={() => openForm('new')}>
             New term
           </Button>
         </div>
@@ -107,7 +118,7 @@ function TermsPage({ token, onSessionExpired }) {
         {state.status === 'loaded' && state.terms.length === 0 && (
           <Alert tone="info">No academic terms yet. Use &quot;New term&quot; to create the first one.</Alert>
         )}
-        {state.status === 'loaded' && state.terms.length > 0 && <TermList terms={state.terms} />}
+        {state.status === 'loaded' && state.terms.length > 0 && <TermList terms={state.terms} onEdit={openForm} />}
         {state.status === 'error' && (
           <>
             <Alert tone="error">{state.message}</Alert>

@@ -327,9 +327,25 @@
   border-top: 1px solid var(--border);
 
   h2 {
-    margin: 0 0 12px;
+    margin: 0;
     font-size: 20px;
   }
+}
+
+/* A term's name with its Edit button on the right; the button wraps below the name on narrow screens. */
+.term-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+}
+
+/* A hint turned into a warning (e.g. a deadline that has already passed): noticeable, but not an error. */
+.field-warning-text {
+  color: var(--warning);
+  font-weight: 500;
 }
 
 .term-skeleton-heading {

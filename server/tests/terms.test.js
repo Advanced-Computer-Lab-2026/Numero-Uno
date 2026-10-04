@@ -3,6 +3,7 @@ const { setTestEnv, connect, clear, disconnect } = require('./helpers/testDb');
 setTestEnv(); // must run before the app/services read process.env
 
 const request = require('supertest');
+const mongoose = require('mongoose');
 const app = require('../app');
 const User = require('../models/User');
 const AcademicTerm = require('../models/AcademicTerm');
@@ -72,6 +73,11 @@ const postTerm = (token, body) => {
 };
 
 const listTerms = (token) => withAuth(request(app).get('/api/terms'), token);
+
+const patchTerm = (token, id, body) => {
+  const req = withAuth(request(app).patch(`/api/terms/${id}`), token);
+  return body === undefined ? req : req.send(body);
+};
 
 const expectRejected = (res, status, message) => {
   expect(res.status).toBe(status);
@@ -442,6 +448,210 @@ describe('GET /api/terms', () => {
 
   it('returns 401 without a token', async () => {
     expectRejected(await listTerms(undefined), 401);
+  });
+});
+
+describe('PATCH /api/terms/:id', () => {
+  let admin;
+  let token;
+  let winter; // the stored Winter 2026/2027 term, as the API returned it
+
+  beforeEach(async () => {
+    admin = await createAdmin();
+    token = signToken(admin);
+    winter = (await postTerm(token, validTerm())).body.data.term;
+  });
+
+  const storedWinter = () => AcademicTerm.findById(winter.id).lean();
+
+  describe('updating a term', () => {
+    it('updates every field, returns 200 with the term, and keeps the original creator', async () => {
+      const secondAdmin = await createAdmin({ fullName: 'Second Admin', email: 'admin2@guc.edu.eg' });
+      const changes = {
+        season: 'Spring',
+        academicYear: '2027/2028',
+        termStart: '2028-02-01',
+        termEnd: '2028-06-30',
+        teachingStart: '2028-02-06',
+        teachingEnd: '2028-05-25',
+        advisingDeadline: '2028-02-03T21:59:00.000Z',
+        swapDeadline: '2028-02-17T21:59:00.000Z',
+      };
+
+      const res = await patchTerm(signToken(secondAdmin), winter.id, changes);
+
+      expect(res.status).toBe(200);
+      expect(res.body.success).toBe(true);
+      expect(res.body.data.term).toMatchObject({ id: winter.id, label: 'Spring 2027/2028', ...changes });
+
+      const stored = await storedWinter();
+      expect(stored.season).toBe('Spring');
+      expect(stored.termStart.toISOString()).toBe('2028-02-01T00:00:00.000Z');
+      expect(stored.createdBy.toString()).toBe(admin.id);
+      expect(await AcademicTerm.countDocuments()).toBe(1);
+    });
+
+    it('changes only the fields that are sent and returns the same shape as create', async () => {
+      const res = await patchTerm(token, winter.id, { swapDeadline: '2026-10-15T21:59:00.000Z' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.term).toEqual({
+        ...winter,
+        swapDeadline: '2026-10-15T21:59:00.000Z',
+        updatedAt: expect.any(String),
+      });
+      expect(JSON.stringify(res.body)).not.toContain('createdBy');
+    });
+
+    it('accepts the term\'s own current values (a term never conflicts with itself)', async () => {
+      const res = await patchTerm(token, winter.id, validTerm());
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.term.label).toBe('Winter 2026/2027');
+    });
+
+    it('lets a term move to dates that overlap only its own old dates', async () => {
+      const res = await patchTerm(token, winter.id, { termStart: '2026-09-13', termEnd: '2027-01-24' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.term).toMatchObject({ termStart: '2026-09-13', termEnd: '2027-01-24' });
+    });
+
+    it('extends a deadline that has already passed, so the action is open again', async () => {
+      const afterOldDeadline = new Date('2026-09-28T10:00:00.000Z');
+      expect(termService.isDeadlinePassed(await AcademicTerm.findById(winter.id), 'advising', afterOldDeadline)).toBe(true);
+
+      const res = await patchTerm(token, winter.id, { advisingDeadline: '2026-09-30T21:59:00.000Z' });
+
+      expect(res.status).toBe(200);
+      const updated = await AcademicTerm.findById(winter.id);
+      expect(() => termService.assertBeforeDeadline(updated, 'advising', afterOldDeadline)).not.toThrow();
+    });
+
+    it('trims the academic year and ignores createdBy, _id and unknown fields', async () => {
+      const other = await createAdmin({ fullName: 'Other Admin', email: 'admin3@guc.edu.eg' });
+
+      const res = await patchTerm(token, winter.id, {
+        academicYear: ' 2026/2027 ',
+        createdBy: other.id,
+        _id: '64b000000000000000000001',
+        label: 'Hacked label',
+        isPublished: true,
+      });
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.term).toMatchObject({ id: winter.id, label: 'Winter 2026/2027' });
+      const stored = await storedWinter();
+      expect(stored.createdBy.toString()).toBe(admin.id);
+      expect(stored).not.toHaveProperty('isPublished');
+    });
+  });
+
+  describe('rejected updates leave the term unchanged', () => {
+    let before;
+
+    beforeEach(async () => {
+      before = await storedWinter();
+    });
+
+    afterEach(async () => {
+      expect(await storedWinter()).toEqual(before);
+    });
+
+    it.each([
+      ['a term end before the term start', { termEnd: '2026-09-01' }, 'Term end must be after term start.'],
+      // Only termEnd is sent, but the stored teaching end would no longer fit inside the term.
+      ['a term end that cuts off teaching', { termEnd: '2027-01-10' }, 'Teaching end must be on or before term end.'],
+      ['a teaching end before the stored swap deadline', { teachingEnd: '2026-10-01' }, 'Swap deadline must be on or before teaching end.'],
+      ['an unknown season', { season: 'Fall' }, 'Season must be Winter, Spring or Summer.'],
+      ['a blank season', { season: '' }, 'Season is required.'],
+      ['a cleared deadline', { advisingDeadline: null }, 'Advising deadline is required.'],
+      ['an academic year that is not two consecutive years', { academicYear: '2026/2028' }, /Academic year/],
+      ['a day that does not exist', { termStart: '2026-02-30' }, 'Term start must be a valid date (YYYY-MM-DD).'],
+      ['a deadline without a time zone', { swapDeadline: '2026-10-08T21:59' }, 'Swap deadline must be a valid date and time.'],
+    ])('returns 400 for %s', async (_name, changes, message) => {
+      expectRejected(await patchTerm(token, winter.id, changes), 400, message);
+    });
+
+    it.each([
+      ['no body', undefined],
+      ['an empty object', {}],
+      ['only unknown fields', { createdBy: 'someone', label: 'Spring 2026/2027', notes: 'x' }],
+      ['an array', [validTerm()]],
+    ])('returns 400 "Nothing to update." for %s', async (_name, body) => {
+      expectRejected(await patchTerm(token, winter.id, body), 400, 'Nothing to update.');
+    });
+
+    describe('conflicts with another term', () => {
+      beforeEach(async () => {
+        expect((await postTerm(token, springTerm())).status).toBe(201);
+      });
+
+      it('returns 409 when taking the other term\'s season and academic year', async () => {
+        expectRejected(await patchTerm(token, winter.id, { season: 'Spring' }), 409, 'Spring 2026/2027 already exists.');
+      });
+
+      it('returns 409 naming the other term when the new dates overlap it', async () => {
+        expectRejected(
+          await patchTerm(token, winter.id, { termEnd: '2027-02-10' }),
+          409,
+          'These dates overlap Spring 2026/2027 (1 Feb 2027 to 30 Jun 2027).',
+        );
+      });
+    });
+
+    it('returns 404 for a well-formed id that does not exist', async () => {
+      const missingId = new mongoose.Types.ObjectId().toString();
+
+      expectRejected(
+        await patchTerm(token, missingId, { swapDeadline: '2026-10-15T21:59:00.000Z' }),
+        404,
+        'Academic term not found.',
+      );
+    });
+
+    it.each(['not-an-object-id', '123', 'zzzzzzzzzzzzzzzzzzzzzzzz'])(
+      'returns 404 (not 500) for the malformed id "%s"',
+      async (badId) => {
+        expectRejected(
+          await patchTerm(token, badId, { swapDeadline: '2026-10-15T21:59:00.000Z' }),
+          404,
+          'Academic term not found.',
+        );
+      },
+    );
+
+    describe('who may update a term', () => {
+      const changes = { swapDeadline: '2026-10-15T21:59:00.000Z' };
+
+      it.each(OTHER_ROLES)('returns 403 for a %s', async (_name, user) => {
+        const other = await createUser({ ...user });
+
+        expectRejected(await patchTerm(signToken(other), winter.id, changes), 403);
+      });
+
+      it('returns 401 without a token', async () => {
+        expectRejected(await patchTerm(undefined, winter.id, changes), 401);
+      });
+
+      it('returns 401 for a valid token whose admin account has been deactivated', async () => {
+        await User.updateOne({ _id: admin._id }, { isActive: false });
+
+        expectRejected(await patchTerm(token, winter.id, changes), 401);
+      });
+    });
+  });
+
+  it('lets only one of two simultaneous updates claim the same season and academic year', async () => {
+    const spring = (await postTerm(token, springTerm())).body.data.term;
+
+    const responses = await Promise.all([
+      patchTerm(token, winter.id, { season: 'Summer' }),
+      patchTerm(token, spring.id, { season: 'Summer' }),
+    ]);
+
+    expect(responses.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(await AcademicTerm.countDocuments({ season: 'Summer' })).toBe(1);
   });
 });
 

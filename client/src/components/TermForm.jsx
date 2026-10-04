@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { createTerm } from '../api/termApi'
+import { createTerm, updateTerm } from '../api/termApi'
 import {
   SEASONS,
   dayToDate,
   getDateOrderProblems,
+  isPast,
   isValidAcademicYear,
+  isoToLocalDateTime,
   localDateTimeToDate,
 } from '../utils/termRules'
 import Alert from './ui/Alert'
@@ -37,7 +39,32 @@ const REQUIRED_MESSAGES = {
   swapDeadline: 'Enter the swap deadline.',
 }
 
+// Each deadline's usual hint, and the warning that replaces it once the chosen moment has passed. A past
+// deadline is allowed (e.g. entering an earlier term), but saving it closes those actions straight away.
+const DEADLINE_HINTS = {
+  advisingDeadline: {
+    hint: 'Your local time. Advising actions are blocked after this moment.',
+    warning: 'This moment has already passed. Advising actions are blocked for this term as soon as you save.',
+  },
+  swapDeadline: {
+    hint: "Your local time. Normal students can't request schedule swaps after this moment.",
+    warning: "This moment has already passed. Normal students can't request schedule swaps for this term as soon as you save.",
+  },
+}
+
 const SEASON_OPTIONS = SEASONS.map((season) => ({ value: season, label: season }))
+
+// A saved term as form values (edit mode).
+const toFormValues = (term) => ({
+  season: term.season,
+  academicYear: term.academicYear,
+  termStart: term.termStart,
+  termEnd: term.termEnd,
+  teachingStart: term.teachingStart,
+  teachingEnd: term.teachingEnd,
+  advisingDeadline: isoToLocalDateTime(term.advisingDeadline),
+  swapDeadline: isoToLocalDateTime(term.swapDeadline),
+})
 
 const toDates = (values) => ({
   termStart: dayToDate(values.termStart),
@@ -60,21 +87,33 @@ const toPayload = (values) => ({
   swapDeadline: localDateTimeToDate(values.swapDeadline).toISOString(),
 })
 
-// Req 16: the "New academic term" form. Calls onCreated(term) after the server creates it and onCancel()
-// to go back without saving. Problems are shown under their field (and focus moves to the first one);
-// a problem only the server can see, e.g. "Winter 2026/2027 already exists.", is shown above the form.
-function TermForm({ token, onCreated, onCancel, onSessionExpired }) {
-  const [values, setValues] = useState(EMPTY_VALUES)
+// The fields whose value differs from the starting one. Both sides go through toPayload, so a deadline nobody
+// touched compares equal (and is never re-sent) even though the input dropped its seconds.
+const changedFields = (values, initialValues) => {
+  const current = toPayload(values)
+  const initial = toPayload(initialValues)
+  return Object.fromEntries(Object.entries(current).filter(([field, value]) => value !== initial[field]))
+}
+
+// The academic term form: "New academic term" (Req 16) or, given a `term`, "Edit academic term" (Req 17).
+// Calls onSaved(term) after the server saves it and onCancel() to go back without saving. Problems are shown
+// under their field (and focus moves to the first one); a problem only the server can see, e.g. "Winter
+// 2026/2027 already exists.", is shown above the form. Editing sends only the fields that changed.
+function TermForm({ token, term, onSaved, onCancel, onSessionExpired }) {
+  const isEdit = Boolean(term)
+  const [initialValues] = useState(() => (term ? toFormValues(term) : EMPTY_VALUES))
+  const [values, setValues] = useState(initialValues)
   const [fieldErrors, setFieldErrors] = useState({})
-  const [formError, setFormError] = useState(null) // { message } — a fresh object each time, so a repeat refocuses
+  // { tone, message } above the form — a fresh object each time, so a repeat moves focus to it again.
+  const [feedback, setFeedback] = useState(null)
   const [submitting, setSubmitting] = useState(false)
   const formRef = useRef(null)
   const alertRef = useRef(null)
 
-  // A server-side problem: move focus to it so keyboard and screen-reader users hear it.
+  // Something to read above the form: move focus to it so keyboard and screen-reader users hear it.
   useEffect(() => {
-    if (formError) alertRef.current?.focus()
-  }, [formError])
+    if (feedback) alertRef.current?.focus()
+  }, [feedback])
 
   const validate = () => {
     const errors = {}
@@ -95,7 +134,7 @@ function TermForm({ token, onCreated, onCancel, onSessionExpired }) {
 
   const handleSubmit = async (event) => {
     event.preventDefault()
-    setFormError(null)
+    setFeedback(null)
 
     const errors = validate()
     setFieldErrors(errors)
@@ -105,16 +144,26 @@ function TermForm({ token, onCreated, onCancel, onSessionExpired }) {
       return
     }
 
+    let save = () => createTerm(token, toPayload(values))
+    if (isEdit) {
+      const changes = changedFields(values, initialValues)
+      if (Object.keys(changes).length === 0) {
+        setFeedback({ tone: 'info', message: "You haven't changed anything yet." })
+        return
+      }
+      save = () => updateTerm(token, term.id, changes)
+    }
+
     setSubmitting(true)
     try {
-      const { term } = await createTerm(token, toPayload(values))
-      onCreated(term)
+      const { term: saved } = await save()
+      onSaved(saved)
     } catch (error) {
       if (error.status === 401) {
         onSessionExpired(error.message)
         return
       }
-      setFormError({ message: error.message })
+      setFeedback({ tone: 'error', message: error.message })
       setSubmitting(false)
     }
   }
@@ -122,7 +171,7 @@ function TermForm({ token, onCreated, onCancel, onSessionExpired }) {
   const edit = (field) => (event) => {
     const { value } = event.target
     setValues((current) => ({ ...current, [field]: value }))
-    setFormError(null)
+    setFeedback(null)
     setFieldErrors((current) => ({ ...current, [field]: undefined }))
   }
 
@@ -135,11 +184,19 @@ function TermForm({ token, onCreated, onCancel, onSessionExpired }) {
     error: fieldErrors[field],
   })
 
+  // A deadline's hint, or its warning when the chosen moment has already passed. Never blocks saving.
+  const deadlineHint = (field) => {
+    const { hint, warning } = DEADLINE_HINTS[field]
+    const moment = values[field] ? localDateTimeToDate(values[field]) : null
+    if (!moment || Number.isNaN(moment.getTime()) || !isPast(moment)) return hint
+    return <span className="field-warning-text">{warning}</span>
+  }
+
   return (
     <form className="form" ref={formRef} onSubmit={handleSubmit} noValidate>
-      {formError && (
-        <Alert tone="error" ref={alertRef}>
-          {formError.message}
+      {feedback && (
+        <Alert tone={feedback.tone} ref={alertRef}>
+          {feedback.message}
         </Alert>
       )}
 
@@ -188,21 +245,21 @@ function TermForm({ token, onCreated, onCancel, onSessionExpired }) {
           {...fieldProps('advisingDeadline')}
           label="Advising deadline"
           type="datetime-local"
-          hint="Your local time. Advising actions are blocked after this moment."
+          hint={deadlineHint('advisingDeadline')}
           readOnly={submitting}
         />
         <FormField
           {...fieldProps('swapDeadline')}
           label="Swap deadline"
           type="datetime-local"
-          hint="Your local time. Normal students can't request schedule swaps after this moment."
+          hint={deadlineHint('swapDeadline')}
           readOnly={submitting}
         />
       </div>
 
       <div className="form-actions">
-        <Button type="submit" loading={submitting} loadingText="Creating..." loadingStages>
-          Create term
+        <Button type="submit" loading={submitting} loadingText={isEdit ? 'Saving...' : 'Creating...'} loadingStages>
+          {isEdit ? 'Save changes' : 'Create term'}
         </Button>
         <Button variant="secondary" onClick={onCancel} disabled={submitting}>
           Cancel

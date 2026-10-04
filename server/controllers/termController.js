@@ -7,8 +7,14 @@ async function create(req, res) {
   return ok(res, { term }, 201);
 }
 
+// Req 17: only the known term fields are read from the body; fields left out keep their current values.
+async function update(req, res) {
+  const term = await termService.updateTerm(req.params.id, req.body);
+  return ok(res, { term });
+}
+
 async function list(_req, res) {
   return ok(res, { terms: await termService.listTerms() });
 }
 
-module.exports = { create, list };
+module.exports = { create, update, list };

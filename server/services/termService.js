@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const AcademicTerm = require('../models/AcademicTerm');
 const AppError = require('../utils/AppError');
 const {
@@ -35,13 +36,19 @@ const toDto = (term) => ({
   updatedAt: term.updatedAt,
 });
 
+const NOT_FOUND = 'Academic term not found.';
+
+// Every field a client may set, in the order they are checked.
+const TERM_FIELDS = ['season', 'academicYear', ...Object.keys(DAY_FIELDS), ...Object.keys(DEADLINE_FIELDS)];
+
 const isBlank = (value) => value === undefined || value === null || value === '';
+const isPlainObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 
 // Reads only the known fields of a request body and checks them; anything else (createdBy, _id, ...) is
-// ignored. Throws a 400 naming the first problem. Req 17 (update a term) should reuse this so both apply
-// the same rules.
+// ignored. Throws a 400 naming the first problem. Used by both create (Req 16) and update (Req 17), so a
+// term always obeys the same rules.
 function parseTermInput(body) {
-  const input = body && typeof body === 'object' && !Array.isArray(body) ? body : {};
+  const input = isPlainObject(body) ? body : {};
 
   const season = typeof input.season === 'string' ? input.season.trim() : '';
   if (!season) throw new AppError(400, 'Season is required.');
@@ -71,33 +78,69 @@ function parseTermInput(body) {
   return { season, academicYear, ...dates };
 }
 
-// Two terms overlap when each one starts on or before the day the other ends.
-const findOverlappingTerm = ({ termStart, termEnd }) =>
-  AcademicTerm.findOne({ termStart: { $lte: termEnd }, termEnd: { $gte: termStart } });
+const alreadyExists = (data) => `${termLabel(data)} already exists.`;
 
-// Req 16: an Administrator creates a term. `admin` is the authenticated user (req.user), recorded as the creator.
-async function createTerm(body, admin) {
-  const data = parseTermInput(body);
-  const alreadyExists = `${termLabel(data)} already exists.`;
+// At most one term per season and academic year, and no two terms whose dates overlap (each starts on or
+// before the day the other ends). `excludeId` is the term being updated, so it never conflicts with itself.
+async function assertNoConflicts(data, excludeId) {
+  const otherTerms = excludeId ? { _id: { $ne: excludeId } } : {};
 
-  if (await AcademicTerm.exists({ academicYear: data.academicYear, season: data.season })) {
-    throw new AppError(409, alreadyExists);
+  if (await AcademicTerm.exists({ academicYear: data.academicYear, season: data.season, ...otherTerms })) {
+    throw new AppError(409, alreadyExists(data));
   }
-  const overlapping = await findOverlappingTerm(data);
+  const overlapping = await AcademicTerm.findOne({
+    termStart: { $lte: data.termEnd },
+    termEnd: { $gte: data.termStart },
+    ...otherTerms,
+  });
   if (overlapping) {
     throw new AppError(
       409,
       `These dates overlap ${termLabel(overlapping)} (${formatDay(overlapping.termStart)} to ${formatDay(overlapping.termEnd)}).`,
     );
   }
+}
+
+// Req 16: an Administrator creates a term. `admin` is the authenticated user (req.user), recorded as the creator.
+async function createTerm(body, admin) {
+  const data = parseTermInput(body);
+  await assertNoConflicts(data);
 
   try {
     return toDto(await AcademicTerm.create({ ...data, createdBy: admin._id }));
   } catch (err) {
     // Two requests for the same term at the same moment: the unique index stops the second one.
-    if (err.code === 11000) throw new AppError(409, alreadyExists);
+    if (err.code === 11000) throw new AppError(409, alreadyExists(data));
     throw err;
   }
+}
+
+// Req 17: an Administrator updates a term. Any of its fields may change (season and academic year too);
+// fields left out of the body keep their current values. The merged term must pass exactly the same checks
+// as a new one. A moved deadline takes effect at once, because assertBeforeDeadline reads the stored term.
+async function updateTerm(id, body) {
+  if (!mongoose.isValidObjectId(id)) throw new AppError(404, NOT_FOUND);
+
+  const changes = isPlainObject(body)
+    ? Object.fromEntries(TERM_FIELDS.filter((field) => field in body).map((field) => [field, body[field]]))
+    : {};
+  if (Object.keys(changes).length === 0) throw new AppError(400, 'Nothing to update.');
+
+  const term = await AcademicTerm.findById(id);
+  if (!term) throw new AppError(404, NOT_FOUND);
+
+  const data = parseTermInput({ ...toDto(term), ...changes });
+  await assertNoConflicts(data, term._id);
+
+  term.set(data);
+  try {
+    await term.save();
+  } catch (err) {
+    // Another update claimed this season and academic year at the same moment.
+    if (err.code === 11000) throw new AppError(409, alreadyExists(data));
+    throw err;
+  }
+  return toDto(term);
 }
 
 // Newest term first.
@@ -128,4 +171,4 @@ function assertBeforeDeadline(term, kind, now = new Date()) {
   }
 }
 
-module.exports = { parseTermInput, createTerm, listTerms, isDeadlinePassed, assertBeforeDeadline };
+module.exports = { parseTermInput, createTerm, updateTerm, listTerms, isDeadlinePassed, assertBeforeDeadline };
