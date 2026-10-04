@@ -5,6 +5,7 @@ import HomePage from './pages/HomePage'
 import LoginPage from './pages/LoginPage'
 import NotificationsPage from './pages/NotificationsPage'
 import ProfilePage from './pages/ProfilePage'
+import TermsPage from './pages/TermsPage'
 import './App.css'
 
 // The auth gate: signed-out users only ever get the login page, signed-in users get the header
@@ -46,6 +47,10 @@ function App() {
       )}
       {page === 'notifications' && (
         <NotificationsPage token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {/* Req 16: only administrators get the header link; the server rejects anyone else too. */}
+      {page === 'terms' && session.user.role === 'administrator' && (
+        <TermsPage token={session.token} onSessionExpired={handleSessionExpired} />
       )}
       {page === 'home' && <HomePage user={session.user} />}
     </>

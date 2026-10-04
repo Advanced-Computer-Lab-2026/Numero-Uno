@@ -1,7 +1,9 @@
 import Button from './ui/Button'
 
+// `roles` limits a link to those roles (the server enforces the same rule); links without it are for everyone.
 const NAV_ITEMS = [
   { page: 'home', label: 'Home' },
+  { page: 'terms', label: 'Academic terms', roles: ['administrator'] },
   { page: 'notifications', label: 'Notifications' },
   { page: 'profile', label: 'My profile' },
 ]
@@ -9,12 +11,14 @@ const NAV_ITEMS = [
 // The bar shown on every authenticated screen: where you are, how to get elsewhere, who is signed in,
 // and the way out. Later requirements add their links to NAV_ITEMS.
 function AppHeader({ user, currentPage, onNavigate, onLogout }) {
+  const items = NAV_ITEMS.filter(({ roles }) => !roles || roles.includes(user.role))
+
   return (
     <header className="app-header">
       <div className="app-header-main">
         <span className="app-header-title">University Scheduling System</span>
         <nav className="app-nav" aria-label="Main">
-          {NAV_ITEMS.map(({ page, label }) => (
+          {items.map(({ page, label }) => (
             <Button
               key={page}
               variant="link"
