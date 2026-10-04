@@ -17,7 +17,11 @@ const {
 } = require('../utils/courseRules');
 
 const PREREQUISITES_NOT_FOUND = 'One or more prerequisites are not in the catalogue.';
+const NOT_FOUND = 'Course not found.';
 const OBJECT_ID = /^[a-f\d]{24}$/i;
+
+// Every field a client may set.
+const COURSE_FIELDS = ['code', 'name', 'creditHours', 'type', 'majors', 'seasons', 'prerequisites'];
 
 const isBlank = (value) => value === undefined || value === null || value === '';
 const isPlainObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -86,7 +90,7 @@ function parsePrerequisiteIds(value) {
 }
 
 // Reads only the known fields of a request body and checks them; anything else (createdBy, _id, faculty, ...)
-// is ignored. Throws a 400 naming the first problem. Req 20 (update a course) should reuse this.
+// is ignored. Throws a 400 naming the first problem. Used by both create (Req 18) and update (Req 20).
 function parseCourseInput(body) {
   const input = isPlainObject(body) ? body : {};
 
@@ -119,17 +123,69 @@ function parseCourseInput(body) {
   };
 }
 
+// No other course may already use this code, however it is capitalised. The existing course is named as
+// stored, so "chemp 102" is reported as "CHEMp 102 already exists." `excludeId` is the course being updated.
+async function assertCodeAvailable(code, excludeId) {
+  const filter = excludeId ? { code, _id: { $ne: excludeId } } : { code };
+  const existing = await Course.findOne(filter).collation(CODE_COLLATION).select('code');
+  if (existing) throw new AppError(409, `${existing.code} already exists.`);
+}
+
+async function assertPrerequisitesExist(ids) {
+  if (ids.length === 0) return;
+  const found = await Course.countDocuments({ _id: { $in: ids } });
+  if (found !== ids.length) throw new AppError(400, PREREQUISITES_NOT_FOUND);
+}
+
+// Whether `fromId` requires `targetId`, directly or through a chain of prerequisites.
+// `links` maps every course id to its prerequisite ids.
+function requires(links, fromId, targetId) {
+  const seen = new Set();
+  const queue = [fromId];
+  while (queue.length > 0) {
+    const id = queue.shift();
+    if (id === targetId) return true;
+    if (!seen.has(id)) {
+      seen.add(id);
+      queue.push(...(links.get(id) ?? []));
+    }
+  }
+  return false;
+}
+
+// Req 20: a course can't list a prerequisite that already requires it (CSEN 202 -> CSEN 301 -> CSEN 202), or
+// no student could ever take either. The catalogue is small (about 80 courses), so all links are loaded.
+async function assertNoPrerequisiteCycle(courseId, data) {
+  if (data.prerequisites.length === 0) return;
+  const all = await Course.find().select('code prerequisites').lean();
+  const links = new Map(all.map((c) => [String(c._id), c.prerequisites.map(String)]));
+  const looping = data.prerequisites.find((id) => requires(links, id, courseId));
+  if (looping) {
+    const loopingCode = all.find((c) => String(c._id) === looping).code;
+    throw new AppError(
+      400,
+      `${loopingCode} can't be a prerequisite of ${data.code}, because ${loopingCode} already requires ${data.code}.`,
+    );
+  }
+}
+
+// A stored course in the shape parseCourseInput reads, so an update can merge its changes into it.
+const toInput = (course) => ({
+  code: course.code,
+  name: course.name,
+  creditHours: course.creditHours,
+  type: course.type,
+  majors: course.majors.map(({ major, semester }) => ({ major, semester })),
+  seasons: [...course.seasons],
+  prerequisites: course.prerequisites.map(String),
+});
+
 // Req 18: an Administrator adds a course to the catalogue. `admin` is the authenticated user (req.user).
 async function createCourse(body, admin) {
   const data = parseCourseInput(body);
 
-  // Named as stored, so "chemp 102" is reported as "CHEMp 102 already exists."
-  const existing = await Course.findOne({ code: data.code }).collation(CODE_COLLATION).select('code');
-  if (existing) throw new AppError(409, `${existing.code} already exists.`);
-  if (data.prerequisites.length > 0) {
-    const found = await Course.countDocuments({ _id: { $in: data.prerequisites } });
-    if (found !== data.prerequisites.length) throw new AppError(400, PREREQUISITES_NOT_FOUND);
-  }
+  await assertCodeAvailable(data.code);
+  await assertPrerequisitesExist(data.prerequisites);
 
   let course;
   try {
@@ -143,10 +199,43 @@ async function createCourse(body, admin) {
   return toDto(course);
 }
 
+// Req 20: an Administrator updates a course. Any field may change; fields left out of the body keep their
+// current values, and the merged course must pass the same checks as a new one, plus: it can't be its own
+// prerequisite and its prerequisites can't form a cycle. Other courses link to it by id, so they follow a
+// changed code automatically.
+async function updateCourse(id, body) {
+  if (!OBJECT_ID.test(String(id))) throw new AppError(404, NOT_FOUND);
+
+  const changes = isPlainObject(body)
+    ? Object.fromEntries(COURSE_FIELDS.filter((field) => field in body).map((field) => [field, body[field]]))
+    : {};
+  if (Object.keys(changes).length === 0) throw new AppError(400, 'Nothing to update.');
+
+  const course = await Course.findById(id);
+  if (!course) throw new AppError(404, NOT_FOUND);
+
+  const data = parseCourseInput({ ...toInput(course), ...changes });
+  if (data.prerequisites.includes(course.id)) throw new AppError(400, "A course can't be its own prerequisite.");
+  await assertPrerequisitesExist(data.prerequisites);
+  await assertNoPrerequisiteCycle(course.id, data);
+  await assertCodeAvailable(data.code, course._id);
+
+  course.set(data);
+  try {
+    await course.save();
+  } catch (err) {
+    // Another update claimed this code at the same moment.
+    if (err.code === 11000) throw new AppError(409, `${data.code} already exists.`);
+    throw err;
+  }
+  await course.populate('prerequisites', 'code name');
+  return toDto(course);
+}
+
 // The whole catalogue, by code (CSEN 102 before CSEN 1001), each with its prerequisites' codes and names.
 async function listCourses() {
   const courses = await Course.find().collation(LIST_COLLATION).sort({ code: 1 }).populate('prerequisites', 'code name');
   return courses.map(toDto);
 }
 
-module.exports = { parseCourseInput, createCourse, listCourses };
+module.exports = { parseCourseInput, createCourse, updateCourse, listCourses };

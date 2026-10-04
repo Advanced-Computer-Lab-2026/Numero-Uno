@@ -7,8 +7,14 @@ async function create(req, res) {
   return ok(res, { course }, 201);
 }
 
+// Req 20: only the known course fields are read from the body; fields left out keep their current values.
+async function update(req, res) {
+  const course = await courseService.updateCourse(req.params.id, req.body);
+  return ok(res, { course });
+}
+
 async function list(_req, res) {
   return ok(res, { courses: await courseService.listCourses() });
 }
 
-module.exports = { create, list };
+module.exports = { create, update, list };
