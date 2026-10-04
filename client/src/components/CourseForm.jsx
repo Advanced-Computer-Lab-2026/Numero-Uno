@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { createCourse } from '../api/courseApi'
+import { createCourse, updateCourse } from '../api/courseApi'
 import {
   COURSE_TYPE_OPTIONS,
   MAJORS,
@@ -8,6 +8,7 @@ import {
   MAX_SEMESTER,
   MIN_CREDIT_HOURS,
   MIN_SEMESTER,
+  coursesRequiring,
   isWholeNumberBetween,
   normalizeCourseCode,
 } from '../utils/courseRules'
@@ -55,22 +56,57 @@ const toPayload = (values) => ({
   prerequisites: values.prerequisites,
 })
 
-// Req 18: the "New course" form. `courses` is the current catalogue, offered as prerequisites. Calls
-// onSaved(course) after the server creates it and onCancel() to go back without saving. Problems are shown
-// under their field (and focus moves to the first one); a problem only the server can see, e.g.
-// "CSEN 102 already exists.", is shown above the form.
-function CourseForm({ token, courses, onSaved, onCancel, onSessionExpired }) {
-  const [values, setValues] = useState(EMPTY_VALUES)
+// A saved course as form values (edit mode, Req 20).
+const toFormValues = (course) => ({
+  code: course.code,
+  name: course.name,
+  creditHours: String(course.creditHours),
+  type: course.type,
+  majors: Object.fromEntries(
+    MAJORS.map((major) => {
+      const entry = course.majors.find((m) => m.major === major)
+      return [major, { selected: Boolean(entry), semester: entry ? String(entry.semester) : '' }]
+    }),
+  ),
+  seasons: [...course.seasons],
+  prerequisites: course.prerequisites.map((p) => p.id),
+})
+
+// Compared as text; prerequisites are a set, so their order doesn't count as a change.
+const comparable = (field, value) => JSON.stringify(field === 'prerequisites' ? [...value].sort() : value)
+
+// The fields whose value differs from the starting one, both sides going through toPayload.
+const changedFields = (values, initialValues) => {
+  const current = toPayload(values)
+  const initial = toPayload(initialValues)
+  return Object.fromEntries(
+    Object.entries(current).filter(([field, value]) => comparable(field, value) !== comparable(field, initial[field])),
+  )
+}
+
+// The course form: "New course" (Req 18) or, given a `course`, "Edit course" (Req 20). `courses` is the
+// current catalogue, offered as prerequisites. Calls onSaved(course) after the server saves it and onCancel()
+// to go back without saving. Problems are shown under their field (and focus moves to the first one); a
+// problem only the server can see, e.g. "CSEN 102 already exists.", is shown above the form. Editing sends
+// only the fields that changed, and never offers a prerequisite that would make a loop.
+function CourseForm({ token, course, courses, onSaved, onCancel, onSessionExpired }) {
+  const isEdit = Boolean(course)
+  const [initialValues] = useState(() => (course ? toFormValues(course) : EMPTY_VALUES))
+  const [values, setValues] = useState(initialValues)
   const [fieldErrors, setFieldErrors] = useState({})
-  const [formError, setFormError] = useState(null) // { message } — a fresh object each time, so a repeat refocuses
+  // { tone, message } above the form — a fresh object each time, so a repeat moves focus to it again.
+  const [feedback, setFeedback] = useState(null)
   const [submitting, setSubmitting] = useState(false)
   const formRef = useRef(null)
   const alertRef = useRef(null)
 
-  // A server-side problem: move focus to it so keyboard and screen-reader users hear it.
+  // Something to read above the form: move focus to it so keyboard and screen-reader users hear it.
   useEffect(() => {
-    if (formError) alertRef.current?.focus()
-  }, [formError])
+    if (feedback) alertRef.current?.focus()
+  }, [feedback])
+
+  // When editing: the course itself and every course that already requires it can't be picked.
+  const excludedPrerequisites = isEdit ? [course.id, ...coursesRequiring(course.id, courses)] : []
 
   const validate = () => {
     const errors = {}
@@ -103,7 +139,7 @@ function CourseForm({ token, courses, onSaved, onCancel, onSessionExpired }) {
 
   const handleSubmit = async (event) => {
     event.preventDefault()
-    setFormError(null)
+    setFeedback(null)
 
     const errors = validate()
     setFieldErrors(errors)
@@ -113,16 +149,26 @@ function CourseForm({ token, courses, onSaved, onCancel, onSessionExpired }) {
       return
     }
 
+    let save = () => createCourse(token, toPayload(values))
+    if (isEdit) {
+      const changes = changedFields(values, initialValues)
+      if (Object.keys(changes).length === 0) {
+        setFeedback({ tone: 'info', message: "You haven't changed anything yet." })
+        return
+      }
+      save = () => updateCourse(token, course.id, changes)
+    }
+
     setSubmitting(true)
     try {
-      const { course } = await createCourse(token, toPayload(values))
-      onSaved(course)
+      const { course: saved } = await save()
+      onSaved(saved)
     } catch (error) {
       if (error.status === 401) {
         onSessionExpired(error.message)
         return
       }
-      setFormError({ message: error.message })
+      setFeedback({ tone: 'error', message: error.message })
       setSubmitting(false)
     }
   }
@@ -130,7 +176,7 @@ function CourseForm({ token, courses, onSaved, onCancel, onSessionExpired }) {
   // Applies a change to the values and clears the errors it could have fixed.
   const update = (change, clearKeys) => {
     setValues((current) => ({ ...current, ...change(current) }))
-    setFormError(null)
+    setFeedback(null)
     setFieldErrors((current) => ({ ...current, ...Object.fromEntries(clearKeys.map((key) => [key, undefined])) }))
   }
 
@@ -163,9 +209,9 @@ function CourseForm({ token, courses, onSaved, onCancel, onSessionExpired }) {
 
   return (
     <form className="form" ref={formRef} onSubmit={handleSubmit} noValidate>
-      {formError && (
-        <Alert tone="error" ref={alertRef}>
-          {formError.message}
+      {feedback && (
+        <Alert tone={feedback.tone} ref={alertRef}>
+          {feedback.message}
         </Alert>
       )}
 
@@ -277,12 +323,21 @@ function CourseForm({ token, courses, onSaved, onCancel, onSessionExpired }) {
           selected={values.prerequisites}
           onChange={(prerequisites) => update(() => ({ prerequisites }), [])}
           disabled={submitting}
+          excludeIds={excludedPrerequisites}
+          excludedNote={
+            isEdit ? `Courses that already require ${course.code} aren't listed: picking one would make a loop.` : undefined
+          }
         />
       </Fieldset>
 
       <div className="form-actions">
-        <Button type="submit" loading={submitting} loadingText="Adding..." loadingStages>
-          Add course
+        <Button
+          type="submit"
+          loading={submitting}
+          loadingText={isEdit ? 'Saving...' : 'Adding...'}
+          loadingStages
+        >
+          {isEdit ? 'Save changes' : 'Add course'}
         </Button>
         <Button variant="secondary" onClick={onCancel} disabled={submitting}>
           Cancel

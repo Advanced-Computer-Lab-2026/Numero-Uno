@@ -199,7 +199,20 @@ describe('course catalogue page (Req 18)', () => {
 
   it('sends every chosen season in order, and no prerequisites when none are picked', async () => {
     const fetchMock = await openNewCourseForm(
-      mockFetch(listResponse([intro]), createdResponse(course({ id: 'c9', code: 'CSEN 911', name: 'Elective I' }))),
+      mockFetch(
+        listResponse([intro]),
+        createdResponse(
+          course({
+            id: 'c9',
+            code: 'CSEN 911',
+            name: 'Elective I',
+            creditHours: 6,
+            type: 'elective',
+            majors: [{ major: 'CS', semester: 9 }],
+            seasons: ['Winter', 'Spring'],
+          }),
+        ),
+      ),
     )
 
     await fillForm({ code: 'CSEN 911', name: 'Elective I', type: 'elective', majors: { CS: '9' }, seasons: ['Spring', 'Winter'] })
