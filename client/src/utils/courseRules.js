@@ -29,5 +29,22 @@ export function normalizeCourseCode(value) {
 
 export const isWholeNumberBetween = (value, min, max) => Number.isInteger(value) && value >= min && value <= max
 
+// The ids of every course that requires `courseId`, directly or through a chain of prerequisites. Picking
+// any of them as one of its prerequisites would make a loop, which the server rejects (Req 20).
+export function coursesRequiring(courseId, courses) {
+  const found = new Set()
+  const queue = [courseId]
+  while (queue.length > 0) {
+    const id = queue.shift()
+    courses.forEach((course) => {
+      if (!found.has(course.id) && course.prerequisites.some((p) => p.id === id)) {
+        found.add(course.id)
+        queue.push(course.id)
+      }
+    })
+  }
+  return [...found]
+}
+
 // Catalogue order: by code, numbers compared as numbers (CSEN 102 before CSEN 1001), case ignored.
 export const byCourseCode = (a, b) => a.code.localeCompare(b.code, 'en', { numeric: true, sensitivity: 'base' })

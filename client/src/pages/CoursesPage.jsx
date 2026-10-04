@@ -17,17 +17,18 @@ const LIST = { name: 'list' }
 const matches = (course, search) =>
   course.code.toLowerCase().includes(search) || course.name.toLowerCase().includes(search)
 
-// Req 18 & 19 (Administrator): the course catalogue. The catalogue is loaded once and drives every view:
+// Req 18–20 (Administrator): the course catalogue. The catalogue is loaded once and drives every view:
 //   list     -> loading line, then the count, a search box and the table (or an info Alert when empty, or an
 //               error + Try again)
 //   new      -> CourseForm (Req 18)
 //   details  -> CourseDetails for one course (Req 19); its prerequisites and dependents open their own details
+//   edit     -> CourseForm filled in with the course (Req 20); saving or Cancel returns to its details
 // Every view has an in-app way back, so nothing relies on the browser's Back button. Coming back from a
-// course's details puts focus on that row's Details button; after adding a course, a success message gets it.
+// course's details puts focus on that row's Details button; after a change, a success message gets it.
 function CoursesPage({ token, onSessionExpired }) {
   const [state, setState] = useState({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
-  const [view, setView] = useState(LIST) // LIST, { name: 'new' } or { name: 'details', id }
+  const [view, setView] = useState(LIST) // LIST, { name: 'new' }, or { name: 'details' | 'edit', id }
   const [query, setQuery] = useState('') // kept while visiting details, so the filtered list is still there
   const [notice, setNotice] = useState(null) // success text after a change
   const headingRef = useRef(null)
@@ -35,11 +36,12 @@ function CoursesPage({ token, onSessionExpired }) {
   const detailsButtons = useRef(new Map())
   const returnToId = useRef(null) // the course whose Details button gets focus back on the list
 
-  // A new view: start at its heading, or on the success message, or (back on the list) on the row just left.
+  // A new view: start on the success message if there is one, else (back on the list) on the row just left,
+  // else at the view's heading. Navigating clears the message, so it only shows right after a change.
   useEffect(() => {
     const backToRow = view.name === 'list' && returnToId.current && detailsButtons.current.get(returnToId.current)
     returnToId.current = null
-    if (view.name === 'list' && notice) noticeRef.current?.focus()
+    if (notice) noticeRef.current?.focus()
     else if (backToRow) backToRow.focus()
     else headingRef.current?.focus()
   }, [view, notice])
@@ -89,6 +91,29 @@ function CoursesPage({ token, onSessionExpired }) {
     setView(LIST)
   }
 
+  // Req 20: the saved course replaces its old version; courses that list it as a prerequisite show its new
+  // code and name (the server links them by id, so nothing else changes).
+  const handleUpdated = (saved) => {
+    const asPrerequisite = { id: saved.id, code: saved.code, name: saved.name }
+    setState((current) => ({
+      ...current,
+      courses: current.courses
+        .map((course) =>
+          course.id === saved.id
+            ? saved
+            : {
+                ...course,
+                prerequisites: course.prerequisites
+                  .map((p) => (p.id === saved.id ? asPrerequisite : p))
+                  .sort(byCourseCode),
+              },
+        )
+        .sort(byCourseCode),
+    }))
+    setNotice(`${saved.code} ${saved.name} was updated.`)
+    setView({ name: 'details', id: saved.id })
+  }
+
   const courses = state.status === 'loaded' ? state.courses : []
 
   if (view.name === 'new') {
@@ -111,8 +136,32 @@ function CoursesPage({ token, onSessionExpired }) {
     )
   }
 
-  const selected = view.name === 'details' ? courses.find((course) => course.id === view.id) : null
-  if (selected) {
+  const selected = view.id ? courses.find((course) => course.id === view.id) : null
+
+  if (view.name === 'edit' && selected) {
+    return (
+      <main className="page page-top">
+        <Card wide>
+          <h1 ref={headingRef} tabIndex={-1}>
+            Edit course
+          </h1>
+          <p className="subtitle">
+            Change {selected.code} {selected.name}.
+          </p>
+          <CourseForm
+            token={token}
+            course={selected}
+            courses={courses}
+            onSaved={handleUpdated}
+            onCancel={() => openDetails(selected.id)}
+            onSessionExpired={onSessionExpired}
+          />
+        </Card>
+      </main>
+    )
+  }
+
+  if (view.name === 'details' && selected) {
     return (
       <main className="page page-top">
         <Card wide>
@@ -123,7 +172,17 @@ function CoursesPage({ token, onSessionExpired }) {
             {selected.code} {selected.name}
           </h1>
           <p className="subtitle">Everything the catalogue records about this course.</p>
+          {notice && (
+            <Alert tone="success" ref={noticeRef}>
+              {notice}
+            </Alert>
+          )}
           <CourseDetails course={selected} courses={courses} onOpenCourse={openDetails} />
+          <div className="details-actions">
+            <Button variant="secondary" onClick={() => show({ name: 'edit', id: selected.id })}>
+              Edit course
+            </Button>
+          </div>
         </Card>
       </main>
     )

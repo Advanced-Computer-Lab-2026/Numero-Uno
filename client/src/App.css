@@ -506,6 +506,14 @@
   list-style: none;
 }
 
+/* What can be done with the thing a details page shows (Edit, Delete), below its details. */
+.details-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 24px;
+}
+
 /* The way back from a details page, above its heading. */
 .button.button-link.back-link {
   align-self: flex-start;
