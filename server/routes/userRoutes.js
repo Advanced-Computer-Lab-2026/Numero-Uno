@@ -8,6 +8,20 @@ const router = express.Router();
 // "me" is the only profile route: there is intentionally no /:id variant.
 router.get('/me', authenticate, userController.getMyProfile);
 
+// Req 10: only an Administrator may inspect or change account access.
+router.get(
+  '/account-management',
+  authenticate,
+  authorize(ROLES.ADMINISTRATOR),
+  userController.getAccountManagementUsers,
+);
+router.patch(
+  '/:id/active',
+  authenticate,
+  authorize(ROLES.ADMINISTRATOR),
+  userController.updateAccountStatus,
+);
+
 // Req 6, 7 & 8: View a list of all GUC students (with search and filters)
 router.get(
   '/students', 

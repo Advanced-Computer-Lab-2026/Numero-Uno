@@ -438,6 +438,43 @@
   margin: 0;
 }
 
+/* Req 10: account management needs a horizontal scroll on narrow screens, not a squeezed table. */
+.account-table-wrap {
+  overflow-x: auto;
+}
+
+.account-table {
+  width: 100%;
+  min-width: 680px;
+  border-collapse: collapse;
+
+  th,
+  td {
+    padding: 12px;
+    text-align: left;
+    vertical-align: middle;
+    border-top: 1px solid var(--border);
+  }
+
+  thead th {
+    padding-top: 0;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--text);
+    border-top: 0;
+  }
+
+  tbody th {
+    color: var(--text-h);
+    font-weight: 500;
+  }
+}
+
+.account-table-action {
+  text-align: right;
+  white-space: nowrap;
+}
+
 /* --- Course catalogue (Req 19) --- */
 
 /* The catalogue table needs more room than the usual data card. (Three classes, so it wins over .card-wide.) */
