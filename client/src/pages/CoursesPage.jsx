@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { getCourses } from '../api/courseApi'
 import CourseDetails from '../components/CourseDetails'
 import CourseForm from '../components/CourseForm'
+import CourseImport from '../components/CourseImport'
 import CourseTable from '../components/CourseTable'
 import DeleteCourse from '../components/DeleteCourse'
 import Alert from '../components/ui/Alert'
@@ -9,7 +10,7 @@ import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
 import FormField from '../components/ui/FormField'
 import Skeleton from '../components/ui/Skeleton'
-import { requiredBy } from '../utils/courseDisplay'
+import { importSummary, requiredBy } from '../utils/courseDisplay'
 import { byCourseCode } from '../utils/courseRules'
 
 const LINE_HEIGHT = 26 // one line of real text (18px x 1.45)
@@ -19,10 +20,11 @@ const LIST = { name: 'list' }
 const matches = (course, search) =>
   course.code.toLowerCase().includes(search) || course.name.toLowerCase().includes(search)
 
-// Req 18–21 (Administrator): the course catalogue. The catalogue is loaded once and drives every view:
+// Req 18–21 & 128 (Administrator): the course catalogue. The catalogue is loaded once and drives every view:
 //   list     -> loading line, then the count, a search box and the table (or an info Alert when empty, or an
 //               error + Try again)
 //   new      -> CourseForm (Req 18)
+//   import   -> CourseImport (Req 128); a successful import reloads the catalogue
 //   details  -> CourseDetails for one course (Req 19); its prerequisites and dependents open their own details.
 //               Edit course and DeleteCourse (Req 21) sit below; deleting returns to the list
 //   edit     -> CourseForm filled in with the course (Req 20); saving or Cancel returns to its details
@@ -124,7 +126,37 @@ function CoursesPage({ token, onSessionExpired }) {
     setView(LIST)
   }
 
+  // Req 128: an import can touch many courses, so the catalogue is simply loaded again.
+  const handleImported = (report) => {
+    setNotice(importSummary(report))
+    setView(LIST)
+    setState({ status: 'loading' })
+    setAttempt((n) => n + 1)
+  }
+
   const courses = state.status === 'loaded' ? state.courses : []
+
+  if (view.name === 'import') {
+    return (
+      <main className="page page-top">
+        <Card wide>
+          <Button variant="link" className="back-link" onClick={() => backToList()}>
+            <span aria-hidden="true">← </span>Back to catalogue
+          </Button>
+          <h1 ref={headingRef} tabIndex={-1}>
+            Import courses from a CSV file
+          </h1>
+          <p className="subtitle">Add many courses at once, or update existing ones.</p>
+          <CourseImport
+            token={token}
+            onImported={handleImported}
+            onBack={() => backToList()}
+            onSessionExpired={onSessionExpired}
+          />
+        </Card>
+      </main>
+    )
+  }
 
   if (view.name === 'new') {
     return (
@@ -221,9 +253,14 @@ function CoursesPage({ token, onSessionExpired }) {
           </h1>
           {/* Offered once the catalogue has loaded: the form needs it to list prerequisites. */}
           {state.status === 'loaded' && (
-            <Button size="sm" onClick={() => show({ name: 'new' })}>
-              New course
-            </Button>
+            <div className="page-actions">
+              <Button variant="secondary" size="sm" onClick={() => show({ name: 'import' })}>
+                Import CSV
+              </Button>
+              <Button size="sm" onClick={() => show({ name: 'new' })}>
+                New course
+              </Button>
+            </div>
           )}
         </div>
         <p className="subtitle">Every course and elective the faculty offers.</p>
@@ -241,7 +278,10 @@ function CoursesPage({ token, onSessionExpired }) {
           </div>
         )}
         {state.status === 'loaded' && count === 0 && (
-          <Alert tone="info">The catalogue has no courses yet. Use &quot;New course&quot; to add the first one.</Alert>
+          <Alert tone="info">
+            The catalogue has no courses yet. Use &quot;New course&quot; to add one, or &quot;Import CSV&quot; to add
+            many at once.
+          </Alert>
         )}
         {state.status === 'loaded' && count > 0 && (
           <>

@@ -15,3 +15,9 @@ export const updateCourse = (token, id, changes) =>
 // Administrators only (Req 21). Resolves with { course: { id, code } } (what was deleted). Rejected with a
 // 409 while other courses list it as a prerequisite.
 export const deleteCourse = (token, id) => request(`/courses/${encodeURIComponent(id)}`, { method: 'DELETE', token })
+
+// Administrators only (Req 128). `csv` is the file's text. With dryRun the server only checks it. Resolves with
+// { report: { imported, rowCount, newCourses, updatedCourses, errors: [{ row, code, message }] } }; when there are
+// errors nothing was imported.
+export const importCourses = (token, csv, { dryRun }) =>
+  request('/courses/import', { method: 'POST', body: { csv, dryRun }, token })
