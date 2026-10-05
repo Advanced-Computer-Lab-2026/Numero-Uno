@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
@@ -35,7 +35,8 @@ describe('administrator account management', () => {
     expect(await screen.findByRole('heading', { name: 'Account management' })).toBeInTheDocument()
     expect(screen.getByRole('row', { name: /Amina Student.*Active.*Deactivate/i })).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Deactivate' }))
+    const aminaRow = screen.getByRole('row', { name: /Amina Student.*Active.*Deactivate/i })
+    await user.click(within(aminaRow).getByRole('button', { name: 'Deactivate' }))
 
     expect(await screen.findByText("Amina Student's account was deactivated.")).toBeInTheDocument()
     expect(screen.getByRole('row', { name: /Amina Student.*Inactive.*Activate/i })).toBeInTheDocument()

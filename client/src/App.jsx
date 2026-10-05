@@ -2,6 +2,8 @@ import { useCallback, useState } from 'react'
 import { useSession } from './auth/useSession'
 import AppHeader from './components/AppHeader'
 import AccountManagementPage from './pages/AccountManagementPage'
+import AdvisorAssignmentsPage from './pages/AdvisorAssignmentsPage'
+import AdvisorManagementPage from './pages/AdvisorManagementPage'
 import CoursesPage from './pages/CoursesPage'
 import HomePage from './pages/HomePage'
 import LoginPage from './pages/LoginPage'
@@ -59,6 +61,12 @@ function App() {
       )}
       {page === 'account-management' && session.user.role === 'administrator' && (
         <AccountManagementPage token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {page === 'advisor-management' && session.user.role === 'coordinator' && (
+        <AdvisorManagementPage token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {page === 'advisor-assignments' && session.user.role === 'coordinator' && (
+        <AdvisorAssignmentsPage token={session.token} onSessionExpired={handleSessionExpired} />
       )}
       {page === 'home' && <HomePage user={session.user} />}
     </>
