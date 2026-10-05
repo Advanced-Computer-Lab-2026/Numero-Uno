@@ -6,6 +6,7 @@ const notificationRoutes = require('./routes/notificationRoutes');
 const termRoutes = require('./routes/termRoutes');
 const courseRoutes = require('./routes/courseRoutes');
 const { notFound, errorHandler } = require('./middleware/errorHandler');
+const courseofferingRoutes = require('./routes/courseofferingRoutes').default;
 
 // Built separately from index.js (which connects to MongoDB and listens) so tests can import it.
 const app = express();
@@ -21,6 +22,7 @@ app.use('/api/users', userRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/terms', termRoutes);
 app.use('/api/courses', courseRoutes);
+app.use('/api/course-offerings', courseofferingRoutes);
 
 app.use(notFound);
 app.use(errorHandler);
