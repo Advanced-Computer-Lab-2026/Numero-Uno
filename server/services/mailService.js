@@ -79,7 +79,34 @@ function sendPasswordResetOtp({ to, fullName, otp, expiresInMinutes }) {
   return sendMail({ to, subject: 'Your password reset code', text, html });
 }
 
+// Req 13: advisors receive an email whenever a Coordinator changes their advising-system membership.
+function sendAdvisorMembershipEmail({ to, fullName, added }) {
+  const action = added ? 'added to' : 'removed from';
+  const text = [
+    `Hello ${fullName},`,
+    '',
+    `You have been ${action} the University Scheduling System advising system.`,
+    added
+      ? 'You are now available for Coordinator assignment to advising students.'
+      : 'You are no longer available for new advising-student assignments.',
+  ].join('\n');
+
+  const html = `
+    <p>Hello ${escapeHtml(fullName)},</p>
+    <p>You have been <strong>${action}</strong> the University Scheduling System advising system.</p>
+    <p>${added
+      ? 'You are now available for Coordinator assignment to advising students.'
+      : 'You are no longer available for new advising-student assignments.'}</p>`;
+
+  return sendMail({
+    to,
+    subject: `You were ${action} the advising system`,
+    text,
+    html,
+  });
+}
+
 const escapeHtml = (value) =>
   String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-module.exports = { sendPasswordResetOtp };
+module.exports = { sendPasswordResetOtp, sendAdvisorMembershipEmail };

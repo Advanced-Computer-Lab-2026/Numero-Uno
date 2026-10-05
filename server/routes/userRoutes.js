@@ -38,4 +38,12 @@ router.get(
   userController.getStudentDetails
 );
 
+// Req 14: a Coordinator assigns or reassigns an advisor for an advising student.
+router.patch(
+  '/students/:id/advisor',
+  authenticate,
+  authorize(ROLES.COORDINATOR),
+  require('../controllers/advisorController').assign,
+);
+
 module.exports = router;

@@ -16,7 +16,12 @@ const advisors = [
   ['Dr. Salma Adel', 'salma.adel'],
   ['Dr. Omar Hegazy', 'omar.hegazy'],
   ['Dr. Heba Samir', 'heba.samir'],
-].map(([fullName, handle]) => ({ fullName, email: `${handle}@guc.edu.eg`, role: ROLES.ADVISOR }));
+].map(([fullName, handle]) => ({
+  fullName,
+  email: `${handle}@guc.edu.eg`,
+  role: ROLES.ADVISOR,
+  isAdvisorInSystem: true,
+}));
 
 const staff = [
   { fullName: 'Dr. Tarek Zaki', email: 'tarek.zaki@guc.edu.eg', role: ROLES.COORDINATOR },
