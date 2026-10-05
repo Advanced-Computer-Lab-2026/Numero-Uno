@@ -438,6 +438,94 @@
   margin: 0;
 }
 
+/* Req 10: account management needs a horizontal scroll on narrow screens, not a squeezed table. */
+.account-table-wrap {
+  overflow-x: auto;
+}
+
+.account-table {
+  width: 100%;
+  min-width: 680px;
+  border-collapse: collapse;
+
+  th,
+  td {
+    padding: 12px;
+    text-align: left;
+    vertical-align: middle;
+    border-top: 1px solid var(--border);
+  }
+
+  thead th {
+    padding-top: 0;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--text);
+    border-top: 0;
+  }
+
+  tbody th {
+    color: var(--text-h);
+    font-weight: 500;
+  }
+}
+
+.account-table-action {
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* Req 11–14: advisor lookup results and the current advisor list share a compact management layout. */
+.advisor-lookup-form {
+  margin-bottom: 24px;
+}
+
+.advisor-candidate {
+  margin-bottom: 24px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+
+  h2 {
+    margin: 0;
+    font-size: 18px;
+  }
+  p {
+    margin: 4px 0 16px;
+    overflow-wrap: anywhere;
+  }
+}
+
+.section-heading {
+  margin: 28px 0 12px;
+  font-size: 20px;
+}
+
+.advisor-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 16px;
+    padding: 14px 0;
+    border-top: 1px solid var(--border);
+  }
+  li > div {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  span {
+    font-size: 14px;
+    overflow-wrap: anywhere;
+  }
+}
+
 /* --- Course catalogue (Req 19) --- */
 
 /* The catalogue table needs more room than the usual data card. (Three classes, so it wins over .card-wide.) */

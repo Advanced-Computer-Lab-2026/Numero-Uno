@@ -40,6 +40,10 @@ const userSchema = new mongoose.Schema(
     studyGroup: { type: String, trim: true },
     enrollmentStatus: { type: String, trim: true },
     advisor: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    // Whether an Advisor account currently participates in the advising system. This is intentionally
+    // separate from isActive: removing an advisor must preserve their account and history, not block
+    // their GUC-platform login altogether (Req 11–13).
+    isAdvisorInSystem: { type: Boolean, default: false },
     scheduleStatus: { type: String, trim: true },
     blockingStep: { type: String, trim: true },
   },

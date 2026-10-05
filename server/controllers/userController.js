@@ -49,8 +49,29 @@ async function getStudentDetails(req, res, next) {
   }
 }
 
+// Req 10: the account list is intentionally administrator-only at the route level.
+async function getAccountManagementUsers(_req, res, next) {
+  try {
+    const users = await userService.getAccountManagementUsers();
+    return ok(res, { users });
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function updateAccountStatus(req, res, next) {
+  try {
+    const user = await userService.setAccountActiveStatus(req.params.id, req.body?.isActive);
+    return ok(res, { user });
+  } catch (error) {
+    next(error);
+  }
+}
+
 module.exports = { 
   getMyProfile, 
   getStudentsDirectory,
-  getStudentDetails
+  getStudentDetails,
+  getAccountManagementUsers,
+  updateAccountStatus,
 };

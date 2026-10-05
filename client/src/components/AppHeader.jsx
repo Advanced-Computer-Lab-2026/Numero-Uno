@@ -5,6 +5,9 @@ const NAV_ITEMS = [
   { page: 'home', label: 'Home' },
   { page: 'terms', label: 'Academic terms', roles: ['administrator'] },
   { page: 'courses', label: 'Course catalogue', roles: ['administrator'] },
+  { page: 'account-management', label: 'Account management', roles: ['administrator'] },
+  { page: 'advisor-management', label: 'Advisor management', roles: ['coordinator'] },
+  { page: 'advisor-assignments', label: 'Advisor assignments', roles: ['coordinator'] },
   { page: 'notifications', label: 'Notifications' },
   { page: 'profile', label: 'My profile' },
 ]
