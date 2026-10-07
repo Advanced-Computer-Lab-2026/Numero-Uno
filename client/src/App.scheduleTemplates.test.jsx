@@ -1,0 +1,176 @@
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import App from './App'
+import { seedSession } from './test/helpers'
+
+const coordinator = { id: 'c1', fullName: 'Cara Coordinator', email: 'cara@guc.edu.eg', role: 'coordinator' }
+
+const response = (data, status = 200) => ({
+  ok: status >= 200 && status < 300,
+  status,
+  json: async () => (status < 400 ? { success: true, data } : { success: false, error: data }),
+})
+
+const term = { id: 't1', label: 'Winter 2026/2027' }
+
+const slot = (id, type, groupNumber, day, startTime, endTime, extra = {}) => ({
+  _id: id,
+  type,
+  groupNumber,
+  day,
+  startTime,
+  endTime,
+  room: `R${groupNumber}`,
+  maxCapacity: 30,
+  assignedStudentCount: 0,
+  ...extra,
+})
+
+// As the course-offering API sends them: raw documents with _id and a populated course.
+const offerings = [
+  {
+    _id: 'o1',
+    published: true,
+    eligibleGroups: [{ major: 'CS', semester: 4 }],
+    course: { _id: 'k1', code: 'CSEN 401', name: 'Computer Programming Lab', creditHours: 4 },
+    slots: [
+      slot('o1-l1', 'lecture', 1, 'Saturday', '08:30', '10:00'),
+      slot('o1-t1', 'tutorial', 1, 'Sunday', '08:30', '10:00', { assignedStudentCount: 28 }),
+    ],
+  },
+  {
+    _id: 'o2',
+    published: true,
+    eligibleGroups: [{ major: 'CS', semester: 4 }],
+    course: { _id: 'k2', code: 'CSEN 402', name: 'Computer Organization', creditHours: 4 },
+    slots: [slot('o2-l1', 'lecture', 1, 'Saturday', '09:00', '10:30')],
+  },
+  {
+    _id: 'o3',
+    published: true,
+    eligibleGroups: [{ major: 'DMET', semester: 4 }],
+    course: { _id: 'k3', code: 'DMET 401', name: 'Media Lab', creditHours: 4 },
+    slots: [slot('o3-l1', 'lecture', 1, 'Monday', '08:30', '10:00')],
+  },
+]
+
+const template = (overrides = {}) => ({
+  id: 'tp1',
+  academicTerm: term,
+  major: 'CS',
+  semester: 4,
+  studyGroup: 'G1',
+  published: false,
+  entries: [
+    {
+      offering: 'o1',
+      course: { id: 'k1', code: 'CSEN 401', name: 'Computer Programming Lab', creditHours: 4 },
+      lecture: { id: 'o1-l1', ...offerings[0].slots[0] },
+      tutorial: { id: 'o1-t1', ...offerings[0].slots[1] },
+      lab: null,
+    },
+  ],
+  totalCreditHours: 4,
+  ...overrides,
+})
+
+// Answers each request by method and path; `routes` overrides or adds to the defaults.
+function mockApi(routes = {}) {
+  const table = {
+    'GET /terms': () => response({ terms: [term] }),
+    'GET /schedule-templates': () => response({ templates: [] }),
+    'GET /course-offerings': () => response({ offerings }),
+    ...routes,
+  }
+  const fetchMock = vi.fn(async (url, options = {}) => {
+    const path = new URL(url).pathname.replace(/^\/api/, '')
+    const key = `${options.method ?? 'GET'} ${path}`
+    const handler = table[key]
+    if (!handler) throw new Error(`Unexpected request: ${key}`)
+    return handler(options.body ? JSON.parse(options.body) : undefined)
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
+}
+
+const callsTo = (fetchMock, method, pathPart) =>
+  fetchMock.mock.calls.filter(([url, options = {}]) => (options.method ?? 'GET') === method && url.includes(pathPart))
+
+async function openPage(user) {
+  seedSession({ user: coordinator })
+  render(<App />)
+  await user.click(screen.getByRole('button', { name: 'Schedule templates' }))
+  return screen.findByRole('heading', { name: 'Schedule templates' })
+}
+
+describe('Req 28 schedule templates', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('lists the templates of the selected term', async () => {
+    const user = userEvent.setup()
+    mockApi({ 'GET /schedule-templates': () => response({ templates: [template()] }) })
+
+    await openPage(user)
+
+    const row = await screen.findByRole('row', { name: /CS · Semester 4 · Group G1.*Draft/ })
+    expect(within(row).getByText('4')).toBeInTheDocument()
+  })
+
+  it('creates a template from the offerings open to the chosen group', async () => {
+    const user = userEvent.setup()
+    const fetchMock = mockApi({ 'POST /schedule-templates': () => response({ template: template() }, 201) })
+    await openPage(user)
+
+    await user.click(await screen.findByRole('button', { name: 'New template' }))
+    await user.selectOptions(screen.getByLabelText('Semester'), '4')
+    await user.type(screen.getByLabelText('Study group'), ' g1 ')
+
+    // Only CS semester 4 offerings are offered.
+    await user.click(await screen.findByLabelText(/CSEN 401/))
+    expect(screen.queryByLabelText(/DMET 401/)).not.toBeInTheDocument()
+    await user.selectOptions(screen.getByLabelText('CSEN 401 lecture group'), 'o1-l1')
+    await user.selectOptions(screen.getByLabelText('CSEN 401 tutorial group'), 'o1-t1')
+    expect(screen.getByRole('option', { name: /Tutorial 1 · Sun 08:30-10:00 · R1 \(2 seats left\)/ })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Create template' }))
+
+    expect(await screen.findByText('Template created as a draft.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'CS · Semester 4 · Group G1' })).toBeInTheDocument()
+    expect(JSON.parse(callsTo(fetchMock, 'POST', '/schedule-templates')[0][1].body)).toEqual({
+      academicTerm: 't1',
+      major: 'CS',
+      semester: 4,
+      studyGroup: 'G1',
+      entries: [{ offering: 'o1', lecture: 'o1-l1', tutorial: 'o1-t1', lab: null }],
+    })
+  })
+
+  it('explains missing groups and clashes before sending anything', async () => {
+    const user = userEvent.setup()
+    const fetchMock = mockApi()
+    await openPage(user)
+
+    await user.click(await screen.findByRole('button', { name: 'New template' }))
+    await user.selectOptions(screen.getByLabelText('Semester'), '4')
+    await user.type(screen.getByLabelText('Study group'), 'G1')
+    await user.click(await screen.findByLabelText(/CSEN 401/))
+    await user.click(screen.getByRole('button', { name: 'Create template' }))
+    expect(screen.getAllByText('Choose a lecture group.')).toHaveLength(1)
+
+    await user.selectOptions(screen.getByLabelText('CSEN 401 lecture group'), 'o1-l1')
+    await user.selectOptions(screen.getByLabelText('CSEN 401 tutorial group'), 'o1-t1')
+    await user.click(screen.getByLabelText(/CSEN 402/))
+    await user.selectOptions(screen.getByLabelText('CSEN 402 lecture group'), 'o2-l1')
+    await user.click(screen.getByRole('button', { name: 'Create template' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/CSEN 401 Lecture 1 .* clashes with CSEN 402 Lecture 1/)
+    expect(callsTo(fetchMock, 'POST', '/schedule-templates')).toHaveLength(0)
+  })
+
+  it('is only offered to Coordinators', () => {
+    seedSession({ user: { ...coordinator, role: 'administrator' } })
+    mockApi()
+    render(<App />)
+    expect(screen.queryByRole('button', { name: 'Schedule templates' })).not.toBeInTheDocument()
+  })
+})

@@ -7,6 +7,7 @@ const termRoutes = require('./routes/termRoutes');
 const courseRoutes = require('./routes/courseRoutes');
 const advisorRoutes = require('./routes/advisorRoutes');
 const courseofferingRoutes = require('./routes/courseofferingRoutes');
+const scheduleTemplateRoutes = require('./routes/scheduleTemplateRoutes');
 const { notFound, errorHandler } = require('./middleware/errorHandler');
 
 
@@ -26,6 +27,7 @@ app.use('/api/terms', termRoutes);
 app.use('/api/courses', courseRoutes);
 app.use('/api/advisors', advisorRoutes);
 app.use('/api/course-offerings', courseofferingRoutes);
+app.use('/api/schedule-templates', scheduleTemplateRoutes);
 
 app.use(notFound);
 app.use(errorHandler);
