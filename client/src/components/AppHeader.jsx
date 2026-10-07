@@ -10,6 +10,7 @@ const NAV_ITEMS = [
   { page: 'advisor-assignments', label: 'Advisor assignments', roles: ['coordinator'] },
   { page: 'notifications', label: 'Notifications' },
   { page: 'profile', label: 'My profile' },
+  { page: 'course-offerings', label: 'Course offerings' },
 ]
 
 // The bar shown on every authenticated screen: where you are, how to get elsewhere, who is signed in,

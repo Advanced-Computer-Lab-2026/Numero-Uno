@@ -1,0 +1,98 @@
+import { useState } from 'react'
+import { addOfferingSlot, deleteOfferingSlot, updateOfferingSlot } from '../api/courseOfferingApi'
+import Alert from './ui/Alert'
+import Button from './ui/Button'
+import FormField from './ui/FormField'
+import SelectField from './ui/SelectField'
+import { DAYS, SLOT_TYPES, validateSlot } from '../utils/offeringRules'
+
+const emptySlot = { type: 'lecture', groupNumber: '1', day: 'Saturday', startTime: '', endTime: '', room: '', maxCapacity: '30' }
+const options = (items) => items.map((value) => ({ value, label: value[0].toUpperCase() + value.slice(1) }))
+
+function SlotFields({ value, onChange, disabled, errors = {} }) {
+  const set = (key) => (event) => onChange({ ...value, [key]: event.target.value })
+  return (
+    <div className="offering-slot-fields">
+      <div className="field-row">
+        <SelectField id="slot-type" label="Type" options={options(SLOT_TYPES)} value={value.type} onChange={set('type')} disabled={disabled} error={errors.type} />
+        <FormField id="slot-group" label="Group number" type="number" min="1" max="99" step="1" value={value.groupNumber} onChange={set('groupNumber')} disabled={disabled} error={errors.groupNumber} />
+      </div>
+      <div className="field-row">
+        <SelectField id="slot-day" label="Day" options={options(DAYS)} value={value.day} onChange={set('day')} disabled={disabled} error={errors.day} />
+        <FormField id="slot-room" label="Room" value={value.room} onChange={set('room')} disabled={disabled} error={errors.room} />
+      </div>
+      <div className="field-row">
+        <FormField id="slot-start" label="Start time" type="time" value={value.startTime} onChange={set('startTime')} disabled={disabled} error={errors.startTime} />
+        <FormField id="slot-end" label="End time" type="time" value={value.endTime} onChange={set('endTime')} disabled={disabled} error={errors.endTime} />
+      </div>
+      <FormField id="slot-capacity" label="Maximum capacity" type="number" min="1" max="1000" step="1" value={value.maxCapacity} onChange={set('maxCapacity')} disabled={disabled} error={errors.maxCapacity} />
+      {errors.time && <p className="field-error">{errors.time}</p>}
+    </div>
+  )
+}
+
+function CourseOfferingSlotForm({ token, offering, slot, onChanged, onSessionExpired }) {
+  const editing = Boolean(slot)
+  const [value, setValue] = useState(slot ? { ...slot, groupNumber: String(slot.groupNumber), maxCapacity: String(slot.maxCapacity) } : emptySlot)
+  const [errors, setErrors] = useState({})
+  const [feedback, setFeedback] = useState(null)
+  const [saving, setSaving] = useState(false)
+
+  const submit = async (event) => {
+    event.preventDefault()
+    const existing = (offering.slots ?? []).filter((item) => !slot || (item.id ?? item._id) !== (slot.id ?? slot._id))
+    const nextErrors = validateSlot(value, existing)
+    setErrors(nextErrors)
+    if (Object.keys(nextErrors).length) return
+    setSaving(true)
+    setFeedback(null)
+    try {
+     const payload = {
+  type: value.type,
+  groupNumber: Number(value.groupNumber),
+  day: value.day,
+  startTime: value.startTime,
+  endTime: value.endTime,
+  room: value.room,
+  maxCapacity: Number(value.maxCapacity),
+}
+      const result = editing
+        ? await updateOfferingSlot(token, offering.id ?? offering._id, slot.id ?? slot._id, payload)
+        : await addOfferingSlot(token, offering.id ?? offering._id, payload)
+      onChanged(result.offering)
+      if (!editing) setValue(emptySlot)
+    } catch (error) {
+      if (error.status === 401) onSessionExpired(error.message)
+      else setFeedback({ tone: 'error', message: error.message })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const remove = async () => {
+    if (!window.confirm(`Delete ${slot.type} group ${slot.groupNumber}?`)) return
+    setSaving(true)
+    try {
+      const result = await deleteOfferingSlot(token, offering.id ?? offering._id, slot.id ?? slot._id)
+      onChanged(result.offering)
+    } catch (error) {
+      if (error.status === 401) onSessionExpired(error.message)
+      else setFeedback({ tone: 'error', message: error.message })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <form className="form offering-slot-form" onSubmit={submit} noValidate>
+      {feedback && <Alert tone={feedback.tone}>{feedback.message}</Alert>}
+      <SlotFields value={value} onChange={setValue} disabled={saving} errors={errors} />
+      <div className="form-actions">
+        <Button type="submit" loading={saving}>{editing ? 'Save slot' : 'Add slot'}</Button>
+        {editing && <Button type="button" variant="danger" onClick={remove} disabled={saving}>Delete slot</Button>}
+      </div>
+    </form>
+  )
+}
+
+export default CourseOfferingSlotForm

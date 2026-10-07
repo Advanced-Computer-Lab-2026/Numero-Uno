@@ -10,6 +10,7 @@ import LoginPage from './pages/LoginPage'
 import NotificationsPage from './pages/NotificationsPage'
 import ProfilePage from './pages/ProfilePage'
 import TermsPage from './pages/TermsPage'
+import CourseOfferingsPage from './pages/CourseOfferingsPage'
 import './App.css'
 
 // The auth gate: signed-out users only ever get the login page, signed-in users get the header
@@ -58,6 +59,9 @@ function App() {
       )}
       {page === 'courses' && session.user.role === 'administrator' && (
         <CoursesPage token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {page === 'course-offerings' && (
+        <CourseOfferingsPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
       )}
       {page === 'account-management' && session.user.role === 'administrator' && (
         <AccountManagementPage token={session.token} onSessionExpired={handleSessionExpired} />
