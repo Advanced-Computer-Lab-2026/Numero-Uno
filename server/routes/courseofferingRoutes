@@ -1,0 +1,27 @@
+const express = require('express');
+const controller = require('../controllers/courseofferingController');
+const { authenticate, authorize } = require('../middleware/auth');
+const { ROLES } = require('../constants/roles');
+
+const router = express.Router();
+
+router.use(authenticate);
+
+// Req 23: any signed-in user may read offerings, but only Administrators see unpublished ones (Req 27).
+router.get('/', controller.list);
+
+// Fixed paths come before '/:id' so they are never read as an id.
+router.get('/instructors', authorize(ROLES.ADMINISTRATOR), controller.listInstructors);
+router.post('/publish', authorize(ROLES.ADMINISTRATOR), controller.setPublication); // Req 27
+
+router.get('/:id', controller.get);
+
+// Req 22, 25 & 26: only an Administrator creates, updates or deletes offerings and their slots.
+router.post('/', authorize(ROLES.ADMINISTRATOR), controller.create);
+router.patch('/:id', authorize(ROLES.ADMINISTRATOR), controller.update);
+router.delete('/:id', authorize(ROLES.ADMINISTRATOR), controller.remove);
+router.post('/:id/slots', authorize(ROLES.ADMINISTRATOR), controller.addSlot);
+router.patch('/:id/slots/:slotId', authorize(ROLES.ADMINISTRATOR), controller.updateSlot);
+router.delete('/:id/slots/:slotId', authorize(ROLES.ADMINISTRATOR), controller.removeSlot);
+
+module.exports = router;
