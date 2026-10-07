@@ -9,6 +9,7 @@ import HomePage from './pages/HomePage'
 import LoginPage from './pages/LoginPage'
 import NotificationsPage from './pages/NotificationsPage'
 import ProfilePage from './pages/ProfilePage'
+import ScheduleTemplatesPage from './pages/ScheduleTemplatesPage'
 import TermsPage from './pages/TermsPage'
 import CourseOfferingsPage from './pages/CourseOfferingsPage'
 import './App.css'
@@ -71,6 +72,10 @@ function App() {
       )}
       {page === 'advisor-assignments' && session.user.role === 'coordinator' && (
         <AdvisorAssignmentsPage token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {/* Req 28 */}
+      {page === 'schedule-templates' && session.user.role === 'coordinator' && (
+        <ScheduleTemplatesPage token={session.token} onSessionExpired={handleSessionExpired} />
       )}
       {page === 'home' && <HomePage user={session.user} />}
     </>

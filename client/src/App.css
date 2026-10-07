@@ -804,3 +804,35 @@
     }
   }
 }
+
+/* --- Standard schedule templates (Req 28-30) --- */
+
+/* One row per eligible course: its checkbox, then a select for each of its slot types once ticked. */
+.template-courses {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    padding: 14px 0;
+    border-top: 1px solid var(--border);
+  }
+}
+
+.template-slot-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px 16px;
+  margin-top: 12px;
+  padding-left: 28px;
+}
+
+.template-table td {
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .template-slot-choices {
+    padding-left: 0;
+  }
+}
