@@ -16,7 +16,7 @@ const entrySchema = new mongoose.Schema(
 );
 
 // The standard weekly schedule of one study group of normal students (Req 28), e.g. CS semester 3 group G2 in
-// Winter 2026/2027.
+// Winter 2026/2027. Students are assigned to it once it is published (Req 30); see ScheduleAssignment.
 const scheduleTemplateSchema = new mongoose.Schema(
   {
     academicTerm: { type: mongoose.Schema.Types.ObjectId, ref: 'AcademicTerm', required: true },
@@ -30,9 +30,10 @@ const scheduleTemplateSchema = new mongoose.Schema(
     },
     studyGroup: { type: String, required: true, trim: true, maxlength: MAX_STUDY_GROUP_LENGTH }, // normalized, e.g. "G2"
     entries: { type: [entrySchema], default: [] },
-    // A new template is always a draft (Req 28).
+    // Only published templates can have students assigned (Req 30).
     published: { type: Boolean, default: false },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   },
   { timestamps: true },
 );

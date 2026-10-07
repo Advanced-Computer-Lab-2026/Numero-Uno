@@ -15,4 +15,23 @@ async function create(req, res) {
   return ok(res, { template: await service.createTemplate(req.body, req.user) }, 201);
 }
 
-module.exports = { list, get, create };
+// Req 29: any of the Req 28 fields; `entries` replaces the whole course list.
+async function update(req, res) {
+  return ok(res, { template: await service.updateTemplate(req.params.id, req.body, req.user) });
+}
+
+// body { published: true | false }
+async function setPublication(req, res) {
+  return ok(res, { template: await service.setPublication(req.params.id, req.body?.published, req.user) });
+}
+
+async function listStudents(req, res) {
+  return ok(res, { students: await service.listEligibleStudents(req.params.id) });
+}
+
+// Req 30: body { studentIds: [...] }
+async function assignStudents(req, res) {
+  return ok(res, await service.assignStudents(req.params.id, req.body?.studentIds, req.user));
+}
+
+module.exports = { list, get, create, update, setPublication, listStudents, assignStudents };

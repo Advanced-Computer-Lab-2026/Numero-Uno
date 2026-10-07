@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { getScheduleTemplates } from '../api/scheduleTemplateApi'
+import { getScheduleTemplates, setScheduleTemplatePublication } from '../api/scheduleTemplateApi'
 import { getTerms } from '../api/termApi'
+import GroupStudentsPanel from '../components/GroupStudentsPanel'
 import ScheduleTemplateForm from '../components/ScheduleTemplateForm'
 import Alert from '../components/ui/Alert'
 import Badge from '../components/ui/Badge'
@@ -12,8 +13,8 @@ import { SLOT_TYPES, slotText } from '../utils/templateRules'
 
 const groupName = (template) => `${template.major} · Semester ${template.semester} · Group ${template.studyGroup}`
 
-// Req 28: a Coordinator's standard schedule templates for one academic term.
-// Views: the term's list, the new-template form, and one template's details.
+// Req 28-30: a Coordinator's standard schedule templates for one academic term, and the students of each group.
+// Views: the term's list, a new/edit form, and one template's details with its students.
 function ScheduleTemplatesPage({ token, onSessionExpired }) {
   const [terms, setTerms] = useState({ status: 'loading' })
   const [termId, setTermId] = useState('')
@@ -22,6 +23,7 @@ function ScheduleTemplatesPage({ token, onSessionExpired }) {
   const [view, setView] = useState({ name: 'list' })
   const [attempt, setAttempt] = useState(0)
   const [notice, setNotice] = useState(null)
+  const [publishing, setPublishing] = useState(false)
   const headingRef = useRef(null)
 
   useEffect(() => {
@@ -78,6 +80,23 @@ function ScheduleTemplatesPage({ token, onSessionExpired }) {
     setView({ name: 'details', template })
   }
 
+  const togglePublished = async (template) => {
+    setNotice(null)
+    setPublishing(true)
+    try {
+      const result = await setScheduleTemplatePublication(token, template.id, !template.published)
+      showDetails(result.template, {
+        tone: 'success',
+        message: result.template.published ? 'Template published. Students can now be assigned to it.' : 'Template unpublished.',
+      })
+    } catch (error) {
+      if (error.status === 401) onSessionExpired(error.message)
+      else setNotice({ tone: 'error', message: error.message })
+    } finally {
+      setPublishing(false)
+    }
+  }
+
   const backLink = (
     <Button variant="link" className="back-link" onClick={() => showList()}>
       ← Back to schedule templates
@@ -85,20 +104,23 @@ function ScheduleTemplatesPage({ token, onSessionExpired }) {
   )
   const noticeAlert = notice && <Alert tone={notice.tone}>{notice.message}</Alert>
 
-  if (view.name === 'new' && term) {
+  if ((view.name === 'new' || view.name === 'edit') && term) {
     return (
       <main className="page page-top">
         <Card wide>
           {backLink}
           <h1 ref={headingRef} tabIndex={-1}>
-            New schedule template
+            {view.name === 'new' ? 'New schedule template' : 'Edit schedule template'}
           </h1>
           <p className="subtitle">Choose the lecture, tutorial and lab group every student of this study group attends.</p>
           <ScheduleTemplateForm
             token={token}
-            term={term}
-            onSaved={(saved) => showDetails(saved, { tone: 'success', message: 'Template created as a draft.' })}
-            onCancel={() => showList()}
+            term={view.template?.academicTerm ?? term}
+            template={view.template}
+            onSaved={(saved) =>
+              showDetails(saved, { tone: 'success', message: view.name === 'new' ? 'Template created as a draft.' : 'Template saved.' })
+            }
+            onCancel={() => (view.template ? showDetails(view.template) : showList())}
             onSessionExpired={onSessionExpired}
           />
         </Card>
@@ -116,14 +138,23 @@ function ScheduleTemplatesPage({ token, onSessionExpired }) {
             <h1 ref={headingRef} tabIndex={-1}>
               {groupName(template)}
             </h1>
+            <div className="page-actions">
+              <Button size="sm" variant="secondary" onClick={() => setView({ name: 'edit', template })}>
+                Edit
+              </Button>
+              <Button size="sm" variant="secondary" onClick={() => togglePublished(template)} loading={publishing}>
+                {template.published ? 'Unpublish' : 'Publish'}
+              </Button>
+            </div>
           </div>
           <p className="subtitle">
             {template.academicTerm.label} · <Badge tone={template.published ? 'success' : 'neutral'}>{template.published ? 'Published' : 'Draft'}</Badge>{' '}
-            · {template.totalCreditHours} credit hours
+            · {template.totalCreditHours} credit hours · {template.assignedStudentCount} student
+            {template.assignedStudentCount === 1 ? '' : 's'}
           </p>
           {noticeAlert}
           {template.entries.length === 0 ? (
-            <Alert tone="info">This template has no courses yet.</Alert>
+            <Alert tone="info">This template has no courses yet. Edit it to add some.</Alert>
           ) : (
             <div className="account-table-wrap">
               <table className="course-table template-table">
@@ -148,6 +179,19 @@ function ScheduleTemplatesPage({ token, onSessionExpired }) {
               </table>
             </div>
           )}
+          <h2 className="section-heading">Students</h2>
+          <GroupStudentsPanel
+            key={`${template.id}-${template.published}`}
+            token={token}
+            template={template}
+            onAssigned={(count) =>
+              setView((current) => ({
+                ...current,
+                template: { ...current.template, assignedStudentCount: current.template.assignedStudentCount + count },
+              }))
+            }
+            onSessionExpired={onSessionExpired}
+          />
         </Card>
       </main>
     )
@@ -167,7 +211,8 @@ function ScheduleTemplatesPage({ token, onSessionExpired }) {
           )}
         </div>
         <p className="subtitle">
-          The standard weekly schedule of each study group of normal students.
+          The standard weekly schedule of each study group of normal students. Publish a template, then assign students
+          to its group.
         </p>
         {noticeAlert}
         {terms.status === 'loading' && <Skeleton />}
@@ -206,6 +251,7 @@ function ScheduleTemplatesPage({ token, onSessionExpired }) {
                   <th>Group</th>
                   <th>Courses</th>
                   <th>Credit hours</th>
+                  <th>Students</th>
                   <th>Status</th>
                   <th />
                 </tr>
@@ -216,6 +262,7 @@ function ScheduleTemplatesPage({ token, onSessionExpired }) {
                     <th>{groupName(template)}</th>
                     <td>{template.entries.length}</td>
                     <td>{template.totalCreditHours}</td>
+                    <td>{template.assignedStudentCount}</td>
                     <td>
                       <Badge tone={template.published ? 'success' : 'neutral'}>{template.published ? 'Published' : 'Draft'}</Badge>
                     </td>

@@ -1,20 +1,28 @@
 const mongoose = require('mongoose');
 const ScheduleTemplate = require('../models/ScheduleTemplate');
+const ScheduleAssignment = require('../models/ScheduleAssignment');
 const CourseOffering = require('../models/CourseOffering');
 const AcademicTerm = require('../models/AcademicTerm');
+const Notification = require('../models/Notification');
+const User = require('../models/User');
 const AppError = require('../utils/AppError');
+const { ROLES } = require('../constants/roles');
 const { MAJORS, MIN_SEMESTER, MAX_SEMESTER, isWholeNumberBetween } = require('../utils/courseRules');
 const { SLOT_TYPES, slotLabel } = require('../utils/offeringRules');
 const { termLabel } = require('../utils/termRules');
 const {
   MAX_STUDY_GROUP_LENGTH,
   MAX_TEMPLATE_ENTRIES,
+  MAX_STUDENTS_PER_ASSIGNMENT,
   normalizeStudyGroup,
   timesOverlap,
 } = require('../utils/templateRules');
 
 // Where each slot type's chosen group is kept on a template entry.
 const SLOT_FIELDS = Object.freeze({ lecture: 'lectureSlot', tutorial: 'tutorialSlot', lab: 'labSlot' });
+
+// Written to a student's profile once their schedule comes from a published template (Req 30, Req 4).
+const PROCESSED = 'Processed';
 
 const NOT_FOUND = 'Schedule template not found.';
 
@@ -61,7 +69,7 @@ function entryDto(entry) {
   return dto;
 }
 
-function templateDto(template) {
+function templateDto(template, assignedStudentCount = 0) {
   const entries = template.entries.map(entryDto);
   return {
     id: template.id,
@@ -74,6 +82,7 @@ function templateDto(template) {
     published: template.published,
     entries,
     totalCreditHours: entries.reduce((sum, entry) => sum + (entry.course?.creditHours ?? 0), 0),
+    assignedStudentCount,
     createdAt: template.createdAt,
     updatedAt: template.updatedAt,
   };
@@ -86,24 +95,51 @@ const POPULATE = [
 
 const findTemplate = (id) => ScheduleTemplate.findById(id).populate(POPULATE);
 
+async function countAssignments(templateIds) {
+  const rows = await ScheduleAssignment.aggregate([
+    { $match: { template: { $in: templateIds } } },
+    { $group: { _id: '$template', count: { $sum: 1 } } },
+  ]);
+  return new Map(rows.map(({ _id, count }) => [String(_id), count]));
+}
+
 // ---------------------------------------------------------------------------------------------------------
 // Reading and checking input
 // ---------------------------------------------------------------------------------------------------------
 
-// The fields that name the group (Req 28: "by major, semester and study group", in one term). All required.
-async function parseIdentity(body) {
-  if (!isId(body.academicTerm)) throw new AppError(400, 'Choose an academic term.');
-  const term = await AcademicTerm.findById(body.academicTerm);
-  if (!term) throw new AppError(404, 'Academic term not found.');
-  if (!MAJORS.includes(body.major)) throw new AppError(400, `Major must be one of: ${MAJORS.join(', ')}.`);
-  if (!isWholeNumberBetween(body.semester, MIN_SEMESTER, MAX_SEMESTER)) {
-    throw new AppError(400, `Semester must be a whole number from ${MIN_SEMESTER} to ${MAX_SEMESTER}.`);
+// The fields that name the group (Req 28: "by major, semester and study group", in one term). With
+// `partial`, only the fields present are read (Req 29); otherwise every one is required.
+async function parseIdentity(body, { partial = false } = {}) {
+  const identity = {};
+
+  if (!partial || body.academicTerm !== undefined) {
+    if (!isId(body.academicTerm)) throw new AppError(400, 'Choose an academic term.');
+    const term = await AcademicTerm.findById(body.academicTerm);
+    if (!term) throw new AppError(404, 'Academic term not found.');
+    identity.academicTerm = term._id;
+    identity.term = term;
   }
-  const studyGroup = normalizeStudyGroup(body.studyGroup);
-  if (!studyGroup) {
-    throw new AppError(400, `Study group must be 1-${MAX_STUDY_GROUP_LENGTH} letters, digits, spaces or dashes, e.g. G1.`);
+  if (!partial || body.major !== undefined) {
+    if (!MAJORS.includes(body.major)) throw new AppError(400, `Major must be one of: ${MAJORS.join(', ')}.`);
+    identity.major = body.major;
   }
-  return { academicTerm: term._id, term, major: body.major, semester: body.semester, studyGroup };
+  if (!partial || body.semester !== undefined) {
+    if (!isWholeNumberBetween(body.semester, MIN_SEMESTER, MAX_SEMESTER)) {
+      throw new AppError(400, `Semester must be a whole number from ${MIN_SEMESTER} to ${MAX_SEMESTER}.`);
+    }
+    identity.semester = body.semester;
+  }
+  if (!partial || body.studyGroup !== undefined) {
+    const studyGroup = normalizeStudyGroup(body.studyGroup);
+    if (!studyGroup) {
+      throw new AppError(
+        400,
+        `Study group must be 1-${MAX_STUDY_GROUP_LENGTH} letters, digits, spaces or dashes, e.g. G1.`,
+      );
+    }
+    identity.studyGroup = studyGroup;
+  }
+  return identity;
 }
 
 // [{ offering, lecture, tutorial, lab }] where each slot is a slot id, or null/omitted for none.
@@ -125,6 +161,15 @@ function parseEntries(value) {
     return parsed;
   });
 }
+
+// The stored entries in the shape parseEntries returns, so saved templates are checked the same way.
+const storedEntries = (template) =>
+  template.entries.map((entry) => ({
+    offering: String(entry.offering?._id ?? entry.offering),
+    lecture: entry.lectureSlot ? String(entry.lectureSlot) : null,
+    tutorial: entry.tutorialSlot ? String(entry.tutorialSlot) : null,
+    lab: entry.labSlot ? String(entry.labSlot) : null,
+  }));
 
 // Checks every course of a template against the current offerings and returns what to store. Each offering
 // must be published, in the template's term and open to its major and semester; one group of each slot
@@ -190,18 +235,95 @@ async function resolveEntries(entries, { academicTerm, major, semester }) {
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// Req 28
+// Slot seat counts
 // ---------------------------------------------------------------------------------------------------------
 
-async function assertGroupIsFree(identity) {
+// Every slot a student of the template sits in, as "offeringId:slotId".
+const slotKeys = (entries) =>
+  entries.flatMap((entry) =>
+    Object.values(SLOT_FIELDS)
+      .filter((field) => entry[field])
+      .map((field) => `${String(entry.offering?._id ?? entry.offering)}:${String(entry[field])}`),
+  );
+
+// Adds `times` x (+1 for every slot of `added`, -1 for every slot of `removed`) to `deltas`.
+function addDeltas(deltas, { added = [], removed = [], times = 1 }) {
+  for (const key of added) deltas.set(key, (deltas.get(key) ?? 0) + times);
+  for (const key of removed) deltas.set(key, (deltas.get(key) ?? 0) - times);
+  return deltas;
+}
+
+// One slot's assignedStudentCount += delta. A seat is only taken when the slot still has room, checked in
+// the update's filter so two Coordinators cannot both take the last seat.
+async function changeSlotCount(key, delta) {
+  const [offeringId, slotId] = key.split(':');
+  const offering = await CourseOffering.findById(offeringId).populate('course', 'code');
+  const slot = offering?.slots.id(slotId);
+  if (!slot) throw new AppError(409, 'A group in this schedule no longer exists. Reload and try again.');
+
+  const match =
+    delta > 0
+      ? { _id: slot._id, maxCapacity: slot.maxCapacity, assignedStudentCount: { $lte: slot.maxCapacity - delta } }
+      : { _id: slot._id, assignedStudentCount: { $gte: -delta } };
+  const { modifiedCount } = await CourseOffering.updateOne(
+    { _id: offering._id, slots: { $elemMatch: match } },
+    { $inc: { 'slots.$.assignedStudentCount': delta } },
+  );
+  if (modifiedCount === 1) return;
+
+  if (delta > 0) {
+    const remaining = slot.maxCapacity - slot.assignedStudentCount;
+    throw new AppError(
+      409,
+      `${offering.course?.code ?? 'A course'} ${slotLabel(slot)} has ${remaining} seat${remaining === 1 ? '' : 's'} ` +
+        `left, but ${delta} ${delta === 1 ? 'is' : 'are'} needed.`,
+    );
+  }
+  throw new AppError(409, 'Seat counts changed while saving. Reload and try again.');
+}
+
+// Applies every delta, or none: if one slot is full, the ones already changed are put back. Seats are freed
+// before any are taken.
+async function applySlotDeltas(deltas) {
+  const ordered = [...deltas].filter(([, delta]) => delta !== 0).sort(([, a], [, b]) => a - b);
+  const applied = [];
+  try {
+    for (const [key, delta] of ordered) {
+      await changeSlotCount(key, delta);
+      applied.push([key, delta]);
+    }
+  } catch (error) {
+    await revertSlotDeltas(applied);
+    throw error;
+  }
+  return applied;
+}
+
+async function revertSlotDeltas(applied) {
+  for (const [key, delta] of [...applied].reverse()) {
+    const [offeringId, slotId] = key.split(':');
+    await CourseOffering.updateOne(
+      { _id: offeringId, 'slots._id': slotId },
+      { $inc: { 'slots.$.assignedStudentCount': -delta } },
+    ).catch(() => {});
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Req 28-30
+// ---------------------------------------------------------------------------------------------------------
+
+async function assertGroupIsFree(identity, excludeId) {
   const existing = await ScheduleTemplate.findOne({
     academicTerm: identity.academicTerm,
     major: identity.major,
     semester: identity.semester,
     studyGroup: identity.studyGroup,
+    ...(excludeId && { _id: { $ne: excludeId } }),
   });
   if (existing) {
-    throw new AppError(409, `${groupName(identity)} already has a template for ${termLabel(identity.term)}.`);
+    const term = identity.term ?? (await AcademicTerm.findById(identity.academicTerm));
+    throw new AppError(409, `${groupName(identity)} already has a template for ${termLabel(term)}.`);
   }
 }
 
@@ -230,17 +352,19 @@ async function listTemplates(query = {}) {
     .populate(POPULATE)
     .sort({ major: 1, semester: 1, studyGroup: 1 })
     .collation({ locale: 'en', numericOrdering: true });
-  return templates.map((template) => templateDto(template));
+  const counts = await countAssignments(templates.map((template) => template._id));
+  return templates.map((template) => templateDto(template, counts.get(template.id) ?? 0));
 }
 
 async function getTemplate(id) {
   if (!isId(id)) throw new AppError(404, NOT_FOUND);
   const template = await findTemplate(id);
   if (!template) throw new AppError(404, NOT_FOUND);
-  return templateDto(template);
+  const counts = await countAssignments([template._id]);
+  return templateDto(template, counts.get(template.id) ?? 0);
 }
 
-// Req 28: a new template is always a draft, with or without its courses.
+// Req 28: a new template is always a draft. Its courses can be added now or later (Req 29).
 async function createTemplate(body, coordinator) {
   if (!isPlainObject(body)) throw new AppError(400, 'Request body must be an object.');
   const identity = await parseIdentity(body);
@@ -255,13 +379,238 @@ async function createTemplate(body, coordinator) {
     entries,
     published: false,
     createdBy: coordinator._id,
+    updatedBy: coordinator._id,
   }).catch((error) => duplicateKeyToConflict(error, identity));
 
   return getTemplate(template.id);
+}
+
+// Req 29: change the group it is for and/or its courses and slots. Students already following the template
+// move with it: their seats are released from the slots it no longer uses and taken in the new ones.
+async function updateTemplate(id, body, coordinator) {
+  if (!isPlainObject(body)) throw new AppError(400, 'Request body must be an object.');
+  if (!isId(id)) throw new AppError(404, NOT_FOUND);
+  const template = await ScheduleTemplate.findById(id);
+  if (!template) throw new AppError(404, NOT_FOUND);
+
+  const changes = await parseIdentity(body, { partial: true });
+  const identity = {
+    academicTerm: changes.academicTerm ?? template.academicTerm,
+    term: changes.term,
+    major: changes.major ?? template.major,
+    semester: changes.semester ?? template.semester,
+    studyGroup: changes.studyGroup ?? template.studyGroup,
+  };
+  const identityChanged =
+    String(identity.academicTerm) !== String(template.academicTerm) ||
+    identity.major !== template.major ||
+    identity.semester !== template.semester ||
+    identity.studyGroup !== template.studyGroup;
+
+  if (!identityChanged && body.entries === undefined) return getTemplate(id);
+
+  const assigned = await ScheduleAssignment.countDocuments({ template: template._id });
+  if (identityChanged && assigned > 0) {
+    throw new AppError(
+      409,
+      `Reassign this group's ${assigned} student${assigned === 1 ? '' : 's'} before changing its term, major, ` +
+        'semester or study group.',
+    );
+  }
+  if (identityChanged) await assertGroupIsFree(identity, template._id);
+
+  const requested = body.entries !== undefined ? parseEntries(body.entries) : storedEntries(template);
+  const entries = await resolveEntries(requested, identity);
+  if (template.published && entries.length === 0) {
+    throw new AppError(400, 'A published template needs at least one course. Unpublish it first to empty it.');
+  }
+
+  const applied =
+    assigned > 0
+      ? await applySlotDeltas(
+          addDeltas(new Map(), { added: slotKeys(entries), removed: slotKeys(template.entries), times: assigned }),
+        )
+      : [];
+
+  template.set({
+    academicTerm: identity.academicTerm,
+    major: identity.major,
+    semester: identity.semester,
+    studyGroup: identity.studyGroup,
+    entries,
+    updatedBy: coordinator._id,
+  });
+  try {
+    await template.save();
+  } catch (error) {
+    await revertSlotDeltas(applied);
+    duplicateKeyToConflict(error, identity);
+  }
+
+  if (assigned > 0 && body.entries !== undefined) {
+    await notifyStudents(
+      await ScheduleAssignment.find({ template: template._id }).distinct('student'),
+      `The schedule of your study group ${template.studyGroup} was updated. Check your weekly schedule.`,
+    );
+  }
+  return getTemplate(id);
+}
+
+// Publishing re-checks the courses, since an offering may have been unpublished or changed since they were
+// saved. A template cannot be unpublished while students follow it.
+async function setPublication(id, published, coordinator) {
+  if (!isId(id)) throw new AppError(404, NOT_FOUND);
+  if (typeof published !== 'boolean') throw new AppError(400, 'Published must be true or false.');
+  const template = await ScheduleTemplate.findById(id);
+  if (!template) throw new AppError(404, NOT_FOUND);
+
+  if (published) {
+    if (template.entries.length === 0) throw new AppError(400, 'Add at least one course before publishing.');
+    template.entries = await resolveEntries(storedEntries(template), template);
+  } else {
+    const assigned = await ScheduleAssignment.countDocuments({ template: template._id });
+    if (assigned > 0) {
+      throw new AppError(
+        409,
+        `Reassign this group's ${assigned} student${assigned === 1 ? '' : 's'} before unpublishing it.`,
+      );
+    }
+  }
+
+  template.published = published;
+  template.updatedBy = coordinator._id;
+  await template.save();
+  return getTemplate(id);
+}
+
+const studentDto = (student, assignment) => ({
+  id: student.id,
+  fullName: student.fullName,
+  email: student.email,
+  studentId: student.studentId,
+  major: student.major,
+  currentSemester: student.currentSemester,
+  assignedTemplate: assignment
+    ? { id: String(assignment.template._id ?? assignment.template), studyGroup: assignment.template.studyGroup ?? null }
+    : null,
+});
+
+// The active normal students who may follow this template (same major and semester), each with the group
+// they currently follow in the template's term, if any.
+async function listEligibleStudents(id) {
+  if (!isId(id)) throw new AppError(404, NOT_FOUND);
+  const template = await ScheduleTemplate.findById(id);
+  if (!template) throw new AppError(404, NOT_FOUND);
+
+  const students = await User.find({
+    role: ROLES.NORMAL_STUDENT,
+    isActive: true,
+    major: template.major,
+    currentSemester: template.semester,
+  })
+    .select('fullName email studentId major currentSemester')
+    .sort({ fullName: 1, email: 1 });
+  const assignments = await ScheduleAssignment.find({
+    academicTerm: template.academicTerm,
+    student: { $in: students.map((student) => student._id) },
+  }).populate('template', 'studyGroup');
+  const byStudent = new Map(assignments.map((assignment) => [String(assignment.student), assignment]));
+  return students.map((student) => studentDto(student, byStudent.get(student.id)));
+}
+
+// Req 30: each student's processed schedule becomes this group's published template for the term. Students
+// already in another group of the term are moved, giving up their seats there. All-or-nothing.
+async function assignStudents(id, studentIds, coordinator) {
+  if (!isId(id)) throw new AppError(404, NOT_FOUND);
+  if (!Array.isArray(studentIds) || studentIds.length === 0) throw new AppError(400, 'Choose at least one student.');
+  if (studentIds.length > MAX_STUDENTS_PER_ASSIGNMENT) {
+    throw new AppError(400, `Assign at most ${MAX_STUDENTS_PER_ASSIGNMENT} students at a time.`);
+  }
+  if (!studentIds.every(isId)) throw new AppError(400, 'Invalid student id.');
+  const ids = [...new Set(studentIds.map(String))];
+
+  const template = await ScheduleTemplate.findById(id).populate('academicTerm', 'season academicYear');
+  if (!template) throw new AppError(404, NOT_FOUND);
+  if (!template.published) throw new AppError(409, 'Publish this template before assigning students to it.');
+  // The offerings may have changed since the template was published.
+  await resolveEntries(storedEntries(template), { ...template.toObject(), academicTerm: template.academicTerm._id });
+
+  const students = await User.find({ _id: { $in: ids }, role: ROLES.NORMAL_STUDENT, isActive: true });
+  if (students.length !== ids.length) {
+    throw new AppError(404, 'One or more students were not found or are not active normal students.');
+  }
+  const mismatch = students.find((s) => s.major !== template.major || s.currentSemester !== template.semester);
+  if (mismatch) {
+    throw new AppError(
+      400,
+      `${mismatch.fullName} is ${mismatch.major ?? 'no major'} semester ${mismatch.currentSemester ?? '?'}, ` +
+        `but this group is ${template.major} semester ${template.semester}.`,
+    );
+  }
+
+  const existing = await ScheduleAssignment.find({
+    academicTerm: template.academicTerm._id,
+    student: { $in: ids },
+  }).populate('template', 'entries');
+  const current = new Map(existing.map((assignment) => [String(assignment.student), assignment]));
+  const moving = students.filter((student) => String(current.get(student.id)?.template?._id) !== template.id);
+
+  const newKeys = slotKeys(template.entries);
+  const deltas = new Map();
+  for (const student of moving) {
+    const previous = current.get(student.id)?.template;
+    addDeltas(deltas, { added: newKeys, removed: previous ? slotKeys(previous.entries) : [] });
+  }
+  const applied = await applySlotDeltas(deltas);
+
+  try {
+    if (moving.length > 0) {
+      await ScheduleAssignment.bulkWrite(
+        moving.map((student) => ({
+          updateOne: {
+            filter: { student: student._id, academicTerm: template.academicTerm._id },
+            update: { $set: { template: template._id, assignedBy: coordinator._id } },
+            upsert: true,
+          },
+        })),
+      );
+      await User.updateMany(
+        { _id: { $in: moving.map((student) => student._id) } },
+        { $set: { studyGroup: template.studyGroup, scheduleStatus: PROCESSED } },
+      );
+    }
+  } catch (error) {
+    await revertSlotDeltas(applied);
+    throw error;
+  }
+
+  await notifyStudents(
+    moving.map((student) => student._id),
+    `You are now in study group ${template.studyGroup} for ${termLabel(template.academicTerm)}. ` +
+      'Your weekly schedule is ready.',
+  );
+
+  return {
+    assigned: moving.length,
+    unchanged: students.length - moving.length,
+    students: await listEligibleStudents(id),
+  };
+}
+
+// In-app notifications (Req 5) never block the change they describe.
+async function notifyStudents(recipients, message) {
+  if (recipients.length === 0) return;
+  await Notification.insertMany(recipients.map((recipient) => ({ recipient, message, type: 'schedule' }))).catch(
+    (error) => console.error('Could not notify students of a schedule change:', error),
+  );
 }
 
 module.exports = {
   listTemplates,
   getTemplate,
   createTemplate,
+  updateTemplate,
+  setPublication,
+  listEligibleStudents,
+  assignStudents,
 };
