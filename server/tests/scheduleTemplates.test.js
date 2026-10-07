@@ -10,6 +10,8 @@ const Course = require('../models/Course');
 const AcademicTerm = require('../models/AcademicTerm');
 const CourseOffering = require('../models/CourseOffering');
 const ScheduleTemplate = require('../models/ScheduleTemplate');
+const ScheduleAssignment = require('../models/ScheduleAssignment');
+const Notification = require('../models/Notification');
 const { ROLES } = require('../constants/roles');
 const { signToken } = require('../services/tokenService');
 
@@ -133,6 +135,18 @@ const createTemplate = async (scene, overrides = {}) => {
   return res.body.data.template;
 };
 
+const publishedTemplate = async (scene, overrides = {}) => {
+  const template = await createTemplate(scene, overrides);
+  const res = await as(scene.coordinator).post(`${URL}/${template.id}/publish`, { published: true });
+  expect(res.status).toBe(200);
+  return res.body.data.template;
+};
+
+const seats = async (offering, type, groupNumber) => {
+  const fresh = await CourseOffering.findById(offering._id);
+  return fresh.slots.find((s) => s.type === type && s.groupNumber === groupNumber).assignedStudentCount;
+};
+
 beforeAll(connect);
 beforeEach(clear);
 afterAll(async () => {
@@ -164,6 +178,7 @@ describe('Req 28 create a standard schedule template', () => {
       studyGroup: 'G1',
       published: false,
       totalCreditHours: 8,
+      assignedStudentCount: 0,
       academicTerm: { id: scene.term.id, label: 'Winter 2026/2027' },
     });
     expect(template.entries).toHaveLength(2);
@@ -260,6 +275,231 @@ describe('Req 28 create a standard schedule template', () => {
     );
     expect(res.status).toBe(409);
     expect(res.body.error).toMatch(/CSEN 401 tutorial group 1 .* clashes with CSEN 402 tutorial group 1/);
+  });
+});
+
+describe('Req 29 update a standard schedule template', () => {
+  it("changes a draft's group and slots", async () => {
+    const scene = await makeScene();
+    const template = await createTemplate(scene);
+
+    const res = await as(scene.coordinator).patch(`${URL}/${template.id}`, {
+      studyGroup: 'G7',
+      entries: entriesFor(scene, { firstTutorial: 2 }),
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.template).toMatchObject({ studyGroup: 'G7', entries: [{ tutorial: { groupNumber: 2 } }, {}] });
+  });
+
+  it('applies the same rules as creating', async () => {
+    const scene = await makeScene();
+    const template = await createTemplate(scene);
+    await createTemplate(scene, { studyGroup: 'G2' });
+    const patch = (body) => as(scene.coordinator).patch(`${URL}/${template.id}`, body);
+
+    expect((await patch({ studyGroup: 'G2' })).status).toBe(409);
+    expect((await patch({ entries: entriesFor(scene, { secondTutorial: 1 }) })).status).toBe(409);
+    expect((await patch({ semester: 5 })).body.error).toMatch(/not offered to CS semester 5/);
+    expect((await as(scene.coordinator).patch(`${URL}/${new mongoose.Types.ObjectId()}`, {})).status).toBe(404);
+    expect((await ScheduleTemplate.findById(template.id)).studyGroup).toBe('G1');
+  });
+
+  it('cannot empty a published template', async () => {
+    const scene = await makeScene();
+    const template = await publishedTemplate(scene);
+    const res = await as(scene.coordinator).patch(`${URL}/${template.id}`, { entries: [] });
+    expect(res.status).toBe(400);
+  });
+
+  it("moves assigned students' seats to the new slots and notifies them", async () => {
+    const scene = await makeScene();
+    const template = await publishedTemplate(scene);
+    const student = await createStudent();
+    await as(scene.coordinator).post(`${URL}/${template.id}/students`, { studentIds: [student.id] });
+    expect(await seats(scene.first, 'tutorial', 1)).toBe(1);
+
+    const res = await as(scene.coordinator).patch(`${URL}/${template.id}`, {
+      entries: entriesFor(scene, { firstTutorial: 2 }),
+    });
+
+    expect(res.status).toBe(200);
+    expect(await seats(scene.first, 'tutorial', 1)).toBe(0);
+    expect(await seats(scene.first, 'tutorial', 2)).toBe(1);
+    expect(await seats(scene.first, 'lecture', 1)).toBe(1);
+    expect(await Notification.countDocuments({ recipient: student._id, message: /was updated/ })).toBe(1);
+  });
+
+  it('refuses to change the group while students follow it', async () => {
+    const scene = await makeScene();
+    const template = await publishedTemplate(scene);
+    const student = await createStudent();
+    await as(scene.coordinator).post(`${URL}/${template.id}/students`, { studentIds: [student.id] });
+
+    const res = await as(scene.coordinator).patch(`${URL}/${template.id}`, { studyGroup: 'G9' });
+    expect(res.status).toBe(409);
+    expect(res.body.error).toMatch(/Reassign this group's 1 student/);
+  });
+
+  it('keeps every seat count unchanged when a new slot is full', async () => {
+    const scene = await makeScene();
+    const template = await publishedTemplate(scene, { entries: entriesFor(scene, { firstTutorial: 2 }) });
+    const students = await Promise.all([createStudent(), createStudent(), createStudent()]);
+    await as(scene.coordinator).post(`${URL}/${template.id}/students`, { studentIds: students.map((s) => s.id) });
+
+    // Tutorial 1 has 2 seats, the group has 3 students.
+    const res = await as(scene.coordinator).patch(`${URL}/${template.id}`, { entries: entriesFor(scene) });
+
+    expect(res.status).toBe(409);
+    expect(res.body.error).toMatch(/CSEN 401 tutorial group 1 has 2 seats left, but 3 are needed/);
+    expect(await seats(scene.first, 'tutorial', 1)).toBe(0);
+    expect(await seats(scene.first, 'tutorial', 2)).toBe(3);
+  });
+});
+
+describe('publishing a template', () => {
+  it('publishes and unpublishes', async () => {
+    const scene = await makeScene();
+    const template = await publishedTemplate(scene);
+    expect(template.published).toBe(true);
+
+    const res = await as(scene.coordinator).post(`${URL}/${template.id}/publish`, { published: false });
+    expect(res.body.data.template.published).toBe(false);
+  });
+
+  it('needs at least one course and a boolean', async () => {
+    const scene = await makeScene();
+    const template = await createTemplate(scene, { entries: [] });
+    expect((await as(scene.coordinator).post(`${URL}/${template.id}/publish`, { published: true })).status).toBe(400);
+    expect((await as(scene.coordinator).post(`${URL}/${template.id}/publish`, { published: 'yes' })).status).toBe(400);
+  });
+
+  it('re-checks the courses, which may have changed since they were saved', async () => {
+    const scene = await makeScene();
+    const template = await createTemplate(scene);
+    await CourseOffering.updateOne({ _id: scene.second._id }, { published: false });
+
+    const res = await as(scene.coordinator).post(`${URL}/${template.id}/publish`, { published: true });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/CSEN 402 offering is not published/);
+  });
+
+  it('cannot unpublish while students follow the template', async () => {
+    const scene = await makeScene();
+    const template = await publishedTemplate(scene);
+    const student = await createStudent();
+    await as(scene.coordinator).post(`${URL}/${template.id}/students`, { studentIds: [student.id] });
+
+    const res = await as(scene.coordinator).post(`${URL}/${template.id}/publish`, { published: false });
+    expect(res.status).toBe(409);
+  });
+});
+
+describe('Req 30 assign or reassign normal students to a standard schedule group', () => {
+  it('only assigns to a published template', async () => {
+    const scene = await makeScene();
+    const template = await createTemplate(scene);
+    const student = await createStudent();
+
+    const res = await as(scene.coordinator).post(`${URL}/${template.id}/students`, { studentIds: [student.id] });
+    expect(res.status).toBe(409);
+    expect(await ScheduleAssignment.countDocuments()).toBe(0);
+  });
+
+  it("assigns students, taking a seat in each of the group's slots", async () => {
+    const scene = await makeScene();
+    const template = await publishedTemplate(scene);
+    const [a, b] = await Promise.all([createStudent(), createStudent()]);
+
+    const res = await as(scene.coordinator).post(`${URL}/${template.id}/students`, { studentIds: [a.id, b.id] });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ assigned: 2, unchanged: 0 });
+    expect(res.body.data.students.every((s) => s.assignedTemplate?.studyGroup === 'G1')).toBe(true);
+    expect(await seats(scene.first, 'tutorial', 1)).toBe(2);
+    expect(await seats(scene.second, 'tutorial', 2)).toBe(2);
+    expect(await seats(scene.second, 'tutorial', 1)).toBe(0);
+    expect(await User.findById(a.id)).toMatchObject({ studyGroup: 'G1', scheduleStatus: 'Processed' });
+    expect(await Notification.countDocuments({ recipient: a._id, type: 'schedule' })).toBe(1);
+    expect((await as(scene.coordinator).get(`${URL}/${template.id}`)).body.data.template.assignedStudentCount).toBe(2);
+  });
+
+  it('reassigns a student to another group, releasing their old seats', async () => {
+    const scene = await makeScene();
+    const g1 = await publishedTemplate(scene);
+    const g2 = await publishedTemplate(scene, { studyGroup: 'G2', entries: entriesFor(scene, { firstTutorial: 2 }) });
+    const student = await createStudent();
+    await as(scene.coordinator).post(`${URL}/${g1.id}/students`, { studentIds: [student.id] });
+
+    const res = await as(scene.coordinator).post(`${URL}/${g2.id}/students`, { studentIds: [student.id] });
+
+    expect(res.body.data).toMatchObject({ assigned: 1, unchanged: 0 });
+    expect(await ScheduleAssignment.countDocuments({ student: student._id })).toBe(1);
+    expect(await seats(scene.first, 'tutorial', 1)).toBe(0);
+    expect(await seats(scene.first, 'tutorial', 2)).toBe(1);
+    expect(await seats(scene.first, 'lecture', 1)).toBe(1); // shared by both groups: still one seat
+    expect((await User.findById(student.id)).studyGroup).toBe('G2');
+  });
+
+  it('leaves students who are already in the group as they are', async () => {
+    const scene = await makeScene();
+    const template = await publishedTemplate(scene);
+    const student = await createStudent();
+    await as(scene.coordinator).post(`${URL}/${template.id}/students`, { studentIds: [student.id] });
+
+    const res = await as(scene.coordinator).post(`${URL}/${template.id}/students`, { studentIds: [student.id] });
+    expect(res.body.data).toMatchObject({ assigned: 0, unchanged: 1 });
+    expect(await seats(scene.first, 'tutorial', 1)).toBe(1);
+  });
+
+  it('assigns nobody when a slot does not have enough seats', async () => {
+    const scene = await makeScene();
+    const template = await publishedTemplate(scene);
+    const students = await Promise.all([createStudent(), createStudent(), createStudent()]);
+
+    const res = await as(scene.coordinator).post(`${URL}/${template.id}/students`, { studentIds: students.map((s) => s.id) });
+
+    expect(res.status).toBe(409);
+    expect(res.body.error).toMatch(/tutorial group 1 has 2 seats left, but 3 are needed/);
+    expect(await ScheduleAssignment.countDocuments()).toBe(0);
+    expect(await seats(scene.first, 'lecture', 1)).toBe(0);
+    expect(await seats(scene.first, 'tutorial', 1)).toBe(0);
+  });
+
+  it('only takes active normal students of the same major and semester', async () => {
+    const scene = await makeScene();
+    const template = await publishedTemplate(scene);
+    const assign = (student) =>
+      as(scene.coordinator).post(`${URL}/${template.id}/students`, { studentIds: [student.id ?? student] });
+
+    const dmet = await createStudent({ major: 'DMET' });
+    const res = await assign(dmet);
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/is DMET semester 4, but this group is CS semester 4/);
+
+    expect((await assign(await createStudent({ role: ROLES.ADVISING_STUDENT }))).status).toBe(404);
+    expect((await assign(await createStudent({ isActive: false }))).status).toBe(404);
+    expect((await assign('not-an-id')).status).toBe(400);
+    expect((await as(scene.coordinator).post(`${URL}/${template.id}/students`, { studentIds: [] })).status).toBe(400);
+    expect(await ScheduleAssignment.countDocuments()).toBe(0);
+  });
+
+  it("lists the group's eligible students with the group each follows", async () => {
+    const scene = await makeScene();
+    const g1 = await publishedTemplate(scene);
+    const g2 = await publishedTemplate(scene, { studyGroup: 'G2', entries: entriesFor(scene, { firstTutorial: 2 }) });
+    const inG1 = await createStudent();
+    const free = await createStudent();
+    await createStudent({ currentSemester: 5 });
+    await as(scene.coordinator).post(`${URL}/${g1.id}/students`, { studentIds: [inG1.id] });
+
+    const res = await as(scene.coordinator).get(`${URL}/${g2.id}/students`);
+
+    expect(res.status).toBe(200);
+    const byId = Object.fromEntries(res.body.data.students.map((s) => [s.id, s]));
+    expect(Object.keys(byId).sort()).toEqual([inG1.id, free.id].sort());
+    expect(byId[inG1.id].assignedTemplate).toEqual({ id: g1.id, studyGroup: 'G1' });
+    expect(byId[free.id].assignedTemplate).toBeNull();
   });
 });
 

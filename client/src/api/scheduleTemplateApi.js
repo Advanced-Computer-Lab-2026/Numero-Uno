@@ -1,8 +1,8 @@
 import { request } from './apiClient'
 
-// Coordinators only (Req 28). A template is { id, academicTerm: { id, label }, major, semester, studyGroup,
+// Coordinators only (Req 28-30). A template is { id, academicTerm: { id, label }, major, semester, studyGroup,
 // published, entries: [{ offering, course: { id, code, name, creditHours }, lecture, tutorial, lab }],
-// totalCreditHours }, where each slot is { id, type, groupNumber, day, startTime, endTime,
+// totalCreditHours, assignedStudentCount }, where each slot is { id, type, groupNumber, day, startTime, endTime,
 // room, maxCapacity, assignedStudentCount, remainingCapacity } or null.
 
 // Resolves with { templates }.
@@ -14,3 +14,17 @@ export const getScheduleTemplates = (token, termId) =>
 export const createScheduleTemplate = (token, template) =>
   request('/schedule-templates', { method: 'POST', body: template, token })
 
+// Req 29. `changes` holds just the fields to change; `entries` replaces the whole course list.
+export const updateScheduleTemplate = (token, id, changes) =>
+  request(`/schedule-templates/${encodeURIComponent(id)}`, { method: 'PATCH', body: changes, token })
+
+export const setScheduleTemplatePublication = (token, id, published) =>
+  request(`/schedule-templates/${encodeURIComponent(id)}/publish`, { method: 'POST', body: { published }, token })
+
+// Resolves with { students: [{ id, fullName, email, studentId, assignedTemplate: { id, studyGroup } | null }] }.
+export const getScheduleTemplateStudents = (token, id) =>
+  request(`/schedule-templates/${encodeURIComponent(id)}/students`, { token })
+
+// Req 30. Resolves with { assigned, unchanged, students }.
+export const assignScheduleTemplateStudents = (token, id, studentIds) =>
+  request(`/schedule-templates/${encodeURIComponent(id)}/students`, { method: 'POST', body: { studentIds }, token })

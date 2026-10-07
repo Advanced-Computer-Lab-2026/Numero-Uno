@@ -72,6 +72,7 @@ const template = (overrides = {}) => ({
     },
   ],
   totalCreditHours: 4,
+  assignedStudentCount: 0,
   ...overrides,
 })
 
@@ -104,17 +105,17 @@ async function openPage(user) {
   return screen.findByRole('heading', { name: 'Schedule templates' })
 }
 
-describe('Req 28 schedule templates', () => {
+describe('Req 28-30 schedule templates', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it('lists the templates of the selected term', async () => {
     const user = userEvent.setup()
-    mockApi({ 'GET /schedule-templates': () => response({ templates: [template()] }) })
+    mockApi({ 'GET /schedule-templates': () => response({ templates: [template({ published: true, assignedStudentCount: 12 })] }) })
 
     await openPage(user)
 
-    const row = await screen.findByRole('row', { name: /CS · Semester 4 · Group G1.*Draft/ })
-    expect(within(row).getByText('4')).toBeInTheDocument()
+    const row = await screen.findByRole('row', { name: /CS · Semester 4 · Group G1.*Published/ })
+    expect(within(row).getByText('12')).toBeInTheDocument()
   })
 
   it('creates a template from the offerings open to the chosen group', async () => {
@@ -165,6 +166,60 @@ describe('Req 28 schedule templates', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/CSEN 401 Lecture 1 .* clashes with CSEN 402 Lecture 1/)
     expect(callsTo(fetchMock, 'POST', '/schedule-templates')).toHaveLength(0)
+  })
+
+  it('publishes a template and assigns students to its group', async () => {
+    const user = userEvent.setup()
+    const students = [
+      { id: 's1', fullName: 'Rana Wael', studentId: '58-2001', assignedTemplate: null },
+      { id: 's2', fullName: 'Omar Hany', studentId: '58-2002', assignedTemplate: { id: 'tp2', studyGroup: 'G2' } },
+    ]
+    const fetchMock = mockApi({
+      'GET /schedule-templates': () => response({ templates: [template()] }),
+      'POST /schedule-templates/tp1/publish': () => response({ template: template({ published: true }) }),
+      'GET /schedule-templates/tp1/students': () => response({ students }),
+      'POST /schedule-templates/tp1/students': () =>
+        response({
+          assigned: 2,
+          unchanged: 0,
+          students: students.map((s) => ({ ...s, assignedTemplate: { id: 'tp1', studyGroup: 'G1' } })),
+        }),
+    })
+    await openPage(user)
+
+    await user.click(await screen.findByRole('button', { name: 'Open CS · Semester 4 · Group G1' }))
+    expect(screen.getByText('Publish this template before assigning students to it.')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Publish' }))
+    expect(await screen.findByText(/Template published/)).toBeInTheDocument()
+
+    expect(await screen.findByText('Group G2')).toBeInTheDocument()
+    await user.click(screen.getByLabelText('Rana Wael (58-2001)'))
+    await user.click(screen.getByLabelText('Omar Hany (58-2002)'))
+    await user.click(screen.getByRole('button', { name: 'Assign 2 to group G1' }))
+
+    expect(await screen.findByText('2 students assigned to group G1.')).toBeInTheDocument()
+    expect(screen.getAllByText('In this group')).toHaveLength(2)
+    expect(screen.getByText(/2 students$/)).toBeInTheDocument()
+    expect(JSON.parse(callsTo(fetchMock, 'POST', '/tp1/students')[0][1].body)).toEqual({ studentIds: ['s1', 's2'] })
+  })
+
+  it('shows the server explanation when assigning fails', async () => {
+    const user = userEvent.setup()
+    mockApi({
+      'GET /schedule-templates': () => response({ templates: [template({ published: true })] }),
+      'GET /schedule-templates/tp1/students': () =>
+        response({ students: [{ id: 's1', fullName: 'Rana Wael', studentId: '58-2001', assignedTemplate: null }] }),
+      'POST /schedule-templates/tp1/students': () =>
+        response('CSEN 401 tutorial group 1 has 2 seats left, but 3 are needed.', 409),
+    })
+    await openPage(user)
+
+    await user.click(await screen.findByRole('button', { name: 'Open CS · Semester 4 · Group G1' }))
+    await user.click(await screen.findByLabelText('Rana Wael (58-2001)'))
+    await user.click(screen.getByRole('button', { name: 'Assign 1 to group G1' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('has 2 seats left, but 3 are needed')
   })
 
   it('is only offered to Coordinators', () => {

@@ -1,9 +1,10 @@
-// Rules for a standard schedule template (Req 28). Mirrored in client/src/utils/templateRules.js so the
+// Rules for a standard schedule template (Req 28-30). Mirrored in client/src/utils/templateRules.js so the
 // forms can explain problems before a request is sent; the server still enforces them.
 const { toMinutes } = require('./offeringRules');
 
 const MAX_STUDY_GROUP_LENGTH = 20;
 const MAX_TEMPLATE_ENTRIES = 15;
+const MAX_STUDENTS_PER_ASSIGNMENT = 500;
 
 // Letters, digits, spaces and dashes: "G1", "T-12", "Group 3".
 const STUDY_GROUP = /^[A-Za-z0-9][A-Za-z0-9 -]*$/;
@@ -24,6 +25,7 @@ const timesOverlap = (a, b) =>
 module.exports = {
   MAX_STUDY_GROUP_LENGTH,
   MAX_TEMPLATE_ENTRIES,
+  MAX_STUDENTS_PER_ASSIGNMENT,
   normalizeStudyGroup,
   timesOverlap,
 };

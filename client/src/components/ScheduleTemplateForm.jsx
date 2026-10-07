@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { getCourseOfferings } from '../api/courseOfferingApi'
-import { createScheduleTemplate } from '../api/scheduleTemplateApi'
+import { createScheduleTemplate, updateScheduleTemplate } from '../api/scheduleTemplateApi'
 import { MAJORS, MAX_SEMESTER, MIN_SEMESTER } from '../utils/offeringRules'
 import { MAX_STUDY_GROUP_LENGTH, SLOT_TYPES, findClash, normalizeStudyGroup, slotId, slotText } from '../utils/templateRules'
 import Alert from './ui/Alert'
@@ -18,13 +18,24 @@ const TYPE_LABELS = { lecture: 'Lecture group', tutorial: 'Tutorial group', lab:
 
 const offeringId = (offering) => offering.id ?? offering._id
 
-// Req 28: the group the template is for, and one lecture, tutorial and lab group of each published
+// { [offeringId]: { lecture, tutorial, lab } } for the courses already in the template.
+const selectionsOf = (template) =>
+  Object.fromEntries(
+    (template?.entries ?? [])
+      .filter((entry) => entry.offering)
+      .map((entry) => [
+        entry.offering,
+        Object.fromEntries(SLOT_TYPES.map((type) => [type, entry[type]?.id ?? ''])),
+      ]),
+  )
+
+// Req 28 & 29: the group the template is for, and one lecture, tutorial and lab group of each published
 // offering open to that major and semester. The term is chosen on the list page and fixed here.
-function ScheduleTemplateForm({ token, term, onSaved, onCancel, onSessionExpired }) {
-  const [major, setMajor] = useState(MAJORS[0])
-  const [semester, setSemester] = useState(String(MIN_SEMESTER))
-  const [studyGroup, setStudyGroup] = useState('')
-  const [selections, setSelections] = useState({})
+function ScheduleTemplateForm({ token, term, template, onSaved, onCancel, onSessionExpired }) {
+  const [major, setMajor] = useState(template?.major ?? MAJORS[0])
+  const [semester, setSemester] = useState(String(template?.semester ?? MIN_SEMESTER))
+  const [studyGroup, setStudyGroup] = useState(template?.studyGroup ?? '')
+  const [selections, setSelections] = useState(() => selectionsOf(template))
   const [offerings, setOfferings] = useState({ status: 'loading' })
   const [errors, setErrors] = useState({})
   const [saving, setSaving] = useState(false)
@@ -99,7 +110,6 @@ function ScheduleTemplateForm({ token, term, onSaved, onCancel, onSessionExpired
     if (Object.keys(found).length > 0) return
 
     const body = {
-      academicTerm: term.id,
       major,
       semester: Number(semester),
       studyGroup: normalizeStudyGroup(studyGroup),
@@ -113,7 +123,9 @@ function ScheduleTemplateForm({ token, term, onSaved, onCancel, onSessionExpired
     }
     setSaving(true)
     try {
-      const result = await createScheduleTemplate(token, body)
+      const result = template
+        ? await updateScheduleTemplate(token, template.id, body)
+        : await createScheduleTemplate(token, { academicTerm: term.id, ...body })
       onSaved(result.template)
     } catch (error) {
       if (error.status === 401) onSessionExpired(error.message)
@@ -122,10 +134,18 @@ function ScheduleTemplateForm({ token, term, onSaved, onCancel, onSessionExpired
     }
   }
 
+  const groupLocked = template?.assignedStudentCount > 0
+
   return (
     <form className="form" onSubmit={submit} noValidate>
       {errors.form && <Alert tone="error">{errors.form}</Alert>}
       <p className="details-meta">Academic term: {term.label}</p>
+      {groupLocked && (
+        <Alert tone="info">
+          {template.assignedStudentCount} student{template.assignedStudentCount === 1 ? '' : 's'} follow this template, so
+          its major, semester and study group are fixed. Changing slots moves their seats too.
+        </Alert>
+      )}
       <div className="field-row template-group-row">
         <SelectField
           id="template-major"
@@ -133,6 +153,7 @@ function ScheduleTemplateForm({ token, term, onSaved, onCancel, onSessionExpired
           value={major}
           onChange={(event) => setMajor(event.target.value)}
           options={MAJORS.map((value) => ({ value, label: value }))}
+          disabled={groupLocked}
         />
         <SelectField
           id="template-semester"
@@ -140,6 +161,7 @@ function ScheduleTemplateForm({ token, term, onSaved, onCancel, onSessionExpired
           value={semester}
           onChange={(event) => setSemester(event.target.value)}
           options={SEMESTER_OPTIONS}
+          disabled={groupLocked}
         />
       </div>
       <FormField
@@ -150,6 +172,7 @@ function ScheduleTemplateForm({ token, term, onSaved, onCancel, onSessionExpired
         onChange={(event) => setStudyGroup(event.target.value)}
         error={errors.studyGroup}
         maxLength={MAX_STUDY_GROUP_LENGTH}
+        disabled={groupLocked}
         required
       />
 
@@ -208,7 +231,7 @@ function ScheduleTemplateForm({ token, term, onSaved, onCancel, onSessionExpired
 
       <div className="form-actions">
         <Button type="submit" loading={saving} loadingText="Saving template...">
-          Create template
+          {template ? 'Save changes' : 'Create template'}
         </Button>
         <Button variant="secondary" onClick={onCancel} disabled={saving}>
           Cancel
