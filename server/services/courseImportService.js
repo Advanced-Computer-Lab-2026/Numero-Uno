@@ -185,6 +185,53 @@ function readRow(cells, index) {
 
 const emptyReport = (errors) => ({ imported: false, rowCount: 0, newCourses: [], updatedCourses: [], errors });
 
+const changedMeanwhile = () => new AppError(409, 'The catalogue changed while importing. Check the file again.');
+const CHANGED_MEANWHILE_ERRORS = ['MongooseBulkSaveIncompleteError', 'DocumentNotFoundError'];
+
+// MongoDB refuses a transaction on a server that isn't part of a replica set with this code (IllegalOperation),
+// before anything is written.
+const NO_TRANSACTIONS = 20;
+
+async function inTransactionIfSupported(work) {
+  try {
+    await mongoose.connection.transaction(work);
+  } catch (err) {
+    if (err.code !== NO_TRANSACTIONS) throw err;
+    await work(null);
+  }
+}
+
+// Creates the new courses (with the ids chosen during the check, so links between rows already resolve) and
+// updates the matched ones, keeping their stored code spelling and creator, with a single bulkSave.
+// `session` is null when the server has no transactions.
+async function writeCourses(rows, admin, session) {
+  const options = session ? { session } : {};
+  const toObjectIds = (ids) => ids.map((id) => new mongoose.Types.ObjectId(id));
+
+  const updates = rows.filter((r) => r.existing);
+  const docs = await Course.find({ _id: { $in: updates.map((r) => r.existing._id) } }, null, options);
+  const docById = new Map(docs.map((d) => [d.id, d]));
+  const changed = updates.map((r) => {
+    const doc = docById.get(r.id);
+    if (!doc) throw changedMeanwhile(); // deleted by someone else a moment ago
+    return doc.set({ ...r.fields, prerequisites: toObjectIds(r.prerequisiteIds) });
+  });
+  const created = rows
+    .filter((r) => r.newId)
+    .map(
+      (r) =>
+        new Course({
+          _id: r.newId,
+          code: r.code,
+          ...r.fields,
+          prerequisites: toObjectIds(r.prerequisiteIds),
+          createdBy: admin._id,
+        }),
+    );
+
+  await Course.bulkSave([...created, ...changed], options);
+}
+
 // Req 128: an Administrator imports courses from a CSV file. `body` is { csv: "<file text>", dryRun }.
 // Every row is checked first; problems are reported per row (with its line number) and, if there are any,
 // nothing is written. A row whose code is already in the catalogue (ignoring case) updates that course and
@@ -294,29 +341,16 @@ async function importCourses(body, admin) {
   };
   if (errors.length > 0 || dryRun) return report;
 
-  // 6. Every row is valid: write them all. New courses first (with the ids chosen above), then updates.
-  //    MongoDB has no multi-document transactions on a single local server, so "nothing unless everything"
-  //    rests on the full check above; only a change made by someone else in the meantime can interrupt this.
-  const changedMeanwhile = () => new AppError(409, 'The catalogue changed while importing. Check the file again.');
-  const toObjectIds = (ids) => ids.map((id) => new mongoose.Types.ObjectId(id));
+  // 6. Every row is valid: write them all in one request. On a replica set (MongoDB Atlas) that request runs
+  //    in a transaction, so if anything fails part-way nothing is kept. A single local server has no
+  //    transactions; there "nothing unless everything" rests on the full check above, and only a change made
+  //    by someone else in the meantime can interrupt the write.
   try {
-    const created = parsed
-      .filter((r) => r.newId)
-      .map((r) => ({ _id: r.newId, code: r.code, ...r.fields, prerequisites: toObjectIds(r.prerequisiteIds), createdBy: admin._id }));
-    if (created.length > 0) await Course.insertMany(created, { ordered: true });
-
-    const updates = parsed.filter((r) => r.existing);
-    const docs = await Course.find({ _id: { $in: updates.map((r) => r.existing._id) } });
-    const docById = new Map(docs.map((d) => [d.id, d]));
-    for (const r of updates) {
-      const doc = docById.get(r.id);
-      if (!doc) throw changedMeanwhile(); // deleted by someone else a moment ago
-      doc.set({ ...r.fields, prerequisites: toObjectIds(r.prerequisiteIds) }); // the stored code spelling stays
-      await doc.save();
-    }
+    await inTransactionIfSupported((session) => writeCourses(parsed, admin, session));
   } catch (err) {
-    // Another admin added one of these codes between the check and the write.
-    if (err.code === 11000) throw changedMeanwhile();
+    // Between the check and the write, another admin deleted a matched course (it can't be found or updated)
+    // or added one of these codes (duplicate key).
+    if (CHANGED_MEANWHILE_ERRORS.includes(err.name) || err.code === 11000) throw changedMeanwhile();
     throw err;
   }
   return { ...report, imported: true };
