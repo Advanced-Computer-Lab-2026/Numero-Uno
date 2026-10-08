@@ -1,6 +1,6 @@
 import { request } from './apiClient'
 
-// Coordinators only (Req 28-30). A template is { id, academicTerm: { id, label }, major, semester, studyGroup,
+// Coordinators only (Req 28-30). A template is { id, academicTerm: { id, label }, major, semester,
 // published, entries: [{ offering, course: { id, code, name, creditHours }, lecture, tutorial, lab }],
 // totalCreditHours, assignedStudentCount }, where each slot is { id, type, groupNumber, day, startTime, endTime,
 // room, maxCapacity, assignedStudentCount, remainingCapacity } or null.
@@ -21,10 +21,22 @@ export const updateScheduleTemplate = (token, id, changes) =>
 export const setScheduleTemplatePublication = (token, id, published) =>
   request(`/schedule-templates/${encodeURIComponent(id)}/publish`, { method: 'POST', body: { published }, token })
 
-// Resolves with { students: [{ id, fullName, email, studentId, assignedTemplate: { id, studyGroup } | null }] }.
+// Resolves with { students: [{ id, fullName, email, studentId, assignedTemplate: { id, studyGroup } | null }] }
 export const getScheduleTemplateStudents = (token, id) =>
   request(`/schedule-templates/${encodeURIComponent(id)}/students`, { token })
 
 // Req 30. Resolves with { assigned, unchanged, students }.
 export const assignScheduleTemplateStudents = (token, id, studentIds) =>
   request(`/schedule-templates/${encodeURIComponent(id)}/students`, { method: 'POST', body: { studentIds }, token })
+
+// Req 31 & 49. View Weekly Schedule
+export const getWeeklySchedule = (token, studentId) =>
+  request(`/schedule-templates/weekly${studentId ? `/${encodeURIComponent(studentId)}` : ''}`, { token })
+
+// Req 32 & 33. View Registered Courses & Slot Details
+export const getRegisteredCourses = (token) =>
+  request('/schedule-templates/registered-courses', { token })
+
+// Req 34. View Eligible Swap Groups
+export const getEligibleSwapGroups = (token) =>
+  request('/schedule-templates/eligible-swap-groups', { token })
