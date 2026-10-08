@@ -34,4 +34,46 @@ async function assignStudents(req, res) {
   return ok(res, await service.assignStudents(req.params.id, req.body?.studentIds, req.user));
 }
 
-module.exports = { list, get, create, update, setPublication, listStudents, assignStudents };
+// Req 31 & 49: View Schedule (Weekly Calendar Access)
+async function getStudentSchedule(req, res, next) {
+  try {
+    const studentId = req.params.studentId || req.user?.id || req.user?._id;
+    const scheduleData = await service.getStudentSchedule(req.user, studentId);
+    return ok(res, scheduleData);
+  } catch (error) {
+    next(error);
+  }
+}
+
+// Req 32 & 33: View Registered Courses & Slot Details
+async function getRegisteredCourses(req, res, next) {
+  try {
+    const data = await service.getRegisteredCourses(req.user);
+    return ok(res, data);
+  } catch (error) {
+    next(error);
+  }
+}
+
+// Req 34: View Eligible Destination Groups for Whole-Schedule Swap
+async function getEligibleSwapGroups(req, res, next) {
+  try {
+    const groups = await service.getEligibleSwapGroups(req.user);
+    return ok(res, { eligibleGroups: groups || [] });
+  } catch (error) {
+    next(error);
+  }
+}
+
+module.exports = {
+  list,
+  get,
+  create,
+  update,
+  setPublication,
+  listStudents,
+  assignStudents,
+  getStudentSchedule,
+  getRegisteredCourses,
+  getEligibleSwapGroups
+};
