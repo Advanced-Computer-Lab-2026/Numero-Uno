@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { getScheduleTemplates, setScheduleTemplatePublication } from '../api/scheduleTemplateApi'
+import { 
+  getScheduleTemplates, 
+  setScheduleTemplatePublication,
+  getWeeklySchedule,
+  getRegisteredCourses,
+  getEligibleSwapGroups 
+} from '../api/scheduleTemplateApi'
 import { getTerms } from '../api/termApi'
 import GroupStudentsPanel from '../components/GroupStudentsPanel'
 import ScheduleTemplateForm from '../components/ScheduleTemplateForm'
@@ -13,12 +19,22 @@ import { SLOT_TYPES, slotText } from '../utils/templateRules'
 
 const groupName = (template) => `${template.major} · Semester ${template.semester} · Group ${template.studyGroup}`
 
-// Req 28-30: a Coordinator's standard schedule templates for one academic term, and the students of each group.
-// Views: the term's list, a new/edit form, and one template's details with its students.
-function ScheduleTemplatesPage({ token, onSessionExpired }) {
+const DAYS = ['Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday']
+
+function ScheduleTemplatesPage({ user, token, onSessionExpired }) {
+  const normalizedRole = user?.role?.toLowerCase() ?? ''
+
+  const isStudent = 
+    normalizedRole.includes('student') || 
+    normalizedRole === 'normal_student' || 
+    normalizedRole === 'advising_student' ||
+    normalizedRole === 'normal student' || 
+    normalizedRole === 'advising student'
+
+  const isCoordinator = normalizedRole.includes('coordinator')
+
   const [terms, setTerms] = useState({ status: 'loading' })
   const [termId, setTermId] = useState('')
-  // Tagged with the request it answers, so changing term shows loading without resetting state in the effect.
   const [loadedTemplates, setTemplates] = useState({ key: null })
   const [view, setView] = useState({ name: 'list' })
   const [attempt, setAttempt] = useState(0)
@@ -26,7 +42,16 @@ function ScheduleTemplatesPage({ token, onSessionExpired }) {
   const [publishing, setPublishing] = useState(false)
   const headingRef = useRef(null)
 
+  // Student specific feature states (Req 31-34, 49)
+  const [studentSchedule, setStudentSchedule] = useState(null)
+  const [registeredCourses, setRegisteredCourses] = useState(null)
+  const [eligibleSwapGroups, setEligibleSwapGroups] = useState([])
+  const [studentLoading, setStudentLoading] = useState(false)
+  const [studentError, setStudentError] = useState(null)
+
+  // Fetch terms ONLY if coordinator
   useEffect(() => {
+    if (!isCoordinator) return
     let cancelled = false
     getTerms(token)
       .then(({ terms: list }) => {
@@ -42,10 +67,11 @@ function ScheduleTemplatesPage({ token, onSessionExpired }) {
     return () => {
       cancelled = true
     }
-  }, [token, onSessionExpired, attempt])
+  }, [token, onSessionExpired, attempt, isCoordinator])
 
+  // Fetch coordinator templates ONLY if coordinator and term selected
   useEffect(() => {
-    if (!termId) return undefined
+    if (!isCoordinator || !termId) return undefined
     let cancelled = false
     const key = `${termId}:${attempt}`
     getScheduleTemplates(token, termId)
@@ -60,12 +86,268 @@ function ScheduleTemplatesPage({ token, onSessionExpired }) {
     return () => {
       cancelled = true
     }
-  }, [token, termId, onSessionExpired, attempt])
+  }, [token, termId, onSessionExpired, attempt, isCoordinator])
+
+  // Fetch student schedule details ONLY if student
+  useEffect(() => {
+    if (!isStudent || !token) return
+
+    setStudentLoading(true)
+    setStudentError(null)
+
+    Promise.allSettled([
+      getWeeklySchedule(token),
+      getRegisteredCourses(token),
+      getEligibleSwapGroups(token)
+    ]).then(([schedRes, coursesRes, swapRes]) => {
+      setStudentLoading(false)
+
+      if (schedRes.status === 'fulfilled') {
+        setStudentSchedule(schedRes.value)
+      } else if (schedRes.reason?.status === 401) {
+        onSessionExpired(schedRes.reason.message)
+        return
+      } else {
+        setStudentError(schedRes.reason?.message || 'Failed to fetch schedule')
+      }
+
+      if (coursesRes.status === 'fulfilled') {
+        setRegisteredCourses(coursesRes.value)
+      }
+
+      if (swapRes.status === 'fulfilled') {
+        setEligibleSwapGroups(swapRes.value?.eligibleGroups || swapRes.value || [])
+      }
+    })
+  }, [isStudent, token, onSessionExpired])
 
   useEffect(() => {
     headingRef.current?.focus()
   }, [view.name])
 
+  const handlePrint = () => {
+    window.print()
+  }
+
+  // Helper to extract slots array for the calendar grid
+  const getScheduleSlots = () => {
+    const rawSchedule = studentSchedule?.schedule || studentSchedule
+    if (Array.isArray(rawSchedule)) return rawSchedule
+    if (rawSchedule?.slots && Array.isArray(rawSchedule.slots)) return rawSchedule.slots
+    if (rawSchedule?.entries && Array.isArray(rawSchedule.entries)) return rawSchedule.entries
+    return []
+  }
+
+  // Safety fallback if role cannot be identified
+  if (!isStudent && !isCoordinator) {
+    return (
+      <main className="page page-top">
+        <Card wide>
+          <Alert tone="error">
+            Unable to determine user permissions. Current role: {user?.role ?? 'Unknown'}
+          </Alert>
+        </Card>
+      </main>
+    )
+  }
+
+  // STUDENT VIEW (Req 31–34, 49)
+  if (isStudent) {
+    const slotsList = getScheduleSlots()
+
+    return (
+      <main className="page page-top">
+        {/* CSS for clean printing */}
+        <style>{`
+          @media print {
+            body { background: white !important; color: black !important; }
+            .no-print, nav, header, button, .page-actions { display: none !important; }
+            .card-catalogue { box-shadow: none !important; border: none !important; padding: 0 !important; }
+            .printable-area { width: 100% !important; margin: 0 !important; }
+            table { page-break-inside: avoid; }
+          }
+        `}</style>
+
+        <Card wide className="card-catalogue printable-area">
+          <div className="page-heading" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <h1 ref={headingRef} tabIndex={-1}>My Schedule</h1>
+            {!studentLoading && !studentError && (
+              <Button size="sm" variant="secondary" onClick={handlePrint} className="no-print">
+                🖨️ Print / Save PDF
+              </Button>
+            )}
+          </div>
+
+          {studentLoading && <Skeleton />}
+          {studentError && <Alert tone="error" className="no-print">{studentError}</Alert>}
+
+          {!studentLoading && !studentError && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
+              {/* Requirement 31: Weekly Schedule & Calendar View */}
+              {studentSchedule && (
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '0.75rem' }}>
+                    <h3 className="section-heading" style={{ margin: 0 }}>
+                      Weekly Schedule ({studentSchedule.type || 'Standard'})
+                    </h3>
+                    <Badge tone="info">Status: {studentSchedule.status || 'Active'}</Badge>
+                  </div>
+
+                  {/* Calendar Grid Display */}
+                  {slotsList.length === 0 ? (
+                    <Alert tone="info">No slots assigned to display in the weekly schedule calendar.</Alert>
+                  ) : (
+                    <div className="account-table-wrap" style={{ marginTop: '1rem' }}>
+                      <table className="course-table schedule-grid-table">
+                        <thead>
+                          <tr>
+                            <th>Day</th>
+                            <th>Course</th>
+                            <th>Type</th>
+                            <th>Time / Slot</th>
+                            <th>Location / Room</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {DAYS.map((day) => {
+                            const daySlots = slotsList.filter(
+                              (s) => (s.day || s.slot?.day || '').toLowerCase() === day.toLowerCase()
+                            )
+
+                            if (daySlots.length === 0) {
+                              return (
+                                <tr key={day} style={{ opacity: 0.6 }}>
+                                  <th>{day}</th>
+                                  <td colSpan="4" style={{ fontStyle: 'italic' }}>Day Off</td>
+                                </tr>
+                              )
+                            }
+
+                            return daySlots.map((slotItem, idx) => (
+                              <tr key={`${day}-${idx}`}>
+                                {idx === 0 && (
+                                  <th rowSpan={daySlots.length} style={{ verticalAlign: 'top', paddingTop: '0.75rem' }}>
+                                    {day}
+                                  </th>
+                                )}
+                                <td>
+                                  <strong>{slotItem.courseCode || slotItem.course?.code || '—'}</strong>
+                                  {(slotItem.courseName || slotItem.course?.name) && ` — ${slotItem.courseName || slotItem.course?.name}`}
+                                </td>
+                                <td>
+                                  <Badge tone="neutral">
+                                    {slotItem.type || slotItem.slotType || 'Slot'}
+                                  </Badge>
+                                </td>
+                                <td>{slotItem.time || slotText(slotItem.slot || slotItem) || '—'}</td>
+                                <td>{slotItem.location || slotItem.room || slotItem.hall || '—'}</td>
+                              </tr>
+                            ))
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Requirement 32 & 33: Registered Courses & Total Credit Hours */}
+              {registeredCourses && (
+                <div>
+                  <h3 className="section-heading">
+                    Registered Courses ({registeredCourses.totalCreditHours || 0} Total Credits)
+                  </h3>
+                  <div className="account-table-wrap" style={{ marginTop: '0.5rem' }}>
+                    <table className="course-table">
+                      <thead>
+                        <tr>
+                          <th>Course</th>
+                          <th>Credit Hours</th>
+                          <th>Assigned Slots (Lec / Tut / Lab)</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {(registeredCourses.courses || []).length === 0 ? (
+                          <tr>
+                            <td colSpan="3" style={{ textAlign: 'center', padding: '1rem' }}>
+                              No registered courses found.
+                            </td>
+                          </tr>
+                        ) : (
+                          (registeredCourses.courses || []).map((c, idx) => (
+                            <tr key={c.courseId || idx}>
+                              <th>{c.code} — {c.name}</th>
+                              <td>{c.creditHours}</td>
+                              <td>
+                                {c.assignedSlots ? (
+                                  <span style={{ fontSize: '0.85rem' }}>
+                                    <strong>Lec:</strong> {c.assignedSlots.lecture || '—'} |{' '}
+                                    <strong>Tut:</strong> {c.assignedSlots.tutorial || '—'} |{' '}
+                                    <strong>Lab:</strong> {c.assignedSlots.lab || '—'}
+                                  </span>
+                                ) : '—'}
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {/* Requirement 34: Eligible Destination Swap Groups */}
+              <div className="no-print">
+                <h3 className="section-heading">Eligible Destination Swap Groups</h3>
+                {eligibleSwapGroups.length === 0 ? (
+                  <p className="subtitle">No eligible swap groups available at this time.</p>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginTop: '0.5rem' }}>
+                    {eligibleSwapGroups.map((g, idx) => (
+                      <Card key={g._id || g.id || idx} style={{ padding: '1rem', border: '1px solid var(--border-color, #333)' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
+                          <strong>{g.name || g.groupName || `Group #${g.studyGroup || g.groupNumber || idx + 1}`}</strong>
+                          <Badge tone="success">Semester {g.semester || '—'}</Badge>
+                        </div>
+                        {g.courses && g.courses.length > 0 ? (
+                          <table className="course-table" style={{ fontSize: '0.85rem' }}>
+                            <thead>
+                              <tr>
+                                <th>Course Code</th>
+                                <th>Lecture</th>
+                                <th>Tutorial</th>
+                                <th>Lab</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {g.courses.map((course, cIdx) => (
+                                <tr key={cIdx}>
+                                  <th>{course.code || course.name}</th>
+                                  <td>{course.lecture || '—'}</td>
+                                  <td>{course.tutorial || '—'}</td>
+                                  <td>{course.lab || '—'}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        ) : (
+                          <p className="subtitle" style={{ fontSize: '0.85rem', margin: 0 }}>
+                            Matches registered subjects. Full weekly schedule available upon request.
+                          </p>
+                        )}
+                      </Card>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </Card>
+      </main>
+    )
+  }
+
+  // COORDINATOR VIEW (Req 28-30)
   const templates =
     loadedTemplates.key === `${termId}:${attempt}` ? loadedTemplates : { status: termId ? 'loading' : 'idle' }
   const term = terms.status === 'loaded' ? terms.list.find((entry) => entry.id === termId) : null
