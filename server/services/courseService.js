@@ -1,6 +1,7 @@
 const Course = require('../models/Course');
+const CourseOffering = require('../models/CourseOffering');
 const AppError = require('../utils/AppError');
-const { SEASONS } = require('../utils/termRules');
+const { SEASONS, termLabel } = require('../utils/termRules');
 const {
   MAJORS,
   COURSE_TYPES,
@@ -222,9 +223,10 @@ async function updateCourse(id, body) {
 const listInWords = (items) =>
   items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
 
-// Req 21: an Administrator deletes a course. It stays while other courses list it as a prerequisite: the
-// admin removes it from them first (Req 20), so nothing changes silently. Returns what was deleted.
-// When course offerings exist (Req 22+), a course that has offerings must be blocked here in the same way.
+// Req 21: an Administrator deletes a course. It stays while other courses list it as a prerequisite (the
+// admin removes it from them first, Req 20) or while it is offered in a term (the admin deletes those
+// offerings first, Req 26, which also protects their assigned students). Nothing changes silently, and no
+// offering or schedule is left pointing at a course that no longer exists. Returns what was deleted.
 async function deleteCourse(id) {
   if (!OBJECT_ID.test(String(id))) throw new AppError(404, NOT_FOUND);
 
@@ -240,6 +242,23 @@ async function deleteCourse(id) {
       409,
       `${course.code} is a prerequisite of ${listInWords(dependents.map((d) => d.code))}. Remove it from ${
         dependents.length === 1 ? 'that course' : 'those courses'
+      } first.`,
+    );
+  }
+
+  const offerings = await CourseOffering.find({ course: course._id })
+    .select('academicTerm')
+    .populate('academicTerm', 'season academicYear termStart');
+  if (offerings.length > 0) {
+    const terms = offerings
+      .map((o) => o.academicTerm)
+      .filter(Boolean)
+      .sort((a, b) => a.termStart - b.termStart)
+      .map(termLabel);
+    throw new AppError(
+      409,
+      `${course.code} is offered in ${listInWords(terms)}. Delete ${
+        offerings.length === 1 ? 'that offering' : 'those offerings'
       } first.`,
     );
   }
