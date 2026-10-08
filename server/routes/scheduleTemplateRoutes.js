@@ -1,19 +1,25 @@
 const express = require('express');
 const controller = require('../controllers/scheduleTemplateController');
 const { authenticate, authorize } = require('../middleware/auth');
-const { ROLES } = require('../constants/roles');
+const { ROLES, STUDENT_ROLES } = require('../constants/roles');
 
 const router = express.Router();
 
-// Req 28-30: standard schedule templates and group assignments are the Coordinator's.
-router.use(authenticate, authorize(ROLES.COORDINATOR));
+// 1. Static Coordinator Routes
+router.get('/', authenticate, authorize(ROLES.COORDINATOR), controller.list);
+router.post('/', authenticate, authorize(ROLES.COORDINATOR), controller.create);
 
-router.get('/', controller.list);
-router.post('/', controller.create); // Req 28
-router.get('/:id', controller.get);
-router.patch('/:id', controller.update); // Req 29
-router.post('/:id/publish', controller.setPublication);
-router.get('/:id/students', controller.listStudents);
-router.post('/:id/students', controller.assignStudents); // Req 30
+// 2. Student Routes (MUST BE BEFORE /:id)
+router.get('/weekly', authenticate, controller.getStudentSchedule);
+router.get('/weekly/:studentId', authenticate, controller.getStudentSchedule);
+router.get('/registered-courses', authenticate, controller.getRegisteredCourses);
+router.get('/eligible-swap-groups', authenticate, controller.getEligibleSwapGroups);
+
+// 3. Dynamic /:id Coordinator Routes (MUST BE AT THE BOTTOM)
+router.get('/:id', authenticate, authorize(ROLES.COORDINATOR), controller.get);
+router.patch('/:id', authenticate, authorize(ROLES.COORDINATOR), controller.update);
+router.post('/:id/publish', authenticate, authorize(ROLES.COORDINATOR), controller.setPublication);
+router.get('/:id/students', authenticate, authorize(ROLES.COORDINATOR), controller.listStudents);
+router.post('/:id/students', authenticate, authorize(ROLES.COORDINATOR), controller.assignStudents);
 
 module.exports = router;
