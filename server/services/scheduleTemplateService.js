@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const ScheduleTemplate = require('../models/ScheduleTemplate');
+
 const ScheduleAssignment = require('../models/ScheduleAssignment');
 const CourseOffering = require('../models/CourseOffering');
 const AcademicTerm = require('../models/AcademicTerm');
@@ -604,6 +605,127 @@ async function notifyStudents(recipients, message) {
     (error) => console.error('Could not notify students of a schedule change:', error),
   );
 }
+async function getStudentSchedule(user, targetStudentId) {
+  let student;
+  if (user.role === 'Normal Student' || user.role === 'Advising Student' || user.role === 'student') {
+    student = await User.findById(user._id || user.id).populate([
+      { path: 'assignedSchedule', strictPopulate: false },
+      { path: 'draftSchedule', strictPopulate: false }
+    ]);
+  } else {
+    student = await User.findById(targetStudentId).populate([
+      { path: 'assignedSchedule', strictPopulate: false },
+      { path: 'draftSchedule', strictPopulate: false }
+    ]);
+  }
+
+  if (!student) {
+    throw new Error('Student record not found.');
+  }
+
+  if (user.role === 'Normal Student') {
+    const schedule = student.assignedSchedule;
+    return {
+      type: 'Processed',
+      status: student.workflowStatus,
+      schedule: schedule,
+      canPrint: Boolean(schedule)
+    };
+  }
+
+  if (user.role === 'Advising Student') {
+    const allowed = ['Ready for Student Review', 'Processed'];
+    if (!allowed.includes(student.workflowStatus)) {
+      throw new Error('Draft schedule is not ready for student review yet.');
+    }
+    const schedule = student.workflowStatus === 'Processed' ? student.assignedSchedule : student.draftSchedule;
+    return {
+      type: student.workflowStatus === 'Processed' ? 'Processed' : 'Draft',
+      status: student.workflowStatus,
+      schedule: schedule,
+      canPrint: Boolean(schedule)
+    };
+  }
+
+  const schedule = student.workflowStatus === 'Processed' ? student.assignedSchedule : student.draftSchedule;
+  return {
+    type: student.workflowStatus,
+    schedule: schedule,
+    canPrint: Boolean(schedule)
+  };
+}
+
+// Function to print or format schedule for printable output
+async function printStudentSchedule(user, targetStudentId) {
+  const scheduleData = await getStudentSchedule(user, targetStudentId);
+
+  if (!scheduleData.canPrint || !scheduleData.schedule) {
+    throw new Error('No printable schedule available at this time.');
+  }
+
+  return {
+    printableHeader: {
+      studentId: user._id || user.id,
+      scheduleType: scheduleData.type,
+      status: scheduleData.status,
+      printedAt: new Date().toISOString()
+    },
+    scheduleDetails: scheduleData.schedule
+  };
+}
+
+async function getRegisteredCourses(user) {
+  const student = await User.findById(user._id || user.id).populate({
+    path: 'registeredCourses.course',
+    strictPopulate: false
+  });
+
+  if (!student) {
+    throw new Error('Student record not found.');
+  }
+
+  const courses = (student.registeredCourses || []).map(rc => ({
+    courseId: rc.course?._id || rc.course,
+    code: rc.course?.code || '',
+    name: rc.course?.name || '',
+    creditHours: rc.course?.creditHours || 0,
+    assignedSlots: {
+      lecture: rc.slots?.lecture || null,
+      tutorial: rc.slots?.tutorial || null,
+      lab: rc.slots?.lab || null
+    }
+  }));
+
+  const totalCreditHours = courses.reduce((sum, c) => sum + (c.creditHours || 0), 0);
+
+  return { totalCreditHours, courses };
+}
+
+async function getEligibleSwapGroups(user) {
+  const student = await User.findById(user._id || user.id).populate({
+    path: 'registeredCourses.course',
+    strictPopulate: false
+  });
+
+  if (!student) {
+    throw new Error('Student record not found.');
+  }
+
+  const studentCourseCodes = (student.registeredCourses || [])
+    .map(rc => rc.course?.code)
+    .filter(Boolean)
+    .sort();
+
+  const candidateGroups = await ScheduleTemplate.find({ semester: student.currentSemester });
+
+  return candidateGroups.filter(group => {
+    const groupCourseCodes = (group.courses || []).map(c => c.code).sort();
+    return (
+      groupCourseCodes.length === studentCourseCodes.length &&
+      groupCourseCodes.every((code, idx) => code === studentCourseCodes[idx])
+    );
+  });
+}
 
 module.exports = {
   listTemplates,
@@ -613,4 +735,7 @@ module.exports = {
   setPublication,
   listEligibleStudents,
   assignStudents,
+  getStudentSchedule,
+  getRegisteredCourses,
+  getEligibleSwapGroups
 };
