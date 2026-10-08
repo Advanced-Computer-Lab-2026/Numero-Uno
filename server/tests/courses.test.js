@@ -7,6 +7,8 @@ const mongoose = require('mongoose');
 const app = require('../app');
 const User = require('../models/User');
 const Course = require('../models/Course');
+const AcademicTerm = require('../models/AcademicTerm');
+const CourseOffering = require('../models/CourseOffering');
 const { ROLES } = require('../constants/roles');
 const { signToken } = require('../services/tokenService');
 
@@ -762,6 +764,70 @@ describe('DELETE /api/courses/:id', () => {
 
     expect(res.status).toBe(200);
     expect(await Course.findById(intro.id)).not.toBeNull();
+  });
+
+  describe('a course that is offered in a term', () => {
+    const day = (value) => new Date(`${value}T00:00:00.000Z`);
+    // Created straight through the model: deleting a course only needs the term and the offering to exist.
+    const createTerm = (season, [termStart, teachingStart, teachingEnd, termEnd]) =>
+      AcademicTerm.create({
+        season,
+        academicYear: '2026/2027',
+        termStart: day(termStart),
+        teachingStart: day(teachingStart),
+        teachingEnd: day(teachingEnd),
+        termEnd: day(termEnd),
+        advisingDeadline: day(teachingStart),
+        swapDeadline: day(teachingStart),
+      });
+    const offer = (course, term) =>
+      CourseOffering.create({ course: course.id, academicTerm: term._id, eligibleGroups: [{ major: 'CS', semester: 1 }] });
+
+    let winter;
+    let spring;
+
+    beforeEach(async () => {
+      winter = await createTerm('Winter', ['2026-09-20', '2026-09-27', '2027-01-07', '2027-01-31']);
+      spring = await createTerm('Spring', ['2027-02-07', '2027-02-14', '2027-05-27', '2027-06-30']);
+    });
+
+    it('returns 409 naming the term, and keeps the course and its offering', async () => {
+      const offering = await offer(maths, winter);
+
+      expectRejected(
+        await deleteCourse(token, maths.id),
+        409,
+        'MATH 103 is offered in Winter 2026/2027. Delete that offering first.',
+      );
+      expect(await Course.findById(maths.id)).not.toBeNull();
+      expect(await CourseOffering.findById(offering._id)).not.toBeNull();
+    });
+
+    it('names every term it is offered in, earliest first', async () => {
+      await offer(maths, spring);
+      await offer(maths, winter);
+
+      expectRejected(
+        await deleteCourse(token, maths.id),
+        409,
+        'MATH 103 is offered in Winter 2026/2027 and Spring 2026/2027. Delete those offerings first.',
+      );
+    });
+
+    it('can delete the course once its offerings are deleted', async () => {
+      const offering = await offer(maths, winter);
+      await CourseOffering.deleteOne({ _id: offering._id });
+
+      expect((await deleteCourse(token, maths.id)).status).toBe(200);
+      expect(await Course.findById(maths.id)).toBeNull();
+    });
+
+    it("isn't blocked by other courses' offerings", async () => {
+      await offer(programming, winter);
+
+      expect((await deleteCourse(token, maths.id)).status).toBe(200);
+      expect(await CourseOffering.countDocuments()).toBe(1);
+    });
   });
 
   it('returns 404 for a course that was already deleted', async () => {
