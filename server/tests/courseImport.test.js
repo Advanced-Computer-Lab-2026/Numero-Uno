@@ -5,6 +5,7 @@ setTestEnv(); // must run before the app/services read process.env
 const fs = require('fs');
 const path = require('path');
 const request = require('supertest');
+const mongoose = require('mongoose');
 const app = require('../app');
 const User = require('../models/User');
 const Course = require('../models/Course');
@@ -215,6 +216,61 @@ describe('POST /api/courses/import', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.data.report).toMatchObject({ rowCount: 300, errors: [] });
+    });
+  });
+
+  describe('when the catalogue changes while the courses are being written', () => {
+    const CHANGED = { success: false, error: 'The catalogue changed while importing. Check the file again.' };
+    const FILE = csvOf(
+      'CSEN 102,Introduction to Computer Science,6,core,CS;DMET,1,Winter;Spring,',
+      'CSEN 202,Introduction to Computer Programming,6,core,CS;DMET,2,Spring,CSEN 102',
+    );
+
+    // Runs `change` right before the import writes, outside its transaction, as another admin would.
+    const changeJustBeforeWriting = (change) => {
+      const bulkSave = Course.bulkSave.bind(Course);
+      jest.spyOn(Course, 'bulkSave').mockImplementationOnce(async (docs, options) => {
+        await change();
+        return bulkSave(docs, options);
+      });
+    };
+    // A replica set (MongoDB Atlas) runs the write as a transaction; a single local server can't.
+    const isReplicaSet = async () => Boolean((await mongoose.connection.db.admin().command({ hello: 1 })).setName);
+
+    afterEach(() => jest.restoreAllMocks());
+
+    it('answers 409, not 500, when a course in the file was deleted meanwhile', async () => {
+      await importOk(csvOf('CSEN 102,Introduction to Computer Science,6,core,CS;DMET,1,Winter,'));
+      changeJustBeforeWriting(() => Course.deleteOne({ code: 'CSEN 102' }));
+
+      const res = await postImport(token, { csv: FILE });
+
+      expect(res.status).toBe(409);
+      expect(res.body).toEqual(CHANGED);
+      // In a transaction the new course from the file is not kept either.
+      if (await isReplicaSet()) expect(await storedCodes()).toEqual([]);
+    });
+
+    it('answers 409 when another admin added one of the new codes meanwhile', async () => {
+      changeJustBeforeWriting(() =>
+        Course.create({
+          code: 'CSEN 202',
+          name: 'Added meanwhile',
+          creditHours: 6,
+          type: 'core',
+          majors: [{ major: 'CS', semester: 2 }],
+          seasons: ['Spring'],
+        }),
+      );
+
+      const res = await postImport(token, { csv: FILE });
+
+      expect(res.status).toBe(409);
+      expect(res.body).toEqual(CHANGED);
+      if (await isReplicaSet()) {
+        expect(await storedCodes()).toEqual(['CSEN 202']);
+        expect((await stored())[0].name).toBe('Added meanwhile');
+      }
     });
   });
 
