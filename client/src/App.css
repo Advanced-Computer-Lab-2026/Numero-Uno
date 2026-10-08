@@ -836,3 +836,30 @@
     padding-left: 0;
   }
 }
+
+/* --- Course offering details: one block per slot, its summary stacked above its edit form --- */
+.offering-slot-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  > li {
+    padding: 16px 0;
+    border-top: 1px solid var(--border);
+  }
+}
+
+.offering-slot-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 12px;
+
+  strong {
+    color: var(--text-h);
+    text-transform: capitalize;
+  }
+  span {
+    font-size: 15px;
+  }
+}
