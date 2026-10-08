@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react'
 import { useSession } from './auth/useSession'
 import AppHeader from './components/AppHeader'
 import AccountManagementPage from './pages/AccountManagementPage'
+import AdvisingStudentsPage from './pages/AdvisingStudentsPage'
 import AdvisorAssignmentsPage from './pages/AdvisorAssignmentsPage'
 import AdvisorManagementPage from './pages/AdvisorManagementPage'
 import CoursesPage from './pages/CoursesPage'
@@ -76,6 +77,10 @@ function App() {
       {/* Req 28-30 */}
       {page === 'schedule-templates' && session.user.role === 'coordinator' && (
         <ScheduleTemplatesPage token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {/* Req 50-53 */}
+      {page === 'advising-students' && session.user.role === 'advisor' && (
+        <AdvisingStudentsPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
       )}
       {page === 'home' && <HomePage user={session.user} />}
     </>
