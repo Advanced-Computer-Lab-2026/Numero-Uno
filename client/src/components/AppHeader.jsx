@@ -8,7 +8,10 @@ const NAV_ITEMS = [
   { page: 'account-management', label: 'Account management', roles: ['administrator'] },
   { page: 'advisor-management', label: 'Advisor management', roles: ['coordinator'] },
   { page: 'advisor-assignments', label: 'Advisor assignments', roles: ['coordinator'] },
-  { page: 'schedule-templates', label: 'Schedule templates', roles: ['coordinator'] },
+  { 
+    page: 'schedule-templates', 
+    getLabel: (role) => (role === 'coordinator' ? 'Schedule templates' : 'My Schedule') 
+  },
   { page: 'notifications', label: 'Notifications' },
   { page: 'profile', label: 'My profile' },
   { page: 'course-offerings', label: 'Course offerings' },
@@ -24,16 +27,19 @@ function AppHeader({ user, currentPage, onNavigate, onLogout }) {
       <div className="app-header-main">
         <span className="app-header-title">University Scheduling System</span>
         <nav className="app-nav" aria-label="Main">
-          {items.map(({ page, label }) => (
-            <Button
-              key={page}
-              variant="link"
-              onClick={() => onNavigate(page)}
-              aria-current={currentPage === page ? 'page' : undefined}
-            >
-              {label}
-            </Button>
-          ))}
+          {items.map((item) => {
+            const label = item.getLabel ? item.getLabel(user.role) : item.label
+            return (
+              <Button
+                key={item.page}
+                variant="link"
+                onClick={() => onNavigate(item.page)}
+                aria-current={currentPage === item.page ? 'page' : undefined}
+              >
+                {label}
+              </Button>
+            )
+          })}
         </nav>
       </div>
       <div className="app-header-user">
