@@ -1,11 +1,21 @@
+
 const mongoose = require('mongoose');
 const User = require('../models/User');
 const AppError = require('../utils/AppError');
 const { ROLES } = require('../constants/roles');
+const Course = require('../models/Course');
+const StudentCourseRecord = require('../models/StudentCourseRecord');
 
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-const advisorDto = (advisor) => (advisor ? { id: advisor.id, fullName: advisor.fullName, email: advisor.email } : null);
+const advisorDto = (advisor) =>
+  advisor
+    ? {
+        id: advisor.id,
+        fullName: advisor.fullName,
+        email: advisor.email,
+      }
+    : null;
 
 // Req 50: the row shown in the advisor's list of advising students.
 const toListItem = (student) => ({
@@ -22,7 +32,8 @@ const toListItem = (student) => ({
   updatedAt: student.updatedAt,
 });
 
-// Req 53: the academic and advising details of one student. Credentials and reset-code fields never leave.
+// Req 53: academic and advising details.
+// Credentials and reset-code fields never leave.
 const toDetails = (student) => ({
   ...toListItem(student),
   gpa: student.gpa ?? null,
@@ -34,46 +45,86 @@ const toDetails = (student) => ({
   isActive: student.isActive,
 });
 
-const asText = (value) => (typeof value === 'string' ? value.trim() : '');
+const asText = (value) =>
+  typeof value === 'string' ? value.trim() : '';
 
-// Req 50-52: every Advisor sees all advising students (not only their own). Search matches student ID, full
-// name or GUC email; filters combine with AND; an empty filter is ignored so it can be "cleared".
-async function listAdvisingStudents({ search, advisor, major, advisingReason, scheduleStatus, pendingRequestType } = {}) {
+// Req 50-52: list, search, and filter advising students.
+async function listAdvisingStudents({
+  search,
+  advisor,
+  major,
+  advisingReason,
+  scheduleStatus,
+  pendingRequestType,
+} = {}) {
   const query = { role: ROLES.ADVISING_STUDENT };
 
   const text = asText(search);
+
   if (text) {
     const pattern = new RegExp(escapeRegex(text), 'i');
-    query.$or = [{ studentId: pattern }, { fullName: pattern }, { email: pattern }];
+
+    query.$or = [
+      { studentId: pattern },
+      { fullName: pattern },
+      { email: pattern },
+    ];
   }
 
   const advisorId = asText(advisor);
+
   if (advisorId) {
-    if (!mongoose.isObjectIdOrHexString(advisorId)) throw new AppError(400, 'Invalid advisor id.');
+    if (!mongoose.isObjectIdOrHexString(advisorId)) {
+      throw new AppError(400, 'Invalid advisor id.');
+    }
+
     query.advisor = advisorId;
   }
+
   if (asText(major)) query.major = asText(major);
-  if (asText(advisingReason)) query.advisingReason = asText(advisingReason);
-  if (asText(scheduleStatus)) query.scheduleStatus = asText(scheduleStatus);
-  if (asText(pendingRequestType)) query.pendingRequestType = asText(pendingRequestType);
+  if (asText(advisingReason)) {
+    query.advisingReason = asText(advisingReason);
+  }
+  if (asText(scheduleStatus)) {
+    query.scheduleStatus = asText(scheduleStatus);
+  }
+  if (asText(pendingRequestType)) {
+    query.pendingRequestType = asText(pendingRequestType);
+  }
 
   const students = await User.find(query)
     .populate('advisor', 'fullName email')
     .sort({ fullName: 1, studentId: 1 });
+
   return students.map(toListItem);
 }
 
-// Values the filter dropdowns offer: advisors in the system plus the values actually in use.
+// Values offered by the list's filter dropdowns.
 async function getFilterOptions() {
   const [advisors, reasons, statuses, requestTypes] = await Promise.all([
-    User.find({ role: ROLES.ADVISOR, isAdvisorInSystem: true, isActive: true })
+    User.find({
+      role: ROLES.ADVISOR,
+      isAdvisorInSystem: true,
+      isActive: true,
+    })
       .select('fullName email')
       .sort({ fullName: 1 }),
-    User.distinct('advisingReason', { role: ROLES.ADVISING_STUDENT }),
-    User.distinct('scheduleStatus', { role: ROLES.ADVISING_STUDENT }),
-    User.distinct('pendingRequestType', { role: ROLES.ADVISING_STUDENT }),
+
+    User.distinct('advisingReason', {
+      role: ROLES.ADVISING_STUDENT,
+    }),
+
+    User.distinct('scheduleStatus', {
+      role: ROLES.ADVISING_STUDENT,
+    }),
+
+    User.distinct('pendingRequestType', {
+      role: ROLES.ADVISING_STUDENT,
+    }),
   ]);
+
   const clean = (values) => values.filter(Boolean).sort();
+
   return {
     advisors: advisors.map(advisorDto),
     majors: User.schema.path('major').enumValues,
@@ -83,12 +134,123 @@ async function getFilterOptions() {
   };
 }
 
-// Req 53: any Advisor may open any advising student.
+// Convert a populated Course document into a safe response object.
+const courseDto = (course) => ({
+  id: course._id.toString(),
+  code: course.code,
+  name: course.name,
+  creditHours: course.creditHours,
+  type: course.type,
+  majors: (course.majors || []).map((item) => ({
+    major: item.major,
+    semester: item.semester,
+  })),
+  seasons: course.seasons || [],
+  prerequisites: (course.prerequisites || [])
+    .filter(Boolean)
+    .map((item) => ({
+      id: item._id.toString(),
+      code: item.code,
+      name: item.name,
+    })),
+});
+
+// Req 54: retrieve one advising student and their academic history.
 async function getAdvisingStudent(id) {
-  if (!mongoose.isObjectIdOrHexString(id)) throw new AppError(400, 'Invalid student id.');
-  const student = await User.findOne({ _id: id, role: ROLES.ADVISING_STUDENT }).populate('advisor', 'fullName email');
-  if (!student) throw new AppError(404, 'Advising student not found.');
-  return toDetails(student);
+  if (!mongoose.isObjectIdOrHexString(id)) {
+    throw new AppError(400, 'Invalid student id.');
+  }
+
+  const student = await User.findOne({
+    _id: id,
+    role: ROLES.ADVISING_STUDENT,
+  }).populate('advisor', 'fullName email');
+
+  if (!student) {
+    throw new AppError(404, 'Advising student not found.');
+  }
+
+  const records = await StudentCourseRecord.find({
+    student: student._id,
+  })
+    .populate({
+      path: 'course',
+      populate: {
+        path: 'prerequisites',
+        select: 'code name',
+      },
+    })
+    .populate('academicTerm', 'season academicYear')
+    .sort({ createdAt: 1 });
+
+  const validRecords = records.filter((record) => record.course);
+
+  const completedRecords = validRecords.filter(
+    (record) => record.status === 'completed',
+  );
+
+  const currentRecords = validRecords.filter(
+    (record) => record.status === 'current',
+  );
+
+  const completedCourses = completedRecords.map((record) => ({
+    ...courseDto(record.course),
+    grade: record.grade ?? null,
+    term: record.academicTerm
+      ? {
+          season: record.academicTerm.season,
+          academicYear: record.academicTerm.academicYear,
+        }
+      : null,
+  }));
+
+  const currentCourses = currentRecords.map((record) => ({
+    ...courseDto(record.course),
+    term: record.academicTerm
+      ? {
+          season: record.academicTerm.season,
+          academicYear: record.academicTerm.academicYear,
+        }
+      : null,
+  }));
+
+  // Remaining courses exclude courses already completed or currently taken.
+  const completedOrCurrentIds = [
+    ...new Set(
+      [...completedRecords, ...currentRecords].map((record) =>
+        record.course._id.toString(),
+      ),
+    ),
+  ];
+
+  const remainingCourses = student.major
+    ? await Course.find({
+        'majors.major': student.major,
+        _id: { $nin: completedOrCurrentIds },
+      })
+        .populate('prerequisites', 'code name')
+        .sort({ code: 1 })
+    : [];
+
+  const completedHours = completedRecords.reduce(
+    (total, record) =>
+      total + (record.course.creditHours || 0),
+    0,
+  );
+
+  return {
+    ...toDetails(student),
+    completedHours,
+    academicHistory: {
+      completedCourses,
+      currentCourses,
+      remainingCourses: remainingCourses.map(courseDto),
+    },
+  };
 }
 
-module.exports = { listAdvisingStudents, getFilterOptions, getAdvisingStudent };
+module.exports = {
+  listAdvisingStudents,
+  getFilterOptions,
+  getAdvisingStudent,
+};
