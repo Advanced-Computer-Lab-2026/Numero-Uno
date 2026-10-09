@@ -75,8 +75,8 @@ function App() {
         <AdvisorAssignmentsPage token={session.token} onSessionExpired={handleSessionExpired} />
       )}
       {/* Req 28-30 */}
-      {page === 'schedule-templates' && session.user.role === 'coordinator' && (
-        <ScheduleTemplatesPage token={session.token} onSessionExpired={handleSessionExpired} />
+      {page === 'schedule-templates' && (
+        <ScheduleTemplatesPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
       )}
       {/* Req 50-53 */}
       {page === 'advising-students' && session.user.role === 'advisor' && (

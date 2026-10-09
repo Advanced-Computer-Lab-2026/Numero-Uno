@@ -37,8 +37,21 @@ async function assignStudents(req, res) {
 // Req 31 & 49: View Schedule (Weekly Calendar Access)
 async function getStudentSchedule(req, res, next) {
   try {
-    const studentId = req.params.studentId || req.user?.id || req.user?._id;
-    const scheduleData = await service.getStudentSchedule(req.user, studentId);
+    const targetStudentId = req.params.studentId;
+    const requestingUserId = req.user?._id || req.user?.id;
+
+    if (!targetStudentId) {
+      throw new AppError(400, 'Student ID is required.');
+    }
+
+    // Privacy check: Students can only view their own schedule
+    if (req.user.role === 'normal_student' || req.user.role === 'advising_student') {
+      if (String(targetStudentId) !== String(requestingUserId)) {
+        throw new AppError(403, 'You are not authorized to view another student\'s schedule.');
+      }
+    }
+
+    const scheduleData = await service.getStudentSchedule(req.user, targetStudentId);
     return ok(res, scheduleData);
   } catch (error) {
     next(error);

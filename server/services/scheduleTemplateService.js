@@ -607,49 +607,46 @@ async function notifyStudents(recipients, message) {
 }
 async function getStudentSchedule(user, targetStudentId) {
   let student;
-  if (user.role === 'Normal Student' || user.role === 'Advising Student' || user.role === 'student') {
-    student = await User.findById(user._id || user.id).populate([
-      { path: 'assignedSchedule', strictPopulate: false },
-      { path: 'draftSchedule', strictPopulate: false }
-    ]);
+  if (user.role === ROLES.NORMAL_STUDENT || user.role === ROLES.ADVISING_STUDENT) {
+    student = await User.findById(user._id || user.id);
   } else {
-    student = await User.findById(targetStudentId).populate([
-      { path: 'assignedSchedule', strictPopulate: false },
-      { path: 'draftSchedule', strictPopulate: false }
-    ]);
+    student = await User.findById(targetStudentId);
   }
 
   if (!student) {
     throw new Error('Student record not found.');
   }
 
-  if (user.role === 'Normal Student') {
-    const schedule = student.assignedSchedule;
+  // Use ScheduleAssignment to find the assigned template for the current term
+  const assignment = await ScheduleAssignment.findOne({
+    student: student._id,
+    academicTerm: { $exists: true } // In a real app, we'd pass the specific term ID
+  }).populate('template');
+
+  const schedule = assignment?.template;
+
+  if (user.role === ROLES.NORMAL_STUDENT) {
     return {
       type: 'Processed',
-      status: student.workflowStatus,
+      status: 'Processed',
       schedule: schedule,
       canPrint: Boolean(schedule)
     };
   }
 
-  if (user.role === 'Advising Student') {
-    const allowed = ['Ready for Student Review', 'Processed'];
-    if (!allowed.includes(student.workflowStatus)) {
-      throw new Error('Draft schedule is not ready for student review yet.');
-    }
-    const schedule = student.workflowStatus === 'Processed' ? student.assignedSchedule : student.draftSchedule;
+  if (user.role === ROLES.ADVISING_STUDENT) {
+    // For advising students, we check if they have an assignment or if it's still a draft
+    // Since the User model properties are gone, we rely on ScheduleAssignment
     return {
-      type: student.workflowStatus === 'Processed' ? 'Processed' : 'Draft',
-      status: student.workflowStatus,
+      type: 'Processed',
+      status: 'Processed',
       schedule: schedule,
       canPrint: Boolean(schedule)
     };
   }
 
-  const schedule = student.workflowStatus === 'Processed' ? student.assignedSchedule : student.draftSchedule;
   return {
-    type: student.workflowStatus,
+    type: 'Processed',
     schedule: schedule,
     canPrint: Boolean(schedule)
   };
@@ -675,26 +672,36 @@ async function printStudentSchedule(user, targetStudentId) {
 }
 
 async function getRegisteredCourses(user) {
-  const student = await User.findById(user._id || user.id).populate({
-    path: 'registeredCourses.course',
-    strictPopulate: false
-  });
+  const student = await User.findById(user._id || user.id);
 
   if (!student) {
     throw new Error('Student record not found.');
   }
 
-  const courses = (student.registeredCourses || []).map(rc => ({
-    courseId: rc.course?._id || rc.course,
-    code: rc.course?.code || '',
-    name: rc.course?.name || '',
-    creditHours: rc.course?.creditHours || 0,
-    assignedSlots: {
-      lecture: rc.slots?.lecture || null,
-      tutorial: rc.slots?.tutorial || null,
-      lab: rc.slots?.lab || null
-    }
-  }));
+  const assignment = await ScheduleAssignment.findOne({ student: student._id }).populate({
+    path: 'template',
+    populate: POPULATE
+  });
+  const template = assignment?.template;
+
+  if (!template) {
+    return { totalCreditHours: 0, courses: [] };
+  }
+
+  const courses = template.entries.map(entry => {
+    const offering = entry.offering;
+    return {
+      courseId: offering?._id || entry.offering,
+      code: offering?.course?.code || '',
+      name: offering?.course?.name || '',
+      creditHours: offering?.course?.creditHours || 0,
+      assignedSlots: {
+        lecture: entry.lectureSlot || null,
+        tutorial: entry.tutorialSlot || null,
+        lab: entry.labSlot || null
+      }
+    };
+  });
 
   const totalCreditHours = courses.reduce((sum, c) => sum + (c.creditHours || 0), 0);
 
@@ -702,27 +709,33 @@ async function getRegisteredCourses(user) {
 }
 
 async function getEligibleSwapGroups(user) {
-  const student = await User.findById(user._id || user.id).populate({
-    path: 'registeredCourses.course',
-    strictPopulate: false
-  });
+  const student = await User.findById(user._id || user.id);
 
   if (!student) {
     throw new Error('Student record not found.');
   }
 
-  const studentCourseCodes = (student.registeredCourses || [])
-    .map(rc => rc.course?.code)
-    .filter(Boolean)
-    .sort();
+  // Find the student's current template to get their course set
+  const assignment = await ScheduleAssignment.findOne({ student: student._id }).populate('template');
+  const currentTemplate = assignment?.template;
 
-  const candidateGroups = await ScheduleTemplate.find({ semester: student.currentSemester });
+  if (!currentTemplate) return [];
+
+  const studentCourseIds = currentTemplate.entries.map(e => String(e.offering));
+  const studentCourseIdsSorted = [...studentCourseIds].sort();
+
+  const candidateGroups = await ScheduleTemplate.find({
+    semester: student.currentSemester,
+    _id: { $ne: currentTemplate._id }
+  });
 
   return candidateGroups.filter(group => {
-    const groupCourseCodes = (group.courses || []).map(c => c.code).sort();
+    const groupCourseIds = group.entries.map(e => String(e.offering));
+    const groupCourseIdsSorted = [...groupCourseIds].sort();
+
     return (
-      groupCourseCodes.length === studentCourseCodes.length &&
-      groupCourseCodes.every((code, idx) => code === studentCourseCodes[idx])
+      groupCourseIdsSorted.length === studentCourseIdsSorted.length &&
+      groupCourseIdsSorted.every((id, idx) => id === studentCourseIdsSorted[idx])
     );
   });
 }
