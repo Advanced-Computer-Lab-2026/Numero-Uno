@@ -863,31 +863,3 @@
     font-size: 15px;
   }
 }
-
-/* Req 50-53: advisor view of advising students. */
-.advising-filters {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 12px;
-  margin: 16px 0;
-}
-
-.advising-table {
-  min-width: 760px;
-}
-
-.advising-details {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 12px 24px;
-  margin: 16px 0;
-
-  dt {
-    font-size: 14px;
-  }
-  dd {
-    margin: 2px 0 0;
-    color: var(--text-h);
-    overflow-wrap: anywhere;
-  }
-}
