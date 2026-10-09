@@ -25,7 +25,7 @@ async function authenticate(req, _res, next) {
   next();
 }
 
-// Flexible authorize function that flattens arrays and normalizes strings
+// authorize function that checks if the user has one of the required roles
 const authorize =
   (...allowedRoles) =>
   (req, _res, next) => {
@@ -36,19 +36,7 @@ const authorize =
     // Flatten in case an array like STUDENT_ROLES was passed without spreading
     const flatRoles = allowedRoles.flat();
 
-    // Helper to normalize strings (converts 'Normal_Student', 'normal-student' -> 'normal student')
-    const normalize = (str) =>
-      String(str || '')
-        .toLowerCase()
-        .replace(/[_-\s]+/g, ' ')
-        .trim();
-
-    const userRoleNormalized = normalize(req.auth.role);
-    const allowedNormalized = flatRoles.map(normalize);
-
-    const isAllowed =
-      allowedNormalized.includes(userRoleNormalized) ||
-      (allowedNormalized.includes('student') && userRoleNormalized.includes('student'));
+    const isAllowed = flatRoles.includes(req.auth.role);
 
     if (!isAllowed) {
       throw new AppError(403, 'You do not have permission to do that.');

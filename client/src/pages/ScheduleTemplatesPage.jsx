@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { 
-  getScheduleTemplates, 
+import {
+  getScheduleTemplates,
   setScheduleTemplatePublication,
   getWeeklySchedule,
   getRegisteredCourses,
-  getEligibleSwapGroups 
+  getEligibleSwapGroups
 } from '../api/scheduleTemplateApi'
 import { getTerms } from '../api/termApi'
 import GroupStudentsPanel from '../components/GroupStudentsPanel'
@@ -22,16 +22,20 @@ const groupName = (template) => `${template.major} · Semester ${template.semest
 const DAYS = ['Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday']
 
 function ScheduleTemplatesPage({ user, token, onSessionExpired }) {
-  const normalizedRole = user?.role?.toLowerCase() ?? ''
+  // 1. Parse the user role properly, handling both user.role and user.roles
+  const role = (user?.role || (Array.isArray(user?.roles) ? user.roles[0] : null) || '').toLowerCase()
 
-  const isStudent = 
-    normalizedRole.includes('student') || 
-    normalizedRole === 'normal_student' || 
-    normalizedRole === 'advising_student' ||
-    normalizedRole === 'normal student' || 
-    normalizedRole === 'advising student'
+  const isStudent =
+    role === 'normal_student' ||
+    role === 'advising_student' ||
+    role.includes('student')
 
-  const isCoordinator = normalizedRole.includes('coordinator')
+  const isCoordinator = role === 'coordinator'
+  const isAdvisor = role === 'advisor'
+  const isAdmin = role === 'administrator' || role === 'admin'
+
+  // 2. Staff roles that should NOT trigger the error banner
+  const isStaff = isCoordinator || isAdvisor || isAdmin
 
   const [terms, setTerms] = useState({ status: 'loading' })
   const [termId, setTermId] = useState('')
@@ -51,7 +55,11 @@ function ScheduleTemplatesPage({ user, token, onSessionExpired }) {
 
   // Fetch terms ONLY if coordinator
   useEffect(() => {
-    if (!isCoordinator) return
+    if (!isCoordinator) {
+      // For non-coordinators, set terms status to 'idle' or 'loaded' empty to prevent hanging
+      setTerms({ status: 'idle', list: [] })
+      return
+    }
     let cancelled = false
     getTerms(token)
       .then(({ terms: list }) => {
@@ -60,6 +68,7 @@ function ScheduleTemplatesPage({ user, token, onSessionExpired }) {
         if (list.length > 0) setTermId((current) => current || list[0].id)
       })
       .catch((error) => {
+        console.error('Error fetching terms:', error)
         if (cancelled) return
         if (error.status === 401) onSessionExpired(error.message)
         else setTerms({ status: 'error', message: error.message })
@@ -71,7 +80,11 @@ function ScheduleTemplatesPage({ user, token, onSessionExpired }) {
 
   // Fetch coordinator templates ONLY if coordinator and term selected
   useEffect(() => {
-    if (!isCoordinator || !termId) return undefined
+    if (!isCoordinator) {
+      setTemplates({ key: null, status: 'idle' })
+      return
+    }
+    if (!termId) return undefined
     let cancelled = false
     const key = `${termId}:${attempt}`
     getScheduleTemplates(token, termId)
@@ -79,6 +92,7 @@ function ScheduleTemplatesPage({ user, token, onSessionExpired }) {
         if (!cancelled) setTemplates({ key, status: 'loaded', list })
       })
       .catch((error) => {
+        console.error('Error fetching templates:', error)
         if (cancelled) return
         if (error.status === 401) onSessionExpired(error.message)
         else setTemplates({ key, status: 'error', message: error.message })
@@ -108,15 +122,20 @@ function ScheduleTemplatesPage({ user, token, onSessionExpired }) {
         onSessionExpired(schedRes.reason.message)
         return
       } else {
+        console.error('Schedule fetch error:', schedRes.reason)
         setStudentError(schedRes.reason?.message || 'Failed to fetch schedule')
       }
 
       if (coursesRes.status === 'fulfilled') {
         setRegisteredCourses(coursesRes.value)
+      } else {
+        console.error('Courses fetch error:', coursesRes.reason)
       }
 
       if (swapRes.status === 'fulfilled') {
         setEligibleSwapGroups(swapRes.value?.eligibleGroups || swapRes.value || [])
+      } else {
+        console.error('Swap groups fetch error:', swapRes.reason)
       }
     })
   }, [isStudent, token, onSessionExpired])
@@ -129,7 +148,6 @@ function ScheduleTemplatesPage({ user, token, onSessionExpired }) {
     window.print()
   }
 
-  // Helper to extract slots array for the calendar grid
   const getScheduleSlots = () => {
     const rawSchedule = studentSchedule?.schedule || studentSchedule
     if (Array.isArray(rawSchedule)) return rawSchedule
@@ -138,8 +156,8 @@ function ScheduleTemplatesPage({ user, token, onSessionExpired }) {
     return []
   }
 
-  // Safety fallback if role cannot be identified
-  if (!isStudent && !isCoordinator) {
+  const hasValidRole = isStudent || isStaff
+  if (!hasValidRole) {
     return (
       <main className="page page-top">
         <Card wide>
@@ -157,7 +175,6 @@ function ScheduleTemplatesPage({ user, token, onSessionExpired }) {
 
     return (
       <main className="page page-top">
-        {/* CSS for clean printing */}
         <style>{`
           @media print {
             body { background: white !important; color: black !important; }
@@ -183,7 +200,6 @@ function ScheduleTemplatesPage({ user, token, onSessionExpired }) {
 
           {!studentLoading && !studentError && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
-              {/* Requirement 31: Weekly Schedule & Calendar View */}
               {studentSchedule && (
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '0.75rem' }}>
@@ -193,7 +209,6 @@ function ScheduleTemplatesPage({ user, token, onSessionExpired }) {
                     <Badge tone="info">Status: {studentSchedule.status || 'Active'}</Badge>
                   </div>
 
-                  {/* Calendar Grid Display */}
                   {slotsList.length === 0 ? (
                     <Alert tone="info">No slots assigned to display in the weekly schedule calendar.</Alert>
                   ) : (
@@ -251,7 +266,6 @@ function ScheduleTemplatesPage({ user, token, onSessionExpired }) {
                 </div>
               )}
 
-              {/* Requirement 32 & 33: Registered Courses & Total Credit Hours */}
               {registeredCourses && (
                 <div>
                   <h3 className="section-heading">
@@ -296,7 +310,6 @@ function ScheduleTemplatesPage({ user, token, onSessionExpired }) {
                 </div>
               )}
 
-              {/* Requirement 34: Eligible Destination Swap Groups */}
               <div className="no-print">
                 <h3 className="section-heading">Eligible Destination Swap Groups</h3>
                 {eligibleSwapGroups.length === 0 ? (
