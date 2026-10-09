@@ -46,6 +46,10 @@ const userSchema = new mongoose.Schema(
     isAdvisorInSystem: { type: Boolean, default: false },
     scheduleStatus: { type: String, trim: true },
     blockingStep: { type: String, trim: true },
+    // Advising students only (Req 50-52): why the student is being advised, and the type of request
+    // (e.g. slot change) currently waiting on an Advisor. Both are empty when not applicable.
+    advisingReason: { type: String, trim: true },
+    pendingRequestType: { type: String, trim: true },
   },
   { timestamps: true },
 );

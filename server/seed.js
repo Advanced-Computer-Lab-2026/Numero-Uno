@@ -30,6 +30,9 @@ const staff = [
 
 const STANDINGS = ['Good Standing', 'Good Standing', 'Good Standing', 'Academic Warning', 'Probation'];
 
+const ADVISING_STATUSES = ['Not Started', 'Draft', 'Ready for Student Review', 'Change Request Pending', 'Processed'];
+const ADVISING_REASONS = ['Failed course', 'Late registration', 'Study plan change'];
+
 // 10 advising students, each assigned to one of the 5 advisors (2 per advisor).
 const advisingStudents = [
   ['Ahmed Hassan', 'ahmed.hassan'],
@@ -54,7 +57,10 @@ const advisingStudents = [
   academicStanding: STANDINGS[i % STANDINGS.length],
   studyGroup: `G${(i % 4) + 1}`,
   enrollmentStatus: 'Enrolled',
-  scheduleStatus: 'Not submitted',
+  scheduleStatus: ADVISING_STATUSES[i % ADVISING_STATUSES.length],
+  blockingStep: i % 3 === 0 ? 'Advisor review' : undefined,
+  advisingReason: ADVISING_REASONS[i % ADVISING_REASONS.length],
+  pendingRequestType: i % 4 === 1 ? 'Slot change' : undefined,
   advisorIndex: i % advisors.length,
 }));
 
