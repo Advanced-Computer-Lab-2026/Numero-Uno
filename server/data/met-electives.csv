@@ -1,0 +1,11 @@
+code,name,credit hours,type,major,recommended semester,offering season,prerequisites
+CSEN 905,Machine Learning,4,elective,CS,9,Winter,CSEN 301;MATH 401
+CSEN 907,Natural Language Processing,4,elective,CS,9,Winter,CSEN 301
+CSEN 909,Cloud Computing,4,elective,CS;DMET,9,Winter,CSEN 602
+CSEN 911,Information Retrieval,4,elective,CS,9,Winter,CSEN 604
+CSEN 1004,Distributed Systems,4,elective,CS,10,Spring,CSEN 602
+CSEN 1006,Mobile Application Development,4,elective,CS;DMET,10,Spring,CSEN 401
+CSEN 1008,Data Mining,4,elective,CS,10,Spring,CSEN 604
+DMET 905,Augmented and Virtual Reality,4,elective,DMET,9,Winter,DMET 502
+DMET 907,Game Development,4,elective,DMET,9,Winter,DMET 502
+DMET 1005,Human-Computer Interaction,4,elective,DMET,10,Spring,DMET 601

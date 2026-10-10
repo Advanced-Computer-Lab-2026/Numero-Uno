@@ -33,17 +33,20 @@ async function getStudentsDirectory(req, res, next) {
   }
 }
 
-// Req 9: Handle the request to get a single student's details
+// Req 9: Handle the request to get a single student's details (404 when there is no such student)
 async function getStudentDetails(req, res, next) {
   try {
-    const studentId = req.params.id; // Extract the ID from the URL (e.g., /students/12345)
-    const student = await userService.getStudentById(studentId);
-    
-    if (!student) {
-      return res.status(404).json({ success: false, message: 'Student not found' });
-    }
-    
+    const student = await userService.getStudentById(req.params.id);
     return ok(res, { student });
+  } catch (error) {
+    next(error);
+  }
+}
+
+// Req 8: the values for the directory's filter dropdowns
+async function getStudentFilters(_req, res, next) {
+  try {
+    return ok(res, { filters: await userService.getDirectoryFilters() });
   } catch (error) {
     next(error);
   }
@@ -61,7 +64,7 @@ async function getAccountManagementUsers(_req, res, next) {
 
 async function updateAccountStatus(req, res, next) {
   try {
-    const user = await userService.setAccountActiveStatus(req.params.id, req.body?.isActive);
+    const user = await userService.setAccountActiveStatus(req.params.id, req.body?.isActive, req.user);
     return ok(res, { user });
   } catch (error) {
     next(error);
@@ -72,6 +75,7 @@ module.exports = {
   getMyProfile, 
   getStudentsDirectory,
   getStudentDetails,
+  getStudentFilters,
   getAccountManagementUsers,
   updateAccountStatus,
 };

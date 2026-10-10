@@ -1152,3 +1152,43 @@
 .page.page-top:has(.advising-filters) > .card.card-wide {
   max-width: 1000px;
 }
+
+/* Req 31-34, 49: My schedule. */
+.schedule-day-off td {
+  font-style: italic;
+}
+
+.schedule-course-slots {
+  margin-top: 20px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+
+  h3 {
+    margin: 0 0 12px;
+    font-size: 17px;
+  }
+
+  .details {
+    margin-bottom: 12px;
+  }
+}
+
+.schedule-swap-group h3 {
+  margin: 20px 0 8px;
+  font-size: 17px;
+}
+
+/* Req 49: printing My schedule shows the schedule only, not the header or the buttons. */
+@media print {
+  .app-header,
+  .no-print {
+    display: none !important;
+  }
+
+  .schedule-print {
+    border: 0;
+    box-shadow: none;
+    padding: 0;
+  }
+}

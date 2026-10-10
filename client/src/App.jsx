@@ -8,9 +8,11 @@ import AdvisorManagementPage from './pages/AdvisorManagementPage'
 import CoursesPage from './pages/CoursesPage'
 import HomePage from './pages/HomePage'
 import LoginPage from './pages/LoginPage'
+import MySchedulePage from './pages/MySchedulePage'
 import NotificationsPage from './pages/NotificationsPage'
 import ProfilePage from './pages/ProfilePage'
 import ScheduleTemplatesPage from './pages/ScheduleTemplatesPage'
+import StudentsDirectoryPage from './pages/StudentsDirectoryPage'
 import TermsPage from './pages/TermsPage'
 import WalletPage from './pages/WalletPage'
 import CourseOfferingsPage from './pages/CourseOfferingsPage'
@@ -70,7 +72,7 @@ function App() {
         <CourseOfferingsPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
       )}
       {page === 'account-management' && session.user.role === 'administrator' && (
-        <AccountManagementPage token={session.token} onSessionExpired={handleSessionExpired} />
+        <AccountManagementPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
       )}
       {page === 'advisor-management' && session.user.role === 'coordinator' && (
         <AdvisorManagementPage token={session.token} onSessionExpired={handleSessionExpired} />
@@ -78,9 +80,17 @@ function App() {
       {page === 'advisor-assignments' && session.user.role === 'coordinator' && (
         <AdvisorAssignmentsPage token={session.token} onSessionExpired={handleSessionExpired} />
       )}
+      {/* Req 6-9 */}
+      {page === 'students' && ['coordinator', 'administrator'].includes(session.user.role) && (
+        <StudentsDirectoryPage token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
       {/* Req 28-30 */}
-      {page === 'schedule-templates' && (
-        <ScheduleTemplatesPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
+      {page === 'schedule-templates' && session.user.role === 'coordinator' && (
+        <ScheduleTemplatesPage token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {/* Req 31-34, 49 */}
+      {page === 'my-schedule' && ['normal_student', 'advising_student'].includes(session.user.role) && (
+        <MySchedulePage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
       )}
       {/* Req 50-53 */}
       {page === 'advising-students' && session.user.role === 'advisor' && (

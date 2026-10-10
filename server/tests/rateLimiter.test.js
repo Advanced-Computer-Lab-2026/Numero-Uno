@@ -43,6 +43,18 @@ describe('createRateLimiter (reusable middleware)', () => {
     expect(res.body).toEqual({ success: false, error: 'Slow down.' });
   });
 
+  it('counts only failed requests when skipSuccessfulRequests is set', async () => {
+    const a = express();
+    a.get('/ping', createRateLimiter({ limit: 2, skipSuccessfulRequests: true }), (req, res) =>
+      req.query.ok ? res.json({ success: true }) : res.status(400).json({ success: false, error: 'No.' }),
+    );
+    for (let i = 0; i < 5; i += 1) expect((await request(a).get('/ping?ok=1')).status).toBe(200);
+    expect((await request(a).get('/ping')).status).toBe(400);
+    expect((await request(a).get('/ping')).status).toBe(400);
+
+    expect((await request(a).get('/ping')).status).toBe(429);
+  });
+
   it('gives every limiter its own counter', async () => {
     const a = express();
     a.get('/a', createRateLimiter({ limit: 1 }), (_req, res) => res.json({ success: true }));
@@ -72,10 +84,17 @@ describe('password reset endpoints are rate limited (5 requests / 15 minutes / I
     expect((await reset()).status).toBe(429);
   });
 
-  it('login is not rate limited by this change', async () => {
-    for (let i = 0; i < 7; i += 1) {
-      const res = await request(app).post('/api/auth/login').send({ email: 'x@gmail.com', password: 'p' });
-      expect(res.status).toBe(400);
-    }
+});
+
+describe('login is rate limited (10 failed attempts / 15 minutes / IP)', () => {
+  it('allows 10 failed attempts, then answers 429', async () => {
+    const login = () => request(app).post('/api/auth/login').send({ email: 'x@gmail.com', password: 'p' });
+    for (let i = 0; i < 10; i += 1) expect((await login()).status).toBe(400);
+
+    const res = await login();
+
+    expect(res.status).toBe(429);
+    expect(res.body.success).toBe(false);
+    expect(res.body.error).toMatch(/too many attempts/i);
   });
 });

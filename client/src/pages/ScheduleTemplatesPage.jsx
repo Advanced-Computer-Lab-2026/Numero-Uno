@@ -1,11 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import {
-  getScheduleTemplates,
-  setScheduleTemplatePublication,
-  getWeeklySchedule,
-  getRegisteredCourses,
-  getEligibleSwapGroups
-} from '../api/scheduleTemplateApi'
+import { getScheduleTemplates, setScheduleTemplatePublication } from '../api/scheduleTemplateApi'
 import { getTerms } from '../api/termApi'
 import GroupStudentsPanel from '../components/GroupStudentsPanel'
 import ScheduleTemplateForm from '../components/ScheduleTemplateForm'
@@ -19,26 +13,12 @@ import { SLOT_TYPES, slotText } from '../utils/templateRules'
 
 const groupName = (template) => `${template.major} · Semester ${template.semester} · Group ${template.studyGroup}`
 
-const DAYS = ['Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday']
-
-function ScheduleTemplatesPage({ user, token, onSessionExpired }) {
-  // 1. Parse the user role properly, handling both user.role and user.roles
-  const role = (user?.role || (Array.isArray(user?.roles) ? user.roles[0] : null) || '').toLowerCase()
-
-  const isStudent =
-    role === 'normal_student' ||
-    role === 'advising_student' ||
-    role.includes('student')
-
-  const isCoordinator = role === 'coordinator'
-  const isAdvisor = role === 'advisor'
-  const isAdmin = role === 'administrator' || role === 'admin'
-
-  // 2. Staff roles that should NOT trigger the error banner
-  const isStaff = isCoordinator || isAdvisor || isAdmin
-
+// Req 28-30: a Coordinator's standard schedule templates for one academic term, and the students of each group.
+// Views: the term's list, a new/edit form, and one template's details with its students.
+function ScheduleTemplatesPage({ token, onSessionExpired }) {
   const [terms, setTerms] = useState({ status: 'loading' })
   const [termId, setTermId] = useState('')
+  // Tagged with the request it answers, so changing term shows loading without resetting state in the effect.
   const [loadedTemplates, setTemplates] = useState({ key: null })
   const [view, setView] = useState({ name: 'list' })
   const [attempt, setAttempt] = useState(0)
@@ -46,20 +26,7 @@ function ScheduleTemplatesPage({ user, token, onSessionExpired }) {
   const [publishing, setPublishing] = useState(false)
   const headingRef = useRef(null)
 
-  // Student specific feature states (Req 31-34, 49)
-  const [studentSchedule, setStudentSchedule] = useState(null)
-  const [registeredCourses, setRegisteredCourses] = useState(null)
-  const [eligibleSwapGroups, setEligibleSwapGroups] = useState([])
-  const [studentLoading, setStudentLoading] = useState(false)
-  const [studentError, setStudentError] = useState(null)
-
-  // Fetch terms ONLY if coordinator
   useEffect(() => {
-    if (!isCoordinator) {
-      // For non-coordinators, set terms status to 'idle' or 'loaded' empty to prevent hanging
-      setTerms({ status: 'idle', list: [] })
-      return
-    }
     let cancelled = false
     getTerms(token)
       .then(({ terms: list }) => {
@@ -68,7 +35,6 @@ function ScheduleTemplatesPage({ user, token, onSessionExpired }) {
         if (list.length > 0) setTermId((current) => current || list[0].id)
       })
       .catch((error) => {
-        console.error('Error fetching terms:', error)
         if (cancelled) return
         if (error.status === 401) onSessionExpired(error.message)
         else setTerms({ status: 'error', message: error.message })
@@ -76,14 +42,9 @@ function ScheduleTemplatesPage({ user, token, onSessionExpired }) {
     return () => {
       cancelled = true
     }
-  }, [token, onSessionExpired, attempt, isCoordinator])
+  }, [token, onSessionExpired, attempt])
 
-  // Fetch coordinator templates ONLY if coordinator and term selected
   useEffect(() => {
-    if (!isCoordinator) {
-      setTemplates({ key: null, status: 'idle' })
-      return
-    }
     if (!termId) return undefined
     let cancelled = false
     const key = `${termId}:${attempt}`
@@ -92,7 +53,6 @@ function ScheduleTemplatesPage({ user, token, onSessionExpired }) {
         if (!cancelled) setTemplates({ key, status: 'loaded', list })
       })
       .catch((error) => {
-        console.error('Error fetching templates:', error)
         if (cancelled) return
         if (error.status === 401) onSessionExpired(error.message)
         else setTemplates({ key, status: 'error', message: error.message })
@@ -100,267 +60,12 @@ function ScheduleTemplatesPage({ user, token, onSessionExpired }) {
     return () => {
       cancelled = true
     }
-  }, [token, termId, onSessionExpired, attempt, isCoordinator])
-
-  // Fetch student schedule details ONLY if student
-  useEffect(() => {
-    if (!isStudent || !token) return
-
-    setStudentLoading(true)
-    setStudentError(null)
-
-    Promise.allSettled([
-      getWeeklySchedule(token),
-      getRegisteredCourses(token),
-      getEligibleSwapGroups(token)
-    ]).then(([schedRes, coursesRes, swapRes]) => {
-      setStudentLoading(false)
-
-      if (schedRes.status === 'fulfilled') {
-        setStudentSchedule(schedRes.value)
-      } else if (schedRes.reason?.status === 401) {
-        onSessionExpired(schedRes.reason.message)
-        return
-      } else {
-        console.error('Schedule fetch error:', schedRes.reason)
-        setStudentError(schedRes.reason?.message || 'Failed to fetch schedule')
-      }
-
-      if (coursesRes.status === 'fulfilled') {
-        setRegisteredCourses(coursesRes.value)
-      } else {
-        console.error('Courses fetch error:', coursesRes.reason)
-      }
-
-      if (swapRes.status === 'fulfilled') {
-        setEligibleSwapGroups(swapRes.value?.eligibleGroups || swapRes.value || [])
-      } else {
-        console.error('Swap groups fetch error:', swapRes.reason)
-      }
-    })
-  }, [isStudent, token, onSessionExpired])
+  }, [token, termId, onSessionExpired, attempt])
 
   useEffect(() => {
     headingRef.current?.focus()
   }, [view.name])
 
-  const handlePrint = () => {
-    window.print()
-  }
-
-  const getScheduleSlots = () => {
-    const rawSchedule = studentSchedule?.schedule || studentSchedule
-    if (Array.isArray(rawSchedule)) return rawSchedule
-    if (rawSchedule?.slots && Array.isArray(rawSchedule.slots)) return rawSchedule.slots
-    if (rawSchedule?.entries && Array.isArray(rawSchedule.entries)) return rawSchedule.entries
-    return []
-  }
-
-  const hasValidRole = isStudent || isStaff
-  if (!hasValidRole) {
-    return (
-      <main className="page page-top">
-        <Card wide>
-          <Alert tone="error">
-            Unable to determine user permissions. Current role: {user?.role ?? 'Unknown'}
-          </Alert>
-        </Card>
-      </main>
-    )
-  }
-
-  // STUDENT VIEW (Req 31–34, 49)
-  if (isStudent) {
-    const slotsList = getScheduleSlots()
-
-    return (
-      <main className="page page-top">
-        <style>{`
-          @media print {
-            body { background: white !important; color: black !important; }
-            .no-print, nav, header, button, .page-actions { display: none !important; }
-            .card-catalogue { box-shadow: none !important; border: none !important; padding: 0 !important; }
-            .printable-area { width: 100% !important; margin: 0 !important; }
-            table { page-break-inside: avoid; }
-          }
-        `}</style>
-
-        <Card wide className="card-catalogue printable-area">
-          <div className="page-heading" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <h1 ref={headingRef} tabIndex={-1}>My Schedule</h1>
-            {!studentLoading && !studentError && (
-              <Button size="sm" variant="secondary" onClick={handlePrint} className="no-print">
-                🖨️ Print / Save PDF
-              </Button>
-            )}
-          </div>
-
-          {studentLoading && <Skeleton />}
-          {studentError && <Alert tone="error" className="no-print">{studentError}</Alert>}
-
-          {!studentLoading && !studentError && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
-              {studentSchedule && (
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '0.75rem' }}>
-                    <h3 className="section-heading" style={{ margin: 0 }}>
-                      Weekly Schedule ({studentSchedule.type || 'Standard'})
-                    </h3>
-                    <Badge tone="info">Status: {studentSchedule.status || 'Active'}</Badge>
-                  </div>
-
-                  {slotsList.length === 0 ? (
-                    <Alert tone="info">No slots assigned to display in the weekly schedule calendar.</Alert>
-                  ) : (
-                    <div className="account-table-wrap" style={{ marginTop: '1rem' }}>
-                      <table className="course-table schedule-grid-table">
-                        <thead>
-                          <tr>
-                            <th>Day</th>
-                            <th>Course</th>
-                            <th>Type</th>
-                            <th>Time / Slot</th>
-                            <th>Location / Room</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {DAYS.map((day) => {
-                            const daySlots = slotsList.filter(
-                              (s) => (s.day || s.slot?.day || '').toLowerCase() === day.toLowerCase()
-                            )
-
-                            if (daySlots.length === 0) {
-                              return (
-                                <tr key={day} style={{ opacity: 0.6 }}>
-                                  <th>{day}</th>
-                                  <td colSpan="4" style={{ fontStyle: 'italic' }}>Day Off</td>
-                                </tr>
-                              )
-                            }
-
-                            return daySlots.map((slotItem, idx) => (
-                              <tr key={`${day}-${idx}`}>
-                                {idx === 0 && (
-                                  <th rowSpan={daySlots.length} style={{ verticalAlign: 'top', paddingTop: '0.75rem' }}>
-                                    {day}
-                                  </th>
-                                )}
-                                <td>
-                                  <strong>{slotItem.courseCode || slotItem.course?.code || '—'}</strong>
-                                  {(slotItem.courseName || slotItem.course?.name) && ` — ${slotItem.courseName || slotItem.course?.name}`}
-                                </td>
-                                <td>
-                                  <Badge tone="neutral">
-                                    {slotItem.type || slotItem.slotType || 'Slot'}
-                                  </Badge>
-                                </td>
-                                <td>{slotItem.time || slotText(slotItem.slot || slotItem) || '—'}</td>
-                                <td>{slotItem.location || slotItem.room || slotItem.hall || '—'}</td>
-                              </tr>
-                            ))
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {registeredCourses && (
-                <div>
-                  <h3 className="section-heading">
-                    Registered Courses ({registeredCourses.totalCreditHours || 0} Total Credits)
-                  </h3>
-                  <div className="account-table-wrap" style={{ marginTop: '0.5rem' }}>
-                    <table className="course-table">
-                      <thead>
-                        <tr>
-                          <th>Course</th>
-                          <th>Credit Hours</th>
-                          <th>Assigned Slots (Lec / Tut / Lab)</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {(registeredCourses.courses || []).length === 0 ? (
-                          <tr>
-                            <td colSpan="3" style={{ textAlign: 'center', padding: '1rem' }}>
-                              No registered courses found.
-                            </td>
-                          </tr>
-                        ) : (
-                          (registeredCourses.courses || []).map((c, idx) => (
-                            <tr key={c.courseId || idx}>
-                              <th>{c.code} — {c.name}</th>
-                              <td>{c.creditHours}</td>
-                              <td>
-                                {c.assignedSlots ? (
-                                  <span style={{ fontSize: '0.85rem' }}>
-                                    <strong>Lec:</strong> {c.assignedSlots.lecture || '—'} |{' '}
-                                    <strong>Tut:</strong> {c.assignedSlots.tutorial || '—'} |{' '}
-                                    <strong>Lab:</strong> {c.assignedSlots.lab || '—'}
-                                  </span>
-                                ) : '—'}
-                              </td>
-                            </tr>
-                          ))
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
-
-              <div className="no-print">
-                <h3 className="section-heading">Eligible Destination Swap Groups</h3>
-                {eligibleSwapGroups.length === 0 ? (
-                  <p className="subtitle">No eligible swap groups available at this time.</p>
-                ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginTop: '0.5rem' }}>
-                    {eligibleSwapGroups.map((g, idx) => (
-                      <Card key={g._id || g.id || idx} style={{ padding: '1rem', border: '1px solid var(--border-color, #333)' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-                          <strong>{g.name || g.groupName || `Group #${g.studyGroup || g.groupNumber || idx + 1}`}</strong>
-                          <Badge tone="success">Semester {g.semester || '—'}</Badge>
-                        </div>
-                        {g.courses && g.courses.length > 0 ? (
-                          <table className="course-table" style={{ fontSize: '0.85rem' }}>
-                            <thead>
-                              <tr>
-                                <th>Course Code</th>
-                                <th>Lecture</th>
-                                <th>Tutorial</th>
-                                <th>Lab</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {g.courses.map((course, cIdx) => (
-                                <tr key={cIdx}>
-                                  <th>{course.code || course.name}</th>
-                                  <td>{course.lecture || '—'}</td>
-                                  <td>{course.tutorial || '—'}</td>
-                                  <td>{course.lab || '—'}</td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        ) : (
-                          <p className="subtitle" style={{ fontSize: '0.85rem', margin: 0 }}>
-                            Matches registered subjects. Full weekly schedule available upon request.
-                          </p>
-                        )}
-                      </Card>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-        </Card>
-      </main>
-    )
-  }
-
-  // COORDINATOR VIEW (Req 28-30)
   const templates =
     loadedTemplates.key === `${termId}:${attempt}` ? loadedTemplates : { status: termId ? 'loading' : 'idle' }
   const term = terms.status === 'loaded' ? terms.list.find((entry) => entry.id === termId) : null

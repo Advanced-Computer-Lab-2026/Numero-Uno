@@ -1,4 +1,6 @@
 const service = require('../services/scheduleTemplateService');
+const AppError = require('../utils/AppError');
+const { isStudentRole } = require('../constants/roles');
 const { ok } = require('../utils/response');
 
 // ?term=<termId>&major=CS&semester=3, every filter optional.
@@ -34,48 +36,25 @@ async function assignStudents(req, res) {
   return ok(res, await service.assignStudents(req.params.id, req.body?.studentIds, req.user));
 }
 
-// Req 31 & 49: View Schedule (Weekly Calendar Access)
-async function getStudentSchedule(req, res, next) {
-  try {
-    const targetStudentId = req.params.studentId;
-    const requestingUserId = req.user?._id || req.user?.id;
-
-    if (!targetStudentId) {
-      throw new AppError(400, 'Student ID is required.');
-    }
-
-    // Privacy check: Students can only view their own schedule
-    if (req.user.role === 'normal_student' || req.user.role === 'advising_student') {
-      if (String(targetStudentId) !== String(requestingUserId)) {
-        throw new AppError(403, 'You are not authorized to view another student\'s schedule.');
-      }
-    }
-
-    const scheduleData = await service.getStudentSchedule(req.user, targetStudentId);
-    return ok(res, scheduleData);
-  } catch (error) {
-    next(error);
-  }
+// Req 31 & 49: a student's weekly schedule. /weekly is the signed-in student's own; /weekly/:studentId lets
+// staff open any student's (Advisors and Coordinators review, Administrators read only). A student may only
+// see their own.
+async function getStudentSchedule(req, res) {
+  const isStudent = isStudentRole(req.user.role);
+  const studentId = req.params.studentId ?? (isStudent ? req.user.id : null);
+  if (!studentId) throw new AppError(400, 'Choose a student.');
+  if (isStudent && String(studentId) !== req.user.id) throw new AppError(403, 'You can only view your own schedule.');
+  return ok(res, await service.getStudentSchedule(studentId));
 }
 
-// Req 32 & 33: View Registered Courses & Slot Details
-async function getRegisteredCourses(req, res, next) {
-  try {
-    const data = await service.getRegisteredCourses(req.user);
-    return ok(res, data);
-  } catch (error) {
-    next(error);
-  }
+// Req 32 & 33: the signed-in student's registered courses, credit hours and assigned slots.
+async function getRegisteredCourses(req, res) {
+  return ok(res, await service.getRegisteredCourses(req.user._id));
 }
 
-// Req 34: View Eligible Destination Groups for Whole-Schedule Swap
-async function getEligibleSwapGroups(req, res, next) {
-  try {
-    const groups = await service.getEligibleSwapGroups(req.user);
-    return ok(res, { eligibleGroups: groups || [] });
-  } catch (error) {
-    next(error);
-  }
+// Req 34: the groups a normal student could swap into.
+async function getEligibleSwapGroups(req, res) {
+  return ok(res, { eligibleGroups: await service.getEligibleSwapGroups(req.user._id) });
 }
 
 module.exports = {

@@ -5,7 +5,19 @@ import { request } from './apiClient'
 // for students. The server decides whose profile it is from the token; nothing about the user is sent.
 export const getMyProfile = (token) => request('/users/me', { token })
 
-export const getStudents = (token) => request('/users/students', { token })
+// Req 6-8 (Coordinator, Administrator). Resolves with { students }. `filters` may hold search, role (student
+// type), advisor, major, currentSemester, academicStanding, scheduleStatus, blockingStep and isActive; empty
+// ones are left out.
+export const getStudents = (token, filters = {}) => {
+  const query = new URLSearchParams(Object.entries(filters).filter(([, value]) => value !== '' && value != null)).toString()
+  return request(`/users/students${query ? `?${query}` : ''}`, { token })
+}
+
+// Req 9. Resolves with { student }.
+export const getStudentDetails = (token, id) => request(`/users/students/${encodeURIComponent(id)}`, { token })
+
+// Req 8. Resolves with { filters: { studentTypes, advisors, majors, academicStandings, scheduleStatuses, blockingSteps } }.
+export const getStudentFilters = (token) => request('/users/students/filters', { token })
 
 // Req 10: Administrator-only account access management.
 export const getAccountManagementUsers = (token) => request('/users/account-management', { token })

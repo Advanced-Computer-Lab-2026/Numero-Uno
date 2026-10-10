@@ -30,6 +30,14 @@ router.get(
   userController.getStudentsDirectory
 );
 
+// Req 8: values for the filter dropdowns (before '/students/:id', so "filters" is never read as an id)
+router.get(
+  '/students/filters',
+  authenticate,
+  authorize(ROLES.COORDINATOR, ROLES.ADMINISTRATOR),
+  userController.getStudentFilters
+);
+
 // Req 9: View single student details
 router.get(
   '/students/:id', 

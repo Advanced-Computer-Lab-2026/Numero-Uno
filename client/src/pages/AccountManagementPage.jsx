@@ -7,7 +7,8 @@ import { roleLabel } from '../utils/roles'
 
 // Req 10 (Administrator): account access changes are explicit, and the page keeps the user record
 // in its list after deactivation to make clear that no academic or scheduling history was deleted.
-function AccountManagementPage({ token, onSessionExpired }) {
+// The signed-in administrator's own row has no button: they can't lock themselves out (the server refuses too).
+function AccountManagementPage({ user: currentUser, token, onSessionExpired }) {
   const [state, setState] = useState({ status: 'loading' })
   const [updatingId, setUpdatingId] = useState(null)
   const [notice, setNotice] = useState(null)
@@ -97,15 +98,19 @@ function AccountManagementPage({ token, onSessionExpired }) {
                     <td data-label="Role">{roleLabel(user.role)}</td>
                     <td data-label="Status">{user.isActive ? 'Active' : 'Inactive'}</td>
                     <td className="account-table-action">
-                      <Button
-                        size="sm"
-                        variant={user.isActive ? 'destructive' : 'secondary'}
-                        loading={updatingId === user.id}
-                        loadingText={user.isActive ? 'Deactivating...' : 'Activating...'}
-                        onClick={() => changeStatus(user)}
-                      >
-                        {user.isActive ? 'Deactivate' : 'Activate'}
-                      </Button>
+                      {user.id === currentUser?.id ? (
+                        <span className="field-hint">Your account</span>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant={user.isActive ? 'destructive' : 'secondary'}
+                          loading={updatingId === user.id}
+                          loadingText={user.isActive ? 'Deactivating...' : 'Activating...'}
+                          onClick={() => changeStatus(user)}
+                        >
+                          {user.isActive ? 'Deactivate' : 'Activate'}
+                        </Button>
+                      )}
                     </td>
                   </tr>
                 ))}
