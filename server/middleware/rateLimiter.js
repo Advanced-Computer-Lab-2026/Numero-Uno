@@ -10,10 +10,17 @@ const DEFAULT_LIMIT = 5;
 // or every user will appear to share the proxy's IP.
 //   createRateLimiter()                          -> 5 requests / 15 minutes
 //   createRateLimiter({ limit: 20, windowMs: 60_000 })
-function createRateLimiter({ limit = DEFAULT_LIMIT, windowMs = DEFAULT_WINDOW_MS, message } = {}) {
+//   createRateLimiter({ skipSuccessfulRequests: true }) -> only failed requests (status >= 400) count
+function createRateLimiter({
+  limit = DEFAULT_LIMIT,
+  windowMs = DEFAULT_WINDOW_MS,
+  message,
+  skipSuccessfulRequests = false,
+} = {}) {
   return rateLimit({
     windowMs,
     limit,
+    skipSuccessfulRequests,
     standardHeaders: 'draft-7', // RateLimit-* headers, plus Retry-After once blocked
     legacyHeaders: false,
     // Automated tests fire far more requests than a real user would; the limiter's own tests opt back in.
