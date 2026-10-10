@@ -14,3 +14,20 @@ export const getAdvisingStudents = (token, filters = {}) => {
 
 // Req 53: resolves with { student }.
 export const getAdvisingStudent = (token, id) => request(`/advising-students/${encodeURIComponent(id)}`, { token })
+
+// Req 55: advising students an Advisor or Coordinator can pick a transcript for. Resolves with { students }.
+export const getTranscriptStudents = (token, search = '') => {
+  const query = search.trim() ? `?${new URLSearchParams({ search: search.trim() })}` : ''
+  return request(`/advising-students/transcript/students${query}`, { token })
+}
+
+// Req 55: resolves with { years }, newest first.
+export const getTranscriptAcademicYears = (token, studentId) =>
+  request(`/advising-students/${encodeURIComponent(studentId)}/transcript/years`, { token })
+
+// Req 55: resolves with { transcript }.
+export const getStudentTranscript = (token, studentId, academicYear) =>
+  request(
+    `/advising-students/${encodeURIComponent(studentId)}/transcript?${new URLSearchParams({ academicYear })}`,
+    { token },
+  )

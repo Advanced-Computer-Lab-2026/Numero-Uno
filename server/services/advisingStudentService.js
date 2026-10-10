@@ -4,7 +4,9 @@ const User = require('../models/User');
 const AppError = require('../utils/AppError');
 const { ROLES } = require('../constants/roles');
 const Course = require('../models/Course');
+const AcademicTerm = require('../models/AcademicTerm');
 const StudentCourseRecord = require('../models/StudentCourseRecord');
+const { SEASONS } = require('../utils/termRules');
 
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -249,8 +251,112 @@ async function getAdvisingStudent(id) {
   };
 }
 
+const EXAM_SESSIONS = ['regular', 'first-makeup', 'second-makeup'];
+
+async function findAdvisingStudent(id, fields) {
+  if (!mongoose.isObjectIdOrHexString(id)) {
+    throw new AppError(400, 'Invalid student id.');
+  }
+
+  const student = await User.findOne({
+    _id: id,
+    role: ROLES.ADVISING_STUDENT,
+  }).select(fields);
+
+  if (!student) {
+    throw new AppError(404, 'Advising student not found.');
+  }
+
+  return student;
+}
+
+// Req 55: academic years in which the student has course records, newest first.
+async function getTranscriptAcademicYears(studentId) {
+  const student = await findAdvisingStudent(studentId, '_id');
+
+  const termIds = await StudentCourseRecord.distinct('academicTerm', {
+    student: student._id,
+  });
+
+  const years = await AcademicTerm.distinct('academicYear', {
+    _id: { $in: termIds },
+  });
+
+  return years.sort((a, b) => b.localeCompare(a));
+}
+
+// Req 55: the selected year's results grouped by season, then course, with one
+// column per exam session (regular, first makeup, second makeup).
+async function getStudentTranscript(studentId, academicYear) {
+  const year = asText(academicYear);
+
+  if (!/^\d{4}\/\d{4}$/.test(year)) {
+    throw new AppError(400, 'Select a valid academic year.');
+  }
+
+  const student = await findAdvisingStudent(
+    studentId,
+    '_id studentId fullName major',
+  );
+
+  const terms = await AcademicTerm.find({ academicYear: year }).select(
+    '_id season',
+  );
+
+  const records = await StudentCourseRecord.find({
+    student: student._id,
+    academicTerm: { $in: terms.map((term) => term._id) },
+  })
+    .populate('course', 'code name creditHours')
+    .populate('academicTerm', 'season')
+    .sort({ createdAt: 1 });
+
+  const groupedRecords = Object.fromEntries(
+    SEASONS.map((season) => [season, {}]),
+  );
+
+  for (const record of records) {
+    if (!record.course || !record.academicTerm) continue;
+
+    const seasonGroup = groupedRecords[record.academicTerm.season];
+    if (!seasonGroup) continue;
+
+    const courseId = record.course._id.toString();
+
+    seasonGroup[courseId] ??= {
+      course: {
+        id: courseId,
+        code: record.course.code,
+        name: record.course.name,
+        creditHours: record.course.creditHours,
+      },
+      results: Object.fromEntries(
+        EXAM_SESSIONS.map((session) => [session, null]),
+      ),
+    };
+
+    seasonGroup[courseId].results[record.examSession || 'regular'] = {
+      status: record.status,
+      grade: record.grade ?? null,
+    };
+  }
+
+  return {
+    student: {
+      id: student._id.toString(),
+      studentId: student.studentId ?? null,
+      fullName: student.fullName,
+      major: student.major ?? null,
+    },
+    academicYear: year,
+    groupedRecords,
+  };
+}
+
 module.exports = {
   listAdvisingStudents,
   getFilterOptions,
   getAdvisingStudent,
+  getTranscriptAcademicYears,
+  getStudentTranscript,
 };

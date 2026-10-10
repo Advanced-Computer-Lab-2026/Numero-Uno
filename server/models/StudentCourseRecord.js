@@ -21,6 +21,13 @@ const studentCourseRecordSchema = new mongoose.Schema(
       required: true,
     },
 
+    examSession: {
+      type: String,
+      enum: ['regular', 'first-makeup', 'second-makeup'],
+      default: 'regular',
+      required: true,
+    },
+
     status: {
       type: String,
       enum: ['completed', 'current', 'failed', 'unattended'],
@@ -44,6 +51,7 @@ studentCourseRecordSchema.index(
     student: 1,
     course: 1,
     academicTerm: 1,
+    examSession: 1,
   },
   {
     unique: true,
