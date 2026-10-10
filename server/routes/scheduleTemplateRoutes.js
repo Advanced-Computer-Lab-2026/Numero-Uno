@@ -10,10 +10,17 @@ router.get('/', authenticate, authorize(ROLES.COORDINATOR), controller.list);
 router.post('/', authenticate, authorize(ROLES.COORDINATOR), controller.create);
 
 // 2. Student Routes (MUST BE BEFORE /:id)
-router.get('/weekly', authenticate, controller.getStudentSchedule);
-router.get('/weekly/:studentId', authenticate, controller.getStudentSchedule);
-router.get('/registered-courses', authenticate, controller.getRegisteredCourses);
-router.get('/eligible-swap-groups', authenticate, controller.getEligibleSwapGroups);
+// Req 31 & 49: a student's own schedule; staff open a student's by id (the controller enforces "own only").
+router.get('/weekly', authenticate, authorize(STUDENT_ROLES), controller.getStudentSchedule);
+router.get(
+  '/weekly/:studentId',
+  authenticate,
+  authorize(...STUDENT_ROLES, ROLES.ADVISOR, ROLES.COORDINATOR, ROLES.ADMINISTRATOR),
+  controller.getStudentSchedule,
+);
+// Req 32 & 33 (Normal and Advising Students) and Req 34 (Normal Students only).
+router.get('/registered-courses', authenticate, authorize(STUDENT_ROLES), controller.getRegisteredCourses);
+router.get('/eligible-swap-groups', authenticate, authorize(ROLES.NORMAL_STUDENT), controller.getEligibleSwapGroups);
 
 // 3. Dynamic /:id Coordinator Routes (MUST BE AT THE BOTTOM)
 router.get('/:id', authenticate, authorize(ROLES.COORDINATOR), controller.get);

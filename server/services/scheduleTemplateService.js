@@ -7,9 +7,9 @@ const AcademicTerm = require('../models/AcademicTerm');
 const Notification = require('../models/Notification');
 const User = require('../models/User');
 const AppError = require('../utils/AppError');
-const { ROLES } = require('../constants/roles');
+const { ROLES, STUDENT_ROLES } = require('../constants/roles');
 const { MAJORS, MIN_SEMESTER, MAX_SEMESTER, isWholeNumberBetween } = require('../utils/courseRules');
-const { SLOT_TYPES, slotLabel } = require('../utils/offeringRules');
+const { SLOT_TYPES, DAYS, slotLabel } = require('../utils/offeringRules');
 const { termLabel } = require('../utils/termRules');
 const {
   MAX_STUDY_GROUP_LENGTH,
@@ -605,139 +605,102 @@ async function notifyStudents(recipients, message) {
     (error) => console.error('Could not notify students of a schedule change:', error),
   );
 }
-async function getStudentSchedule(user, targetStudentId) {
-  let student;
-  if (user.role === ROLES.NORMAL_STUDENT || user.role === ROLES.ADVISING_STUDENT) {
-    student = await User.findById(user._id || user.id);
-  } else {
-    student = await User.findById(targetStudentId);
-  }
 
-  if (!student) {
-    throw new Error('Student record not found.');
-  }
+// ---- What students see of their standard schedule (Req 31-34, 49) ----
+// A normal student's processed schedule is the published template of the group they are assigned to (Req 30).
 
-  // Use ScheduleAssignment to find the assigned template for the current term
-  const assignment = await ScheduleAssignment.findOne({
-    student: student._id,
-    academicTerm: { $exists: true } // In a real app, we'd pass the specific term ID
-  }).populate('template');
+const SCHEDULE_POPULATE = [
+  { path: 'academicTerm', select: 'season academicYear termStart' },
+  { path: 'entries.offering', select: 'course slots', populate: { path: 'course', select: 'code name creditHours' } },
+];
 
-  const schedule = assignment?.template;
+const byDayAndTime = (a, b) => DAYS.indexOf(a.day) - DAYS.indexOf(b.day) || a.startTime.localeCompare(b.startTime);
 
-  if (user.role === ROLES.NORMAL_STUDENT) {
-    return {
-      type: 'Processed',
-      status: 'Processed',
-      schedule: schedule,
-      canPrint: Boolean(schedule)
-    };
-  }
-
-  if (user.role === ROLES.ADVISING_STUDENT) {
-    // For advising students, we check if they have an assignment or if it's still a draft
-    // Since the User model properties are gone, we rely on ScheduleAssignment
-    return {
-      type: 'Processed',
-      status: 'Processed',
-      schedule: schedule,
-      canPrint: Boolean(schedule)
-    };
-  }
-
+// A template (populated with SCHEDULE_POPULATE) as students see it: each course with its lecture, tutorial and
+// lab group resolved from the offering, and every slot of the week with its course, by day and time.
+function describeTemplate(template) {
+  const courses = template.entries
+    .filter((entry) => entry.offering)
+    .map((entry) => {
+      const { offering } = entry;
+      const slotOf = (field) => (entry[field] && slotDto(offering.slots.id(entry[field]))) || null;
+      return {
+        offeringId: String(offering._id),
+        code: offering.course?.code ?? '',
+        name: offering.course?.name ?? '',
+        creditHours: offering.course?.creditHours ?? 0,
+        lecture: slotOf('lectureSlot'),
+        tutorial: slotOf('tutorialSlot'),
+        lab: slotOf('labSlot'),
+      };
+    })
+    .sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true }));
+  const slots = courses
+    .flatMap((course) =>
+      SLOT_TYPES.map((type) => course[type])
+        .filter(Boolean)
+        .map((slot) => ({ ...slot, courseCode: course.code, courseName: course.name })),
+    )
+    .sort(byDayAndTime);
   return {
-    type: 'Processed',
-    schedule: schedule,
-    canPrint: Boolean(schedule)
+    id: String(template._id),
+    term: template.academicTerm ? termLabel(template.academicTerm) : null,
+    group: { major: template.major, semester: template.semester, studyGroup: template.studyGroup },
+    totalCreditHours: courses.reduce((sum, course) => sum + course.creditHours, 0),
+    courses,
+    slots,
   };
 }
 
-// Function to print or format schedule for printable output
-async function printStudentSchedule(user, targetStudentId) {
-  const scheduleData = await getStudentSchedule(user, targetStudentId);
-
-  if (!scheduleData.canPrint || !scheduleData.schedule) {
-    throw new Error('No printable schedule available at this time.');
-  }
-
-  return {
-    printableHeader: {
-      studentId: user._id || user.id,
-      scheduleType: scheduleData.type,
-      status: scheduleData.status,
-      printedAt: new Date().toISOString()
-    },
-    scheduleDetails: scheduleData.schedule
-  };
+// The student's current group: their assignment in the latest-starting term, or null.
+async function currentTemplateOf(studentId) {
+  const assignments = await ScheduleAssignment.find({ student: studentId }).populate('academicTerm', 'termStart');
+  if (assignments.length === 0) return null;
+  const latest = assignments.reduce((a, b) => ((b.academicTerm?.termStart ?? 0) > (a.academicTerm?.termStart ?? 0) ? b : a));
+  return ScheduleTemplate.findById(latest.template).populate(SCHEDULE_POPULATE);
 }
 
-async function getRegisteredCourses(user) {
-  const student = await User.findById(user._id || user.id);
+// Req 31 & 49: the weekly schedule of one student, or an empty one with a status when there is none yet
+// (Advising Students' schedules are built by their Advisor in a later sprint).
+async function getStudentSchedule(studentId) {
+  const student = isId(studentId)
+    ? await User.findOne({ _id: studentId, role: { $in: STUDENT_ROLES } }).select('fullName studentId role')
+    : null;
+  if (!student) throw new AppError(404, 'Student not found.');
 
-  if (!student) {
-    throw new Error('Student record not found.');
-  }
-
-  const assignment = await ScheduleAssignment.findOne({ student: student._id }).populate({
-    path: 'template',
-    populate: POPULATE
-  });
-  const template = assignment?.template;
-
+  const template = await currentTemplateOf(student._id);
+  const studentDto = { id: student.id, fullName: student.fullName, studentId: student.studentId ?? null };
   if (!template) {
-    return { totalCreditHours: 0, courses: [] };
+    return { student: studentDto, status: 'No schedule yet', term: null, group: null, schedule: { slots: [] }, canPrint: false };
   }
-
-  const courses = template.entries.map(entry => {
-    const offering = entry.offering;
-    return {
-      courseId: offering?._id || entry.offering,
-      code: offering?.course?.code || '',
-      name: offering?.course?.name || '',
-      creditHours: offering?.course?.creditHours || 0,
-      assignedSlots: {
-        lecture: entry.lectureSlot || null,
-        tutorial: entry.tutorialSlot || null,
-        lab: entry.labSlot || null
-      }
-    };
-  });
-
-  const totalCreditHours = courses.reduce((sum, c) => sum + (c.creditHours || 0), 0);
-
-  return { totalCreditHours, courses };
+  const { term, group, slots } = describeTemplate(template);
+  return { student: studentDto, status: PROCESSED, term, group, schedule: { slots }, canPrint: slots.length > 0 };
 }
 
-async function getEligibleSwapGroups(user) {
-  const student = await User.findById(user._id || user.id);
+// Req 32 & 33: the registered courses, each with its credit hours and assigned lecture, tutorial and lab.
+async function getRegisteredCourses(studentId) {
+  const template = await currentTemplateOf(studentId);
+  if (!template) return { term: null, totalCreditHours: 0, courses: [] };
+  const { term, totalCreditHours, courses } = describeTemplate(template);
+  return { term, totalCreditHours, courses };
+}
 
-  if (!student) {
-    throw new Error('Student record not found.');
-  }
+// Req 34: groups a normal student could swap into: published templates of the same term, other than their own,
+// whose set of course codes is exactly theirs (no extra, no missing), each with its full weekly schedule.
+async function getEligibleSwapGroups(studentId) {
+  const current = await currentTemplateOf(studentId);
+  if (!current) return [];
+  const codesOf = (described) => described.courses.map((course) => course.code).sort().join('|');
+  const mine = codesOf(describeTemplate(current));
 
-  // Find the student's current template to get their course set
-  const assignment = await ScheduleAssignment.findOne({ student: student._id }).populate('template');
-  const currentTemplate = assignment?.template;
-
-  if (!currentTemplate) return [];
-
-  const studentCourseIds = currentTemplate.entries.map(e => String(e.offering));
-  const studentCourseIdsSorted = [...studentCourseIds].sort();
-
-  const candidateGroups = await ScheduleTemplate.find({
-    semester: student.currentSemester,
-    _id: { $ne: currentTemplate._id }
-  });
-
-  return candidateGroups.filter(group => {
-    const groupCourseIds = group.entries.map(e => String(e.offering));
-    const groupCourseIdsSorted = [...groupCourseIds].sort();
-
-    return (
-      groupCourseIdsSorted.length === studentCourseIdsSorted.length &&
-      groupCourseIdsSorted.every((id, idx) => id === studentCourseIdsSorted[idx])
-    );
-  });
+  const candidates = await ScheduleTemplate.find({
+    academicTerm: current.academicTerm._id,
+    published: true,
+    _id: { $ne: current._id },
+  })
+    .populate(SCHEDULE_POPULATE)
+    .sort({ major: 1, semester: 1, studyGroup: 1 });
+  return candidates.map(describeTemplate).filter((group) => codesOf(group) === mine);
 }
 
 module.exports = {
