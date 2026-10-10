@@ -12,6 +12,7 @@ import NotificationsPage from './pages/NotificationsPage'
 import ProfilePage from './pages/ProfilePage'
 import ScheduleTemplatesPage from './pages/ScheduleTemplatesPage'
 import TermsPage from './pages/TermsPage'
+import WalletPage from './pages/WalletPage'
 import CourseOfferingsPage from './pages/CourseOfferingsPage'
 import TranscriptPage from './pages/TranscriptPage'
 import './App.css'
@@ -86,6 +87,10 @@ function App() {
       {/* Req 55 */}
       {page === 'transcript' && ['advising_student', 'advisor', 'coordinator'].includes(session.user.role) && (
         <TranscriptPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {/* Req 89 */}
+      {page === 'wallet' && session.user.role === 'advising_student' && (
+        <WalletPage token={session.token} onSessionExpired={handleSessionExpired} />
       )}
       {page === 'home' && <HomePage user={session.user} />}
     </>

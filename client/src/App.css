@@ -914,4 +914,37 @@
 
 .transcript-code {
   white-space: nowrap;
+/* Req 89: an advising student's wallet balance and transaction history. */
+.wallet-balance {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px 0 24px;
+}
+
+.wallet-balance-label {
+  font-size: 14px;
+}
+
+.wallet-balance-value {
+  font-size: 32px;
+  font-weight: 600;
+  color: var(--text-h);
+  font-variant-numeric: tabular-nums;
+}
+
+.wallet-history-heading {
+  margin: 0 0 12px;
+  font-size: 20px;
+}
+
+.wallet-table .wallet-amount {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.wallet-skeleton-table {
+  display: block;
+  margin-top: 24px;
 }
