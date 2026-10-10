@@ -1,4 +1,4 @@
-import { request } from './apiClient'
+import { ApiError, request } from './apiClient'
 
 // Req 50-52: every advising student, optionally narrowed by `search` (ID, name or email) and the filters
 // advisor, major, advisingReason, scheduleStatus and pendingRequestType. Blank values are left out.
@@ -31,3 +31,23 @@ export const getStudentTranscript = (token, studentId, academicYear) =>
     `/advising-students/${encodeURIComponent(studentId)}/transcript?${new URLSearchParams({ academicYear })}`,
     { token },
   )
+
+// Req 56: downloads the transcript PDF and resolves with it as a Blob. `request` only handles JSON, so this
+// fetches directly; error responses still use the API's JSON envelope.
+export async function downloadTranscriptPdf(token, studentId, academicYear) {
+  const baseUrl = import.meta.env.VITE_API_URL ?? 'http://localhost:5000/api'
+  const path = `/advising-students/${encodeURIComponent(studentId)}/transcript/pdf?${new URLSearchParams({ academicYear })}`
+
+  let response
+  try {
+    response = await fetch(`${baseUrl}${path}`, { headers: { Authorization: `Bearer ${token}` } })
+  } catch {
+    throw new ApiError('Cannot reach the server. Check your connection and try again.', 0)
+  }
+
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null)
+    throw new ApiError(payload?.error ?? 'Could not download the transcript. Please try again.', response.status)
+  }
+  return response.blob()
+}

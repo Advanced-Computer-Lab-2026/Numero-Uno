@@ -1,4 +1,5 @@
 const advisingStudentService = require('../services/advisingStudentService');
+const transcriptPdfService = require('../services/transcriptPdfService');
 const { ok } = require('../utils/response');
 
 async function list(req, res, next) {
@@ -41,4 +42,18 @@ async function transcript(req, res, next) {
   }
 }
 
-module.exports = { list, details, transcriptYears, transcript };
+// Req 56: the same transcript as a PDF download.
+async function transcriptPdf(req, res, next) {
+  try {
+    const result = await advisingStudentService.getStudentTranscript(req.params.id, req.query.academicYear);
+    const pdf = await transcriptPdfService.buildTranscriptPdf(result);
+    const fileName = `transcript-${result.student.studentId ?? result.student.id}-${result.academicYear.replace('/', '-')}.pdf`;
+
+    res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="${fileName}"` });
+    return res.send(pdf);
+  } catch (error) {
+    next(error);
+  }
+}
+
+module.exports = { list, details, transcriptYears, transcript, transcriptPdf };
