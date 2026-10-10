@@ -5,7 +5,7 @@ import Badge from '../components/ui/Badge'
 import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
 import Skeleton from '../components/ui/Skeleton'
-import { formatMoney, formatTransactionDate, referenceLabel, transactionType } from '../utils/walletDisplay'
+import { formatMoney, formatTransactionDay, formatTransactionTime, referenceLabel, transactionType } from '../utils/walletDisplay'
 
 // Req 89: the signed-in Advising Student's own wallet balance and transaction history (refund credits and
 // payment debits, each with its amount, date, related request or payment, and the balance after it).
@@ -45,7 +45,7 @@ function WalletPage({ token, onSessionExpired }) {
 
   return (
     <main className="page page-top">
-      <Card wide>
+      <Card wide className="card-wallet">
         <h1 ref={headingRef} tabIndex={-1}>
           My wallet
         </h1>
@@ -66,6 +66,9 @@ function WalletPage({ token, onSessionExpired }) {
             <div className="wallet-balance">
               <span className="wallet-balance-label">Current balance</span>
               <span className="wallet-balance-value">{formatMoney(state.balance, state.currency)}</span>
+              <span className="wallet-balance-meta">
+                {state.transactions.length} transaction{state.transactions.length === 1 ? '' : 's'}
+              </span>
             </div>
 
             <h2 className="wallet-history-heading">Transaction history</h2>
@@ -88,17 +91,20 @@ function WalletPage({ token, onSessionExpired }) {
                       const type = transactionType(t.type)
                       return (
                         <tr key={t.id}>
-                          <td>
-                            <time dateTime={t.createdAt}>{formatTransactionDate(t.createdAt)}</time>
+                          <td className="wallet-date">
+                            <time dateTime={t.createdAt}>
+                              {formatTransactionDay(t.createdAt)}
+                              <span className="details-meta">{formatTransactionTime(t.createdAt)}</span>
+                            </time>
                           </td>
                           <td>
                             <Badge tone={type.tone}>{type.label}</Badge>
                           </td>
-                          <td>
+                          <td className="wallet-reference">
                             {referenceLabel(t.reference)}
                             {t.description && <span className="details-meta">{t.description}</span>}
                           </td>
-                          <td className="wallet-amount">
+                          <td className={`wallet-amount wallet-amount-${type.tone}`}>
                             {type.sign}
                             {formatMoney(t.amount, state.currency)}
                           </td>

@@ -914,23 +914,42 @@
 
 .transcript-code {
   white-space: nowrap;
+}
+
 /* Req 89: an advising student's wallet balance and transaction history. */
+.card.card-wide.card-wallet {
+  max-width: 900px;
+}
+
+/* The balance as a highlighted panel: label, large amount, then the number of transactions. */
 .wallet-balance {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  margin: 8px 0 24px;
+  margin: 8px 0 28px;
+  padding: 20px 24px;
+  border: 1px solid var(--accent-border);
+  border-radius: 12px;
+  background: var(--accent-bg);
 }
 
 .wallet-balance-label {
   font-size: 14px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 
 .wallet-balance-value {
-  font-size: 32px;
+  font-size: 34px;
   font-weight: 600;
+  line-height: 1.2;
   color: var(--text-h);
   font-variant-numeric: tabular-nums;
+}
+
+.wallet-balance-meta {
+  font-size: 14px;
 }
 
 .wallet-history-heading {
@@ -938,10 +957,45 @@
   font-size: 20px;
 }
 
-.wallet-table .wallet-amount {
-  text-align: right;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
+.wallet-table {
+  td {
+    vertical-align: top;
+  }
+
+  .badge {
+    white-space: nowrap;
+  }
+
+  .wallet-date {
+    white-space: nowrap;
+  }
+
+  .wallet-reference {
+    min-width: 220px;
+    color: var(--text-h);
+  }
+
+  .wallet-amount {
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .wallet-amount-success {
+    color: #2e7d4f;
+    font-weight: 600;
+  }
+
+  .wallet-amount-error {
+    color: var(--error);
+    font-weight: 600;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  .wallet-table .wallet-amount-success {
+    color: #6ce9a6;
+  }
 }
 
 .wallet-skeleton-table {

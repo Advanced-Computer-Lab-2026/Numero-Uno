@@ -8,7 +8,7 @@ export const formatMoney = (amount, currency = 'EGP') => {
 
 const TRANSACTION_TYPES = {
   refund_credit: { label: 'Refund credit', tone: 'success', sign: '+' },
-  payment_debit: { label: 'Payment debit', tone: 'neutral', sign: '−' },
+  payment_debit: { label: 'Payment debit', tone: 'error', sign: '−' },
 }
 
 export const transactionType = (type) => TRANSACTION_TYPES[type] ?? { label: type, tone: 'neutral', sign: '' }
@@ -25,4 +25,15 @@ export const formatTransactionDate = (isoString) => {
   const date = new Date(isoString)
   if (Number.isNaN(date.getTime())) return ''
   return date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+}
+
+// The table shows the day and the time on separate lines.
+export const formatTransactionDay = (isoString) => {
+  const date = new Date(isoString)
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(undefined, { dateStyle: 'medium' })
+}
+
+export const formatTransactionTime = (isoString) => {
+  const date = new Date(isoString)
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleTimeString(undefined, { timeStyle: 'short' })
 }
