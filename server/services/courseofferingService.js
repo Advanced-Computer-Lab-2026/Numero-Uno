@@ -1,7 +1,10 @@
+const mongoose = require('mongoose');
 const CourseOffering = require('../models/CourseOffering');
 const Course = require('../models/Course');
 const AcademicTerm = require('../models/AcademicTerm');
+const ScheduleTemplate = require('../models/ScheduleTemplate');
 const User = require('../models/User');
+const AppError = require('../utils/AppError');
 
 const { ROLES } = require('../constants/roles');
 const {
@@ -16,7 +19,95 @@ const {
   MIN_SEMESTER,
   MAX_SEMESTER,
 } = require('../utils/courseRules');
+const { termLabel } = require('../utils/termRules');
 
+// Every problem is an AppError, so the administrator sees the reason instead of a generic 500:
+// 400 = invalid input, 404 = no such offering or slot (or a malformed id), 409 = conflicts with existing data.
+const OFFERING_NOT_FOUND = 'Course offering not found.';
+const SLOT_NOT_FOUND = 'Slot not found.';
+
+const isId = (value) => mongoose.isObjectIdOrHexString(value);
+
+// "CSEN 202", "CSEN 202 and CSEN 301", "CSEN 202, CSEN 301 and DMET 502"
+const listInWords = (items) =>
+  items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+
+const templateName = (template) => `${template.major} semester ${template.semester} group ${template.studyGroup}`;
+const slotName = (slot) => `${slot.type} group ${slot.groupNumber} on ${slot.day} ${slot.startTime}-${slot.endTime}`;
+
+async function findOffering(id) {
+  if (!isId(id)) throw new AppError(404, OFFERING_NOT_FOUND);
+  const offering = await CourseOffering.findById(id);
+  if (!offering) throw new AppError(404, OFFERING_NOT_FOUND);
+  return offering;
+}
+
+function findSlot(offering, slotId) {
+  const slot = isId(slotId) ? offering.slots.id(slotId) : null;
+  if (!slot) throw new AppError(404, SLOT_NOT_FOUND);
+  return slot;
+}
+
+// Course and term sent in a request body: a missing or unknown one is a 400 naming what is wrong.
+async function findCourse(id) {
+  const course = isId(id) ? await Course.findById(id) : null;
+  if (!course) throw new AppError(400, 'Course not found.');
+  return course;
+}
+
+async function findTerm(id) {
+  const term = isId(id) ? await AcademicTerm.findById(id) : null;
+  if (!term) throw new AppError(400, 'Academic term not found.');
+  return term;
+}
+
+// Req 22 + Req 18: a course can only be offered in a term of one of its offering seasons.
+function assertOfferedInSeason(course, term) {
+  if (!course.seasons.includes(term.season)) {
+    throw new AppError(
+      400,
+      `${course.code} is offered in ${listInWords(course.seasons)} only, so it can't be offered in ${termLabel(term)}.`,
+    );
+  }
+}
+
+// Schedule templates (Req 28) point at offerings and their slots, so those can't change under them.
+// `fix` gets "that template" or "those templates" and returns the sentence telling the admin what to do.
+async function assertNotUsedByTemplates(filter, what, fix) {
+  const templates = await ScheduleTemplate.find(filter).select('major semester studyGroup').sort({ major: 1, semester: 1, studyGroup: 1 });
+  if (templates.length > 0) {
+    const one = templates.length === 1;
+    throw new AppError(
+      409,
+      `${what} is used by the schedule ${one ? 'template' : 'templates'} ${listInWords(templates.map(templateName))}. ${fix(
+        one ? 'that template' : 'those templates',
+      )}`,
+    );
+  }
+}
+
+// Req 25: a room can't host two slots of different offerings at overlapping times in the same term.
+// `ignoreOfferingId` is the offering the slots belong to (its own slots are checked by checkSlotConflict).
+async function assertRoomsFree(termId, slots, ignoreOfferingId) {
+  if (slots.length === 0) return;
+  const others = await CourseOffering.find({ academicTerm: termId, _id: { $ne: ignoreOfferingId } })
+    .select('course slots')
+    .populate('course', 'code');
+  for (const slot of slots) {
+    for (const other of others) {
+      const clash = other.slots.find(
+        (s) =>
+          s.day === slot.day &&
+          s.room.trim().toLowerCase() === slot.room.trim().toLowerCase() &&
+          toMinutes(slot.startTime) < toMinutes(s.endTime) &&
+          toMinutes(s.startTime) < toMinutes(slot.endTime),
+      );
+      if (clash) {
+        throw new AppError(409, `Room ${slot.room.trim()} is already used by ${other.course?.code ?? 'another course'} ${slotName(clash)}.`);
+      }
+    }
+  }
+}
 
 const createCourseOffering = async (data, user) => {
   const {
@@ -28,52 +119,49 @@ const createCourseOffering = async (data, user) => {
   } = data;
 
   if (!course || !academicTerm) {
-    throw new Error('Course and academic term are required');
+    throw new AppError(400, 'Course and academic term are required.');
   }
 
-  if (!eligibleGroups || eligibleGroups.length === 0) {
-    throw new Error('At least one eligible group is required');
+  if (!Array.isArray(eligibleGroups) || eligibleGroups.length === 0) {
+    throw new AppError(400, 'At least one eligible group is required.');
   }
 
-  const existingCourse = await Course.findById(course);
-
-  if (!existingCourse) {
-    throw new Error('Course not found');
-  }
-
-  const existingTerm = await AcademicTerm.findById(academicTerm);
-
-  if (!existingTerm) {
-    throw new Error('Academic term not found');
-  }
+  const existingCourse = await findCourse(course);
+  const existingTerm = await findTerm(academicTerm);
+  assertOfferedInSeason(existingCourse, existingTerm);
 
   await validateInstructors(instructors);
 
   validateEligibleGroups(eligibleGroups);
   validateSlots(slots);
+  slots.forEach((slot, index) => checkSlotConflict(slots.slice(0, index), slot));
 
   const existingOffering = await CourseOffering.findOne({
-    course,
-    academicTerm,
+    course: existingCourse._id,
+    academicTerm: existingTerm._id,
   });
 
   if (existingOffering) {
-    throw new Error(
-      'This course already has an offering for this academic term',
-    );
+    throw new AppError(409, `${existingCourse.code} already has an offering in ${termLabel(existingTerm)}.`);
   }
 
-  const offering = await CourseOffering.create({
-    course,
-    academicTerm,
-    instructors,
-    eligibleGroups,
-    published: false,
-    slots,
-    createdBy: user.id,
-  });
+  await assertRoomsFree(existingTerm._id, slots, null);
 
-  return offering;
+  try {
+    return await CourseOffering.create({
+      course: existingCourse._id,
+      academicTerm: existingTerm._id,
+      instructors,
+      eligibleGroups,
+      published: false,
+      slots,
+      createdBy: user.id,
+    });
+  } catch (err) {
+    // Two requests for the same course and term at the same moment: the unique index stops the second.
+    if (err.code === 11000) throw new AppError(409, `${existingCourse.code} already has an offering in ${termLabel(existingTerm)}.`);
+    throw err;
+  }
 };
 
 
@@ -81,6 +169,7 @@ const listOfferings = async (query, user) => {
   const filter = {};
 
   if (query.term) {
+    if (!isId(query.term)) throw new AppError(400, 'Choose a valid academic term.');
     filter.academicTerm = query.term;
   }
 
@@ -96,20 +185,15 @@ const listOfferings = async (query, user) => {
 
 
 const getOffering = async (id, user) => {
+  if (!isId(id)) throw new AppError(404, OFFERING_NOT_FOUND);
   const offering = await CourseOffering.findById(id)
     .populate('course')
     .populate('academicTerm')
     .populate('instructors');
 
-  if (!offering) {
-    throw new Error('Course offering not found');
-  }
-
-  if (
-    !offering.published &&
-    user.role !== ROLES.ADMINISTRATOR
-  ) {
-    throw new Error('Course offering not found');
+  // An unpublished offering is hidden from everyone but administrators, so it looks the same as a missing one.
+  if (!offering || (!offering.published && user.role !== ROLES.ADMINISTRATOR)) {
+    throw new AppError(404, OFFERING_NOT_FOUND);
   }
 
   return offering;
@@ -117,30 +201,25 @@ const getOffering = async (id, user) => {
 
 
 const updateCourseOffering = async (id, data) => {
-  const offering = await CourseOffering.findById(id);
+  const offering = await findOffering(id);
 
-  if (!offering) {
-    throw new Error('Course offering not found');
-  }
+  const courseChanges = data.course && String(data.course) !== String(offering.course);
+  const termChanges = data.academicTerm && String(data.academicTerm) !== String(offering.academicTerm);
 
-  if (data.course) {
-    const course = await Course.findById(data.course);
-
-    if (!course) {
-      throw new Error('Course not found');
-    }
-
-    offering.course = data.course;
-  }
-
-  if (data.academicTerm) {
-    const term = await AcademicTerm.findById(data.academicTerm);
-
-    if (!term) {
-      throw new Error('Academic term not found');
-    }
-
-    offering.academicTerm = data.academicTerm;
+  if (courseChanges || termChanges) {
+    await assertNotUsedByTemplates(
+      { 'entries.offering': offering._id },
+      'This offering',
+      (templates) => `Remove it from ${templates} before changing its course or term.`,
+    );
+    const course = courseChanges ? await findCourse(data.course) : await Course.findById(offering.course);
+    const term = termChanges ? await findTerm(data.academicTerm) : await AcademicTerm.findById(offering.academicTerm);
+    assertOfferedInSeason(course, term);
+    const duplicate = await CourseOffering.findOne({ course: course._id, academicTerm: term._id, _id: { $ne: offering._id } });
+    if (duplicate) throw new AppError(409, `${course.code} already has an offering in ${termLabel(term)}.`);
+    if (termChanges) await assertRoomsFree(term._id, offering.slots, offering._id);
+    offering.course = course._id;
+    offering.academicTerm = term._id;
   }
 
   if (data.instructors) {
@@ -149,22 +228,26 @@ const updateCourseOffering = async (id, data) => {
   }
 
   if (data.eligibleGroups) {
+    if (!Array.isArray(data.eligibleGroups) || data.eligibleGroups.length === 0) {
+      throw new AppError(400, 'At least one eligible group is required.');
+    }
     validateEligibleGroups(data.eligibleGroups);
     offering.eligibleGroups = data.eligibleGroups;
   }
 
-  await offering.save();
+  try {
+    await offering.save();
+  } catch (err) {
+    if (err.code === 11000) throw new AppError(409, 'This course already has an offering in that academic term.');
+    throw err;
+  }
 
   return offering;
 };
 
 
 const addSlot = async (id, data) => {
-  const offering = await CourseOffering.findById(id);
-
-  if (!offering) {
-    throw new Error('Course offering not found');
-  }
+  const offering = await findOffering(id);
 
   validateSlot(data);
 
@@ -174,12 +257,13 @@ const addSlot = async (id, data) => {
     day: data.day,
     startTime: data.startTime,
     endTime: data.endTime,
-    room: data.room,
+    room: data.room.trim(),
     maxCapacity: data.maxCapacity,
     assignedStudentCount: 0,
   };
 
   checkSlotConflict(offering.slots, slot);
+  await assertRoomsFree(offering.academicTerm, [slot], offering._id);
 
   offering.slots.push(slot);
 
@@ -190,20 +274,11 @@ const addSlot = async (id, data) => {
 
 
 const updateSlot = async (id, slotId, data) => {
-  const offering = await CourseOffering.findById(id);
-
-  if (!offering) {
-    throw new Error('Course offering not found');
-  }
-
-  const slot = offering.slots.id(slotId);
-
-  if (!slot) {
-    throw new Error('Slot not found');
-  }
+  const offering = await findOffering(id);
+  const slot = findSlot(offering, slotId);
 
   if (data.assignedStudentCount !== undefined) {
-    throw new Error('Assigned student count cannot be changed by an Administrator');
+    throw new AppError(400, 'The assigned-student count is updated by the system and cannot be changed here.');
   }
 
   const updatedSlot = {
@@ -217,19 +292,23 @@ const updateSlot = async (id, slotId, data) => {
     assignedStudentCount: slot.assignedStudentCount,
   };
 
-  validateSlot(updatedSlot);
+  validateSlot({ ...updatedSlot, assignedStudentCount: undefined });
 
+  // Req 25: capacity can't go below the students already assigned to the slot.
   if (updatedSlot.maxCapacity < slot.assignedStudentCount) {
-    throw new Error(
-      'Capacity cannot be below the assigned-student count',
+    throw new AppError(
+      409,
+      `Capacity can't be below the ${slot.assignedStudentCount} student${slot.assignedStudentCount === 1 ? '' : 's'} already assigned to this slot.`,
     );
   }
 
   const otherSlots = offering.slots.filter(
-    (currentSlot) => currentSlot._id.toString() !== slotId,
+    (currentSlot) => currentSlot._id.toString() !== slot._id.toString(),
   );
 
+  updatedSlot.room = updatedSlot.room.trim();
   checkSlotConflict(otherSlots, updatedSlot);
+  await assertRoomsFree(offering.academicTerm, [updatedSlot], offering._id);
 
   Object.assign(slot, {
     type: updatedSlot.type,
@@ -247,47 +326,43 @@ const updateSlot = async (id, slotId, data) => {
 };
 
 
+// Req 26: an offering can't be deleted while students are assigned to it or a schedule template uses it.
 const deleteCourseOffering = async (id) => {
-  const offering = await CourseOffering.findById(id);
-
-  if (!offering) {
-    throw new Error('Course offering not found');
-  }
+  const offering = await findOffering(id);
 
   const hasAssignedStudents = offering.slots.some(
     (slot) => slot.assignedStudentCount > 0,
   );
 
   if (hasAssignedStudents) {
-    throw new Error(
-      'Cannot delete offering while students are assigned to its slots',
-    );
+    throw new AppError(409, "This offering can't be deleted while students are assigned to its slots. Move or remove them first.");
   }
 
-  await CourseOffering.findByIdAndDelete(id);
+  await assertNotUsedByTemplates(
+    { 'entries.offering': offering._id },
+    'This offering',
+    (templates) => `Remove it from ${templates} first.`,
+  );
+
+  await CourseOffering.findByIdAndDelete(offering._id);
 
   return offering;
 };
 
 
 const deleteSlot = async (id, slotId) => {
-  const offering = await CourseOffering.findById(id);
-
-  if (!offering) {
-    throw new Error('Course offering not found');
-  }
-
-  const slot = offering.slots.id(slotId);
-
-  if (!slot) {
-    throw new Error('Slot not found');
-  }
+  const offering = await findOffering(id);
+  const slot = findSlot(offering, slotId);
 
   if (slot.assignedStudentCount > 0) {
-    throw new Error(
-      'Cannot delete slot while students are assigned to it',
-    );
+    throw new AppError(409, "This slot can't be deleted while students are assigned to it. Move or remove them first.");
   }
+
+  await assertNotUsedByTemplates(
+    { $or: [{ 'entries.lectureSlot': slot._id }, { 'entries.tutorialSlot': slot._id }, { 'entries.labSlot': slot._id }] },
+    'This slot',
+    (templates) => `Choose another slot in ${templates} first.`,
+  );
 
   slot.deleteOne();
 
@@ -297,6 +372,9 @@ const deleteSlot = async (id, slotId) => {
 };
 
 
+// Req 27: publish or unpublish one offering, or every offering of a term. Unpublishing is refused when a
+// published schedule template uses the offering, because that would invalidate the schedules built from it
+// (Req 30); when the whole term is unpublished, nothing changes if any offering is blocked.
 const setPublication = async (data) => {
   const {
     academicTerm,
@@ -304,12 +382,12 @@ const setPublication = async (data) => {
     offering,
   } = data;
 
-  if (!academicTerm) {
-    throw new Error('Academic term is required');
+  if (!academicTerm || !isId(academicTerm)) {
+    throw new AppError(400, 'Academic term is required.');
   }
 
   if (typeof published !== 'boolean') {
-    throw new Error('Published must be true or false');
+    throw new AppError(400, 'Published must be true or false.');
   }
 
   const filter = {
@@ -317,13 +395,33 @@ const setPublication = async (data) => {
   };
 
   if (offering) {
+    if (!isId(offering)) throw new AppError(404, OFFERING_NOT_FOUND);
     filter._id = offering;
   }
 
-  const offerings = await CourseOffering.find(filter);
+  const offerings = await CourseOffering.find(filter).populate('course', 'code');
 
   if (offerings.length === 0) {
-    throw new Error('No course offerings found');
+    throw new AppError(404, offering ? OFFERING_NOT_FOUND : 'This term has no course offerings yet.');
+  }
+
+  if (!published) {
+    const ids = offerings.map((o) => o._id);
+    const templates = await ScheduleTemplate.find({ published: true, 'entries.offering': { $in: ids } })
+      .select('major semester studyGroup entries.offering')
+      .sort({ major: 1, semester: 1, studyGroup: 1 });
+    if (templates.length > 0) {
+      const used = new Set(templates.flatMap((t) => t.entries.map((e) => String(e.offering))));
+      const codes = offerings.filter((o) => used.has(String(o._id))).map((o) => o.course?.code ?? 'An offering');
+      const oneCourse = codes.length === 1;
+      const oneTemplate = templates.length === 1;
+      throw new AppError(
+        409,
+        `Can't unpublish: ${listInWords(codes)} ${oneCourse ? 'is' : 'are'} used by the published schedule ${
+          oneTemplate ? 'template' : 'templates'
+        } ${listInWords(templates.map(templateName))}. Unpublish ${oneTemplate ? 'that template' : 'those templates'} first.`,
+      );
+    }
   }
 
   await CourseOffering.updateMany(
@@ -347,11 +445,15 @@ const listInstructors = async () => {
 
 async function validateInstructors(instructors) {
   if (!Array.isArray(instructors)) {
-    throw new Error('Instructors must be an array');
+    throw new AppError(400, 'Instructors must be a list.');
   }
 
   if (instructors.length === 0) {
     return;
+  }
+
+  if (!instructors.every(isId)) {
+    throw new AppError(400, 'One or more instructors were not found or are not valid instructors.');
   }
 
   const users = await User.find({
@@ -359,10 +461,8 @@ async function validateInstructors(instructors) {
     role: { $in: getInstructorRoles() },
   });
 
-  if (users.length !== instructors.length) {
-    throw new Error(
-      'One or more instructors were not found or are not valid instructors',
-    );
+  if (users.length !== new Set(instructors.map(String)).size) {
+    throw new AppError(400, 'One or more instructors were not found or are not valid instructors.');
   }
 }
 
@@ -378,8 +478,8 @@ function getInstructorRoles() {
 
 function validateEligibleGroups(groups) {
   for (const group of groups) {
-    if (!MAJORS.includes(group.major)) {
-      throw new Error(`Invalid major: ${group.major}`);
+    if (!group || !MAJORS.includes(group.major)) {
+      throw new AppError(400, 'Each eligible group needs a major: CS or DMET.');
     }
 
     if (
@@ -387,9 +487,7 @@ function validateEligibleGroups(groups) {
       group.semester < MIN_SEMESTER ||
       group.semester > MAX_SEMESTER
     ) {
-      throw new Error(
-        `Semester must be between ${MIN_SEMESTER} and ${MAX_SEMESTER}`,
-      );
+      throw new AppError(400, `Semester must be a whole number from ${MIN_SEMESTER} to ${MAX_SEMESTER}.`);
     }
   }
 }
@@ -397,7 +495,7 @@ function validateEligibleGroups(groups) {
 
 function validateSlots(slots) {
   if (!Array.isArray(slots)) {
-    throw new Error('Slots must be an array');
+    throw new AppError(400, 'Slots must be a list.');
   }
 
   for (const slot of slots) {
@@ -407,51 +505,55 @@ function validateSlots(slots) {
 
 
 function validateSlot(slot) {
+  if (!slot || typeof slot !== 'object') {
+    throw new AppError(400, 'Each slot needs a type, group number, day, times, room and capacity.');
+  }
+
   if (!SLOT_TYPES.includes(slot.type)) {
-    throw new Error(`Invalid slot type: ${slot.type}`);
+    throw new AppError(400, 'Slot type must be lecture, tutorial or lab.');
   }
 
   if (
     !Number.isInteger(slot.groupNumber) ||
     slot.groupNumber < 1
   ) {
-    throw new Error('Group number must be at least 1');
+    throw new AppError(400, 'Group number must be a whole number of at least 1.');
   }
 
   if (!DAYS.includes(slot.day)) {
-    throw new Error(`Invalid day: ${slot.day}`);
+    throw new AppError(400, `Day must be one of ${DAYS.join(', ')}.`);
   }
 
   if (!isValidTime(slot.startTime) || !isValidTime(slot.endTime)) {
-    throw new Error('Use HH:MM for slot times');
+    throw new AppError(400, 'Use HH:MM for slot times.');
   }
 
   if (toMinutes(slot.startTime) >= toMinutes(slot.endTime)) {
-    throw new Error('Slot start time must be before end time');
+    throw new AppError(400, 'Slot start time must be before end time.');
   }
 
-  if (!slot.room || !slot.room.trim()) {
-    throw new Error('Room is required');
+  if (typeof slot.room !== 'string' || !slot.room.trim()) {
+    throw new AppError(400, 'Room is required.');
   }
 
   if (
     !Number.isInteger(slot.maxCapacity) ||
     slot.maxCapacity < 1
   ) {
-    throw new Error('Slot capacity must be at least 1');
+    throw new AppError(400, 'Slot capacity must be a whole number of at least 1.');
   }
 
   if (
     slot.assignedStudentCount !== undefined &&
     slot.assignedStudentCount > slot.maxCapacity
   ) {
-    throw new Error(
-      'Assigned student count cannot exceed slot capacity',
-    );
+    throw new AppError(400, 'Assigned student count cannot exceed slot capacity.');
   }
 }
 
 
+// Slots of the same offering: a lecture clashes with every overlapping slot; tutorials and labs only clash
+// when they share a room.
 function checkSlotConflict(existingSlots, newSlot) {
   for (const slot of existingSlots) {
     if (slot.day !== newSlot.day) {
@@ -466,21 +568,15 @@ function checkSlotConflict(existingSlots, newSlot) {
       continue;
     }
 
-    // Lectures clash with every overlapping slot.
     if (slot.type === 'lecture' || newSlot.type === 'lecture') {
-      throw new Error(
-        'Slot conflicts with a lecture on the same day and time',
-      );
+      throw new AppError(409, `This slot clashes with the ${slotName(slot)} of the same offering.`);
     }
 
-    // Tutorials/labs only clash when they use the same room.
     if (
       slot.room.trim().toLowerCase() ===
       newSlot.room.trim().toLowerCase()
     ) {
-      throw new Error(
-        'Slot conflicts with another slot using the same room',
-      );
+      throw new AppError(409, `This slot uses the same room as the ${slotName(slot)} of the same offering.`);
     }
   }
 }
