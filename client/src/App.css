@@ -891,3 +891,27 @@
     overflow-wrap: anywhere;
   }
 }
+
+/* Req 55: the selection card and the transcript card stacked, wide enough for the six-column tables. */
+.page.page-top.transcript-page {
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+}
+
+.card.card-wide.card-transcript {
+  max-width: 900px;
+}
+
+/* One table per season. */
+.transcript-season {
+  margin-top: 24px;
+
+  h3 {
+    margin-bottom: 8px;
+  }
+}
+
+.transcript-code {
+  white-space: nowrap;
+}
