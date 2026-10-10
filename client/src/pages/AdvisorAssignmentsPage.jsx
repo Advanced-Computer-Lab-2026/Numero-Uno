@@ -17,7 +17,7 @@ function AdvisorAssignmentsPage({ token, onSessionExpired }) {
 
   const load = () => {
     setState({ status: 'loading' })
-    Promise.all([getStudents(token), getAdvisors(token)])
+    Promise.all([getStudents(token, { role: 'advising_student' }), getAdvisors(token)])
       .then(([{ students }, { advisors }]) => setState({ status: 'loaded', students: students.filter((student) => student.role === 'advising_student'), advisors }))
       .catch((error) => {
         if (error.status === 401) onSessionExpired(error.message)
@@ -27,7 +27,7 @@ function AdvisorAssignmentsPage({ token, onSessionExpired }) {
 
   useEffect(() => {
     let cancelled = false
-    Promise.all([getStudents(token), getAdvisors(token)])
+    Promise.all([getStudents(token, { role: 'advising_student' }), getAdvisors(token)])
       .then(([{ students }, { advisors }]) => {
         if (!cancelled) setState({ status: 'loaded', students: students.filter((student) => student.role === 'advising_student'), advisors })
       })
