@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { getAcademicHistory, getMandatoryCourses, getTranscriptStudents } from '../api/advisingStudentApi'
+import StudentPreferences from '../components/StudentPreferences'
 import Alert from '../components/ui/Alert'
 import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
@@ -100,8 +101,8 @@ function MandatoryCandidates({ courses }) {
   )
 }
 
-// Req 54 and 61: an advising student's academic history, plus (for Advisors and Coordinators) the failed
-// and unattended courses that are mandatory-course candidates. Advising Students see only their own.
+// Req 54, 58 and 61: an advising student's academic history, plus (for Advisors and Coordinators) the failed
+// and unattended courses that are mandatory-course candidates and the student's scheduling preferences. Advising Students see only their own.
 function AcademicRecordsPage({ user, token, onSessionExpired }) {
   const isAdvisingStudent = user?.role === 'advising_student'
   const isStaff = ['advisor', 'coordinator'].includes(user?.role)
@@ -181,7 +182,7 @@ function AcademicRecordsPage({ user, token, onSessionExpired }) {
         <p className="subtitle">
           {isAdvisingStudent
             ? 'Your completed, current and remaining courses.'
-            : 'Choose an advising student to view their academic history and mandatory-course candidates.'}
+            : 'Choose an advising student to view their academic history, mandatory-course candidates and scheduling preferences.'}
         </p>
 
         {isStaff && (
@@ -256,6 +257,18 @@ function AcademicRecordsPage({ user, token, onSessionExpired }) {
                 Failed and unattended courses are mandatory unless an approved removal applies.
               </p>
               <MandatoryCandidates courses={record.candidates} />
+            </section>
+          )}
+
+          {isStaff && (
+            <section className="records-section" aria-labelledby="preferences-heading">
+              <h3 id="preferences-heading">Scheduling preferences</h3>
+              <StudentPreferences
+                key={student.id}
+                token={token}
+                studentId={student.id}
+                onSessionExpired={onSessionExpired}
+              />
             </section>
           )}
 

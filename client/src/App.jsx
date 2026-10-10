@@ -89,7 +89,7 @@ function App() {
       {page === 'transcript' && ['advising_student', 'advisor', 'coordinator'].includes(session.user.role) && (
         <TranscriptPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
       )}
-      {/* Req 54, 61 */}
+      {/* Req 54, 58, 61 */}
       {page === 'academic-records' && ['advising_student', 'advisor', 'coordinator'].includes(session.user.role) && (
         <AcademicRecordsPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
       )}

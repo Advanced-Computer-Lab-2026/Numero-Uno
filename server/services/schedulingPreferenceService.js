@@ -1,7 +1,10 @@
+const mongoose = require('mongoose');
 const AcademicTerm = require('../models/AcademicTerm');
+const User = require('../models/User');
 const SchedulingPreference = require('../models/SchedulingPreference');
 const { PREFERENCE_TYPES } = require('../models/SchedulingPreference');
 const AppError = require('../utils/AppError');
+const { ROLES } = require('../constants/roles');
 const { DAYS, isValidTime, toMinutes, MAX_GROUP_NUMBER } = require('../utils/offeringRules');
 const { termLabel } = require('../utils/termRules');
 const { assertBeforeDeadline, isDeadlinePassed } = require('./termService');
@@ -123,4 +126,22 @@ async function saveMyPreferences(studentId, body) {
   return { term: termDto(term), preferences: preferenceDto(preference) };
 }
 
-module.exports = { findPreferenceTerm, parsePreferenceInput, getMyPreferences, saveMyPreferences, preferenceDto, termDto };
+// Req 58: an Advising Student's latest preferences, for the Advisor or Coordinator building their schedule.
+// null preferences means none were submitted, which does not block creating a schedule.
+async function getStudentPreferences(studentId) {
+  if (!mongoose.isObjectIdOrHexString(studentId)) throw new AppError(400, 'Invalid student id.');
+  const student = await User.exists({ _id: studentId, role: ROLES.ADVISING_STUDENT });
+  if (!student) throw new AppError(404, 'Advising student not found.');
+
+  return getMyPreferences(studentId);
+}
+
+module.exports = {
+  findPreferenceTerm,
+  parsePreferenceInput,
+  getMyPreferences,
+  saveMyPreferences,
+  getStudentPreferences,
+  preferenceDto,
+  termDto,
+};

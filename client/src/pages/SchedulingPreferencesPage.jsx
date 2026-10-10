@@ -3,19 +3,9 @@ import { getMyPreferences, saveMyPreferences } from '../api/schedulingPreference
 import Alert from '../components/ui/Alert'
 import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
+import { PREFERENCE_TYPES as TYPES, kindOf } from '../utils/preferenceTypes'
 
 const DAYS = ['Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday']
-
-const TYPES = [
-  { value: 'day-off', label: 'Desired day off', kind: 'day' },
-  { value: 'preferred-day', label: 'Preferred day', kind: 'day' },
-  { value: 'avoided-day', label: 'Avoided day', kind: 'day' },
-  { value: 'preferred-time', label: 'Preferred time range', kind: 'time' },
-  { value: 'avoided-time', label: 'Avoided time range', kind: 'time' },
-  { value: 'preferred-group', label: 'Preferred group', kind: 'group' },
-]
-
-const kindOf = (type) => TYPES.find((item) => item.value === type)?.kind
 
 const MAX_ITEMS = 20
 const MAX_NOTE = 500

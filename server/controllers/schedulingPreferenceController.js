@@ -19,4 +19,13 @@ async function saveMine(req, res, next) {
   }
 }
 
-module.exports = { getMine, saveMine };
+// Req 58: an advising student's submitted preferences, for Advisors and Coordinators.
+async function getForStudent(req, res, next) {
+  try {
+    return ok(res, await schedulingPreferenceService.getStudentPreferences(req.params.id));
+  } catch (error) {
+    next(error);
+  }
+}
+
+module.exports = { getMine, saveMine, getForStudent };
