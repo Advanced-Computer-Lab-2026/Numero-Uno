@@ -51,3 +51,11 @@ export async function downloadTranscriptPdf(token, studentId, academicYear) {
   }
   return response.blob()
 }
+
+// Req 54: resolves with { student } including completedHours and academicHistory.
+export const getAcademicHistory = (token, studentId) =>
+  request(`/advising-students/${encodeURIComponent(studentId)}/academic-history`, { token })
+
+// Req 61: resolves with { courses }, the failed and unattended mandatory-course candidates.
+export const getMandatoryCourses = (token, studentId) =>
+  request(`/advising-students/${encodeURIComponent(studentId)}/mandatory-courses`, { token })

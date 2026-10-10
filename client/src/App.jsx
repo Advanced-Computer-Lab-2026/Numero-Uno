@@ -14,6 +14,7 @@ import ScheduleTemplatesPage from './pages/ScheduleTemplatesPage'
 import TermsPage from './pages/TermsPage'
 import CourseOfferingsPage from './pages/CourseOfferingsPage'
 import TranscriptPage from './pages/TranscriptPage'
+import AcademicRecordsPage from './pages/AcademicRecordsPage'
 import './App.css'
 
 // The auth gate: signed-out users only ever get the login page, signed-in users get the header
@@ -86,6 +87,10 @@ function App() {
       {/* Req 55 */}
       {page === 'transcript' && ['advising_student', 'advisor', 'coordinator'].includes(session.user.role) && (
         <TranscriptPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {/* Req 54, 61 */}
+      {page === 'academic-records' && ['advising_student', 'advisor', 'coordinator'].includes(session.user.role) && (
+        <AcademicRecordsPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
       )}
       {page === 'home' && <HomePage user={session.user} />}
     </>

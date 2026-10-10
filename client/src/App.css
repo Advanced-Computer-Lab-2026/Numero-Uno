@@ -915,3 +915,44 @@
 .transcript-code {
   white-space: nowrap;
 }
+
+/* Req 54, 61: academic records page, the same stacked layout as the transcript page. */
+.page.page-top.stacked-page {
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+}
+
+.card.card-wide.card-records {
+  max-width: 1000px;
+}
+
+.records-section {
+  margin-top: 28px;
+
+  h3 {
+    margin-bottom: 8px;
+  }
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+/* Req 61: why a course is a mandatory-course candidate. */
+.status-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+  border: 1px solid currentColor;
+}
+
+.status-failed {
+  color: var(--error);
+}
+
+.status-unattended {
+  color: var(--warning);
+}

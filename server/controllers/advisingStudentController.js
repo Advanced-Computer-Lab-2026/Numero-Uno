@@ -56,4 +56,13 @@ async function transcriptPdf(req, res, next) {
   }
 }
 
-module.exports = { list, details, transcriptYears, transcript, transcriptPdf };
+// Req 61: failed and unattended courses that are mandatory-course candidates.
+async function mandatoryCourses(req, res, next) {
+  try {
+    return ok(res, { courses: await advisingStudentService.getMandatoryCandidates(req.params.id) });
+  } catch (error) {
+    next(error);
+  }
+}
+
+module.exports = { list, details, transcriptYears, transcript, transcriptPdf, mandatoryCourses };
