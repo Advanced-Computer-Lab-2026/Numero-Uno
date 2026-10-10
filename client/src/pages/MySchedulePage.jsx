@@ -12,7 +12,7 @@ const TYPE_LABELS = { lecture: 'Lecture', tutorial: 'Tutorial', lab: 'Lab' }
 const groupText = (group) => `${group.major} · Semester ${group.semester} · Group ${group.studyGroup}`
 
 // Req 31 & 49: the week, day by day; a day without classes is shown as a day off.
-function WeekTable({ slots }) {
+export function WeekTable({ slots }) {
   return (
     <div className="account-table-wrap">
       <table className="course-table schedule-week">

@@ -7,6 +7,7 @@ import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
 import FormField from '../components/ui/FormField'
 import SelectField from '../components/ui/SelectField'
+import StudentWeeklySchedule from '../components/StudentWeeklySchedule'
 
 const EMPTY_FILTERS = {
   search: '',
@@ -294,6 +295,14 @@ function AdvisingStudentsPage({ user, token, onSessionExpired }) {
 
               {/* Req 54: academic history */}
               <AcademicHistory key={detail.student.id} student={detail.student} />
+
+              {/* Req 31: the selected student's weekly schedule */}
+              <StudentWeeklySchedule
+                key={`schedule-${detail.student.id}`}
+                token={token}
+                studentId={detail.student.id}
+                onSessionExpired={onSessionExpired}
+              />
             </>
           )}
 

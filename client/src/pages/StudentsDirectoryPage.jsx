@@ -5,6 +5,7 @@ import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
 import FormField from '../components/ui/FormField'
 import SelectField from '../components/ui/SelectField'
+import StudentWeeklySchedule from '../components/StudentWeeklySchedule'
 import { roleLabel } from '../utils/roles'
 
 const EMPTY_FILTERS = {
@@ -149,6 +150,10 @@ function StudentsDirectoryPage({ token, onSessionExpired }) {
                 </div>
               ))}
             </dl>
+          )}
+          {/* Req 31: the selected student's weekly schedule (read-only) */}
+          {detail.status === 'loaded' && (
+            <StudentWeeklySchedule key={student.id} token={token} studentId={student.id} onSessionExpired={onSessionExpired} />
           )}
         </Card>
       </main>
