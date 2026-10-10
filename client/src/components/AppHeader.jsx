@@ -9,6 +9,7 @@ const NAV_ITEMS = [
   { page: 'advisor-management', label: 'Advisor management', roles: ['coordinator'] },
   { page: 'advising-students', label: 'Advising students', roles: ['advisor'] },
   { page: 'academic-records', label: 'Academic records', roles: ['advising_student', 'advisor', 'coordinator'] },
+  { page: 'scheduling-preferences', label: 'Scheduling preferences', roles: ['advising_student'] },
   { page: 'transcript', label: 'Academic transcript', roles: ['advising_student', 'advisor', 'coordinator'] },
   { page: 'advisor-assignments', label: 'Advisor assignments', roles: ['coordinator'] },
   { 
