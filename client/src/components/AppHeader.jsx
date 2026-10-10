@@ -11,11 +11,10 @@ const NAV_ITEMS = [
   { page: 'academic-records', label: 'Academic records', roles: ['advising_student', 'advisor', 'coordinator'] },
   { page: 'scheduling-preferences', label: 'Scheduling preferences', roles: ['advising_student'] },
   { page: 'transcript', label: 'Academic transcript', roles: ['advising_student', 'advisor', 'coordinator'] },
+  { page: 'students', label: 'Students', roles: ['coordinator', 'administrator'] },
   { page: 'advisor-assignments', label: 'Advisor assignments', roles: ['coordinator'] },
-  { 
-    page: 'schedule-templates', 
-    getLabel: (role) => (role === 'coordinator' ? 'Schedule templates' : 'My Schedule') 
-  },
+  { page: 'schedule-templates', label: 'Schedule templates', roles: ['coordinator'] },
+  { page: 'my-schedule', label: 'My schedule', roles: ['normal_student', 'advising_student'] },
   { page: 'wallet', label: 'My wallet', roles: ['advising_student'] },
   { page: 'notifications', label: 'Notifications' },
   { page: 'profile', label: 'My profile' },
@@ -32,19 +31,16 @@ function AppHeader({ user, currentPage, onNavigate, onLogout }) {
       <div className="app-header-main">
         <span className="app-header-title">University Scheduling System</span>
         <nav className="app-nav" aria-label="Main">
-          {items.map((item) => {
-            const label = item.getLabel ? item.getLabel(user.role) : item.label
-            return (
-              <Button
-                key={item.page}
-                variant="link"
-                onClick={() => onNavigate(item.page)}
-                aria-current={currentPage === item.page ? 'page' : undefined}
-              >
-                {label}
-              </Button>
-            )
-          })}
+          {items.map(({ page, label }) => (
+            <Button
+              key={page}
+              variant="link"
+              onClick={() => onNavigate(page)}
+              aria-current={currentPage === page ? 'page' : undefined}
+            >
+              {label}
+            </Button>
+          ))}
         </nav>
       </div>
       <div className="app-header-user">
