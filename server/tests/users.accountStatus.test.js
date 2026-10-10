@@ -68,6 +68,16 @@ describe('Req 10 account-status management', () => {
     expect(persisted.isActive).toBe(true);
   });
 
+  it("refuses to let an administrator deactivate their own account, and keeps it active", async () => {
+    const admin = await createUser({ email: 'admin@guc.edu.eg', role: ROLES.ADMINISTRATOR });
+
+    const res = await asUser(admin).patch(`/api/users/${admin.id}/active`).send({ isActive: false });
+
+    expect(res.status).toBe(409);
+    expect(res.body).toEqual({ success: false, error: "You can't deactivate your own account." });
+    expect((await User.findById(admin.id)).isActive).toBe(true);
+  });
+
   it('rejects non-administrators and malformed status values', async () => {
     const advisor = await createUser();
     const target = await createUser({ email: 'target@guc.edu.eg' });

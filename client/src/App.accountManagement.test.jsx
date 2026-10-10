@@ -34,6 +34,10 @@ describe('administrator account management', () => {
 
     expect(await screen.findByRole('heading', { name: 'Account management' })).toBeInTheDocument()
     expect(screen.getByRole('row', { name: /Amina Student.*Active.*Deactivate/i })).toBeInTheDocument()
+    // The signed-in administrator can't deactivate their own account.
+    const ownRow = screen.getByRole('row', { name: /Mona Admin/ })
+    expect(within(ownRow).queryByRole('button')).not.toBeInTheDocument()
+    expect(within(ownRow).getByText('Your account')).toBeInTheDocument()
 
     const aminaRow = screen.getByRole('row', { name: /Amina Student.*Active.*Deactivate/i })
     await user.click(within(aminaRow).getByRole('button', { name: 'Deactivate' }))
