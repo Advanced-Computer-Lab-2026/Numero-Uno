@@ -353,10 +353,64 @@ async function getStudentTranscript(studentId, academicYear) {
   };
 }
 
+// Req 61: courses the student must retake, i.e. whose latest result (after any makeups) is failed or
+// unattended and that have not been passed or taken up again since. Approved mandatory-course removals
+// (Req 64, 69) will be excluded here once they exist.
+async function getMandatoryCandidates(studentId) {
+  const student = await findAdvisingStudent(studentId, '_id major');
+
+  const records = await StudentCourseRecord.find({ student: student._id })
+    .populate({ path: 'course', populate: { path: 'prerequisites', select: 'code name' } })
+    .populate('academicTerm', 'season academicYear termStart');
+
+  const byCourse = new Map();
+  for (const record of records) {
+    if (!record.course || !record.academicTerm) continue;
+    const key = record.course._id.toString();
+    if (!byCourse.has(key)) byCourse.set(key, []);
+    byCourse.get(key).push(record);
+  }
+
+  // Later terms win; within a term, the second makeup comes after the first, which comes after regular.
+  const order = (record) => [
+    record.academicTerm.termStart.getTime(),
+    EXAM_SESSIONS.indexOf(record.examSession || 'regular'),
+  ];
+  const latestFirst = (a, b) => {
+    const [termA, sessionA] = order(a);
+    const [termB, sessionB] = order(b);
+    return termB - termA || sessionB - sessionA;
+  };
+
+  const candidates = [];
+  for (const courseRecords of byCourse.values()) {
+    if (courseRecords.some((record) => ['completed', 'current'].includes(record.status))) continue;
+
+    const latest = [...courseRecords].sort(latestFirst)[0];
+    if (!['failed', 'unattended'].includes(latest.status)) continue;
+
+    const course = latest.course;
+    candidates.push({
+      ...courseDto(course),
+      semester: course.majors?.find((entry) => entry.major === student.major)?.semester ?? null,
+      reason: latest.status,
+      lastResult: {
+        examSession: latest.examSession || 'regular',
+        grade: latest.grade ?? null,
+        term: { season: latest.academicTerm.season, academicYear: latest.academicTerm.academicYear },
+      },
+      mandatory: true,
+    });
+  }
+
+  return candidates.sort((a, b) => (a.semester ?? 99) - (b.semester ?? 99) || a.code.localeCompare(b.code));
+}
+
 module.exports = {
   listAdvisingStudents,
   getFilterOptions,
   getAdvisingStudent,
   getTranscriptAcademicYears,
   getStudentTranscript,
+  getMandatoryCandidates,
 };
