@@ -6,6 +6,8 @@ require('dotenv').config({ quiet: true });
 const mongoose = require('mongoose');
 const User = require('./models/User');
 const Notification = require('./models/Notification');
+const Wallet = require('./models/Wallet');
+const WalletTransaction = require('./models/WalletTransaction');
 const { ROLES } = require('./constants/roles');
 
 const PASSWORD = process.env.SEED_PASSWORD || 'Password123!';
@@ -183,6 +185,37 @@ async function seedNotifications() {
   }
 }
 
+// Sample wallet history (Req 89), oldest first, keyed by account email. Mariam Khaled deliberately has
+// none, so the empty wallet can be seen. Balances are worked out here, the same way walletService does.
+const { TRANSACTION_TYPES, REFERENCE_KINDS } = WalletTransaction;
+const sampleWallets = {
+  'ahmed.hassan@student.guc.edu.eg': [
+    { type: TRANSACTION_TYPES.REFUND_CREDIT, amount: 4500, reference: { kind: REFERENCE_KINDS.EXTRA_HOURS_REQUEST, id: 'EHR-1001' }, description: 'Refund for cancelled extra-hours request', daysAgo: 40 },
+    { type: TRANSACTION_TYPES.PAYMENT_DEBIT, amount: 3000, reference: { kind: REFERENCE_KINDS.PAYMENT, id: 'PAY-2001' }, description: 'Wallet payment for extra-hours request EHR-1004', daysAgo: 21 },
+    { type: TRANSACTION_TYPES.REFUND_CREDIT, amount: 1500, reference: { kind: REFERENCE_KINDS.EXTRA_HOURS_REQUEST, id: 'EHR-1006' }, description: 'Refund for cancelled extra-hours request', daysAgo: 9 },
+    { type: TRANSACTION_TYPES.PAYMENT_DEBIT, amount: 750, reference: { kind: REFERENCE_KINDS.PAYMENT, id: 'PAY-2007' }, description: 'Wallet payment for extra-hours request EHR-1008', daysAgo: 2 },
+  ],
+};
+
+// Matched by (student, type, reference id) so re-running updates in place instead of duplicating,
+// and puts the balance back to what the sample history adds up to.
+async function seedWallets() {
+  for (const [email, items] of Object.entries(sampleWallets)) {
+    const student = await User.findOne({ email });
+    if (!student) continue;
+    let balance = 0;
+    for (const { daysAgo, ...item } of items) {
+      balance += item.type === TRANSACTION_TYPES.REFUND_CREDIT ? item.amount : -item.amount;
+      await WalletTransaction.findOneAndUpdate(
+        { student: student._id, type: item.type, 'reference.id': item.reference.id },
+        { ...item, student: student._id, balanceAfter: balance, createdAt: new Date(Date.now() - daysAgo * 86400 * 1000) },
+        { upsert: true, timestamps: false },
+      );
+    }
+    await Wallet.findOneAndUpdate({ student: student._id }, { balance }, { upsert: true });
+  }
+}
+
 async function seed() {
   if (!process.env.MONGO_URI) throw new Error('MONGO_URI is not set. See server/.env.example.');
   if (process.env.NODE_ENV === 'production') throw new Error('Refusing to seed in production.');
@@ -198,10 +231,12 @@ async function seed() {
   }
   for (const student of otherStudents) await upsertUser(student);
   await seedNotifications();
+  await seedWallets();
 
   const counts = await User.aggregate([{ $group: { _id: '$role', n: { $sum: 1 } } }]);
   console.log('Seeded users by role:', Object.fromEntries(counts.map((c) => [c._id, c.n])));
   console.log('Sample notifications: ahmed.hassan has 5 (3 unread); mariam.khaled has none (empty state).');
+  console.log('Sample wallet (Req 89): ahmed.hassan has 4 transactions (balance EGP 2,250); mariam.khaled has none.');
   console.log(`All seeded accounts use the password: ${PASSWORD}`);
   console.log('Try: ahmed.hassan@student.guc.edu.eg (advising student), nadia.farouk@guc.edu.eg (advisor),');
   console.log('     tarek.zaki@guc.edu.eg (coordinator), mona.ibrahim@guc.edu.eg (administrator),');

@@ -12,6 +12,7 @@ import NotificationsPage from './pages/NotificationsPage'
 import ProfilePage from './pages/ProfilePage'
 import ScheduleTemplatesPage from './pages/ScheduleTemplatesPage'
 import TermsPage from './pages/TermsPage'
+import WalletPage from './pages/WalletPage'
 import CourseOfferingsPage from './pages/CourseOfferingsPage'
 import TranscriptPage from './pages/TranscriptPage'
 import AcademicRecordsPage from './pages/AcademicRecordsPage'
@@ -96,6 +97,10 @@ function App() {
       {/* Req 57 */}
       {page === 'scheduling-preferences' && session.user.role === 'advising_student' && (
         <SchedulingPreferencesPage token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {/* Req 89 */}
+      {page === 'wallet' && session.user.role === 'advising_student' && (
+        <WalletPage token={session.token} onSessionExpired={handleSessionExpired} />
       )}
       {page === 'home' && <HomePage user={session.user} />}
     </>

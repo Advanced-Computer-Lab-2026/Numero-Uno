@@ -16,6 +16,7 @@ const NAV_ITEMS = [
     page: 'schedule-templates', 
     getLabel: (role) => (role === 'coordinator' ? 'Schedule templates' : 'My Schedule') 
   },
+  { page: 'wallet', label: 'My wallet', roles: ['advising_student'] },
   { page: 'notifications', label: 'Notifications' },
   { page: 'profile', label: 'My profile' },
   { page: 'course-offerings', label: 'Course offerings' },
