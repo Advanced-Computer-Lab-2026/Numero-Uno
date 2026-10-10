@@ -956,3 +956,40 @@
 .status-unattended {
   color: var(--warning);
 }
+
+/* Req 57: one ranked preference per row: rank, its fields, then move/remove buttons. */
+.preference-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.preference-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 16px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+
+  .field {
+    min-width: 140px;
+  }
+}
+
+.preference-rank {
+  align-self: center;
+  min-width: 28px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.preference-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
