@@ -15,6 +15,7 @@ const { signToken } = require('../services/tokenService');
 const PASSWORD = 'Correct-Horse-1';
 const CURRICULUM = fs.readFileSync(path.join(__dirname, '..', 'data', 'met-curriculum.csv'), 'utf8');
 const CURRICULUM_ROWS = CURRICULUM.trim().split('\n').length - 1;
+const ELECTIVES = fs.readFileSync(path.join(__dirname, '..', 'data', 'met-electives.csv'), 'utf8');
 
 const HEADER = 'code,name,credit hours,type,major,recommended semester,offering season,prerequisites';
 const csvOf = (...rows) => [HEADER, ...rows].join('\n');
@@ -315,6 +316,21 @@ describe('POST /api/courses/import', () => {
       expect(second.newCourses).toEqual([]);
       expect(second.updatedCourses).toHaveLength(CURRICULUM_ROWS);
       expect(await Course.countDocuments()).toBe(CURRICULUM_ROWS);
+    });
+
+    it('then takes the 10 electives, whose prerequisites are all curriculum courses', async () => {
+      await importOk(CURRICULUM);
+
+      const electives = await importOk(ELECTIVES);
+
+      expect(electives.newCourses).toHaveLength(10);
+      expect(await Course.countDocuments({ type: 'elective' })).toBe(10);
+      const cloud = await Course.findOne({ code: 'CSEN 909' }).populate('prerequisites', 'code');
+      expect(cloud.majors.map(({ major, semester }) => ({ major, semester }))).toEqual([
+        { major: 'CS', semester: 9 },
+        { major: 'DMET', semester: 9 },
+      ]);
+      expect(cloud.prerequisites.map((p) => p.code)).toEqual(['CSEN 602']);
     });
   });
 
