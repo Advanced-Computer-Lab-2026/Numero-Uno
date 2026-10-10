@@ -182,3 +182,61 @@ describe('Req 57 access', () => {
     expect((await get(other)).body.data.preferences).toBeNull();
   });
 });
+
+describe('Req 58 Advisors and Coordinators view a student\'s preferences', () => {
+  const viewPath = (student) => `/api/scheduling-preferences/students/${student.id}`;
+  const view = (viewer, student) => request(app).get(viewPath(student)).set('Authorization', `Bearer ${signToken(viewer)}`);
+
+  const makeStaff = async () => ({
+    advisor: await createUser({ fullName: 'Dr. Advisor', email: 'adv@guc.edu.eg', role: ROLES.ADVISOR, studentId: undefined }),
+    coordinator: await createUser({ fullName: 'Coord', email: 'coord@guc.edu.eg', role: ROLES.COORDINATOR, studentId: undefined }),
+  });
+
+  it('shows the latest submitted preferences in priority order with their update time', async () => {
+    await createTerm(5);
+    const student = await createUser();
+    const { advisor, coordinator } = await makeStaff();
+    await put(student, VALID);
+    await put(student, { items: [VALID.items[2], VALID.items[0]], note: 'Updated' });
+
+    for (const viewer of [advisor, coordinator]) {
+      const res = await view(viewer, student);
+      expect(res.status).toBe(200);
+      expect(res.body.data.term.label).toBe('Winter 2030/2031');
+      expect(res.body.data.preferences.items.map((item) => [item.priority, item.type])).toEqual([
+        [1, 'preferred-group'],
+        [2, 'day-off'],
+      ]);
+      expect(res.body.data.preferences.note).toBe('Updated');
+      expect(res.body.data.preferences.updatedAt).toBeDefined();
+    }
+  });
+
+  it('returns null preferences when the student submitted none', async () => {
+    await createTerm(5);
+    const student = await createUser();
+    const { advisor } = await makeStaff();
+    const res = await view(advisor, student);
+    expect(res.status).toBe(200);
+    expect(res.body.data.preferences).toBeNull();
+  });
+
+  it('is closed to students, administrators and anonymous users', async () => {
+    await createTerm(5);
+    const student = await createUser();
+    const admin = await createUser({ email: 'admin@guc.edu.eg', role: ROLES.ADMINISTRATOR, studentId: undefined });
+    expect((await view(student, student)).status).toBe(403);
+    expect((await view(admin, student)).status).toBe(403);
+    expect((await request(app).get(viewPath(student))).status).toBe(401);
+  });
+
+  it('returns 400 for an invalid id and 404 for a non-advising student', async () => {
+    await createTerm(5);
+    const { advisor } = await makeStaff();
+    const res = await request(app)
+      .get('/api/scheduling-preferences/students/nope')
+      .set('Authorization', `Bearer ${signToken(advisor)}`);
+    expect(res.status).toBe(400);
+    expect((await view(advisor, advisor)).status).toBe(404);
+  });
+});

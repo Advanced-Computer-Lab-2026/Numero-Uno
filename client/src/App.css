@@ -993,3 +993,9 @@
   gap: 8px;
   margin-left: auto;
 }
+
+/* Req 58: the student's free-text note under their ranked preferences. */
+.preference-note {
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}

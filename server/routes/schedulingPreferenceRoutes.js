@@ -9,4 +9,12 @@ const router = express.Router();
 router.get('/me', authenticate, authorize(ROLES.ADVISING_STUDENT), schedulingPreferenceController.getMine);
 router.put('/me', authenticate, authorize(ROLES.ADVISING_STUDENT), schedulingPreferenceController.saveMine);
 
+// Req 58: Advisors and Coordinators view an advising student's submitted preferences.
+router.get(
+  '/students/:id',
+  authenticate,
+  authorize(ROLES.ADVISOR, ROLES.COORDINATOR),
+  schedulingPreferenceController.getForStudent,
+);
+
 module.exports = router;
