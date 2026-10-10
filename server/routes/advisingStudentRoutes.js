@@ -22,6 +22,8 @@ router.use(authenticate);
 router.get('/transcript/students', authorize(ROLES.ADVISOR, ROLES.COORDINATOR), advisingStudentController.list);
 router.get('/:id/transcript/years', authorize(transcriptViewers), ownTranscriptOnly, advisingStudentController.transcriptYears);
 router.get('/:id/transcript', authorize(transcriptViewers), ownTranscriptOnly, advisingStudentController.transcript);
+// Req 56: download the displayed transcript as a PDF, under the same access rules.
+router.get('/:id/transcript/pdf', authorize(transcriptViewers), ownTranscriptOnly, advisingStudentController.transcriptPdf);
 
 // Req 50-53: Advisors browse, search, filter and open advising students.
 router.get('/', authorize(ROLES.ADVISOR), advisingStudentController.list);

@@ -4,6 +4,7 @@ import {
   getTranscriptStudents,
   getTranscriptAcademicYears,
   getStudentTranscript,
+  downloadTranscriptPdf,
 } from '../api/advisingStudentApi'
 import Alert from '../components/ui/Alert'
 import Button from '../components/ui/Button'
@@ -56,6 +57,7 @@ function TranscriptPage({ user, token, onSessionExpired }) {
   const [transcriptLoading, setTranscriptLoading] = useState(false)
   const [error, setError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
+  const [downloading, setDownloading] = useState(false)
 
   const selectedStudent = useMemo(
     () => students.find((student) => getStudentId(student) === selectedStudentId),
@@ -195,6 +197,29 @@ function TranscriptPage({ user, token, onSessionExpired }) {
     setTranscript(null)
   }
 
+  // Req 56: save the displayed transcript as a PDF.
+  const handleDownload = async () => {
+    setDownloading(true)
+    setError('')
+    try {
+      const blob = await downloadTranscriptPdf(token, selectedStudentId, selectedYear)
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `transcript-${transcript?.student?.studentId ?? selectedStudentId}-${selectedYear.replace('/', '-')}.pdf`
+      link.click()
+      URL.revokeObjectURL(url)
+    } catch (err) {
+      if (err?.status === 401) {
+        onSessionExpired?.('Your session has expired. Please log in again.')
+        return
+      }
+      setError(err.message || 'Could not download the transcript.')
+    } finally {
+      setDownloading(false)
+    }
+  }
+
   const groupedRecords = transcript?.groupedRecords ?? {}
 
   const hasRecords = SEASONS.some(
@@ -285,7 +310,12 @@ function TranscriptPage({ user, token, onSessionExpired }) {
 
       {!transcriptLoading && transcript && (
         <Card wide className="card-transcript">
-          <h2>Transcript {selectedYear}</h2>
+          <div className="page-heading">
+            <h2>Transcript {selectedYear}</h2>
+            <Button type="button" variant="secondary" onClick={handleDownload} disabled={downloading}>
+              {downloading ? 'Preparing PDF…' : 'Download PDF'}
+            </Button>
+          </div>
           <p className="subtitle">
             {studentName ?? 'Student'}
             {studentCode ? ` · ${studentCode}` : ''}

@@ -156,3 +156,40 @@ describe('Req 55 transcript access rules', () => {
     expect((await get(student, '/api/advising-students/transcript/students')).status).toBe(403);
   });
 });
+
+describe('Req 56 download the transcript as a PDF', () => {
+  const pdfPath = (student, year = '2025/2026') => `/api/advising-students/${student.id}/transcript/pdf?academicYear=${year}`;
+  const getPdf = (user, path) => get(user, path).buffer(true).parse((res, done) => {
+    const chunks = [];
+    res.on('data', (chunk) => chunks.push(chunk));
+    res.on('end', () => done(null, Buffer.concat(chunks)));
+  });
+
+  it('returns a PDF attachment of the selected year', async () => {
+    const { advisor, student } = await makeScene();
+    const res = await getPdf(advisor, pdfPath(student));
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toBe('application/pdf');
+    expect(res.headers['content-disposition']).toBe('attachment; filename="transcript-64-12345-2025-2026.pdf"');
+    expect(res.body.subarray(0, 5).toString()).toBe('%PDF-');
+  });
+
+  it('lets an advising student download only their own transcript', async () => {
+    const { student, other } = await makeScene();
+    expect((await getPdf(student, pdfPath(student))).status).toBe(200);
+    expect((await get(other, pdfPath(student))).status).toBe(403);
+  });
+
+  it('is closed to administrators and anonymous users', async () => {
+    const { admin, student } = await makeScene();
+    expect((await get(admin, pdfPath(student))).status).toBe(403);
+    expect((await request(app).get(pdfPath(student))).status).toBe(401);
+  });
+
+  it('rejects a malformed academic year with a JSON error', async () => {
+    const { coordinator, student } = await makeScene();
+    const res = await get(coordinator, pdfPath(student, 'bad'));
+    expect(res.status).toBe(400);
+    expect(res.body.success).toBe(false);
+  });
+});
