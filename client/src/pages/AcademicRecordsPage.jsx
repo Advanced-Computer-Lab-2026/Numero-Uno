@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { getAcademicHistory, getMandatoryCourses, getTranscriptStudents } from '../api/advisingStudentApi'
+import AcademicHistory from '../components/AcademicHistory'
 import StudentPreferences from '../components/StudentPreferences'
 import Alert from '../components/ui/Alert'
 import Button from '../components/ui/Button'
@@ -17,42 +18,6 @@ const SESSION_LABELS = { regular: 'Regular', 'first-makeup': 'First makeup', 'se
 
 const prerequisiteCodes = (course) =>
   course.prerequisites?.length ? course.prerequisites.map((item) => item.code).join(', ') : 'None'
-
-// Req 54: one table of courses; completed courses also show their grade and term.
-function CourseTable({ courses, completed = false }) {
-  if (!courses?.length) return <p>No courses to display.</p>
-
-  return (
-    <div className="account-table-wrap">
-      <table className="account-table">
-        <thead>
-          <tr>
-            <th>Code</th>
-            <th>Course</th>
-            <th>Credit hours</th>
-            {completed && <th>Grade</th>}
-            {completed && <th>Term</th>}
-            <th>Prerequisites</th>
-            <th>Offering seasons</th>
-          </tr>
-        </thead>
-        <tbody>
-          {courses.map((course, index) => (
-            <tr key={`${course.id}-${index}`}>
-              <td className="nowrap">{show(course.code)}</td>
-              <td>{show(course.name)}</td>
-              <td>{show(course.creditHours)}</td>
-              {completed && <td>{show(course.grade)}</td>}
-              {completed && <td className="nowrap">{formatTerm(course.term)}</td>}
-              <td>{prerequisiteCodes(course)}</td>
-              <td>{course.seasons?.length ? course.seasons.join(', ') : '—'}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  )
-}
 
 // Req 61: failed and unattended courses the student must take again.
 function MandatoryCandidates({ courses }) {
@@ -173,7 +138,6 @@ function AcademicRecordsPage({ user, token, onSessionExpired }) {
   }
 
   const student = record?.status === 'loaded' ? record.student : null
-  const history = student?.academicHistory
 
   return (
     <main className="page page-top stacked-page">
@@ -240,7 +204,6 @@ function AcademicRecordsPage({ user, token, onSessionExpired }) {
               ['Advisor', student.advisor?.fullName ?? 'Unassigned'],
               ['Major', student.major],
               ['GPA', student.gpa],
-              ['Completed credit hours', student.completedHours],
               ['Current semester', student.currentSemester],
             ].map(([label, value]) => (
               <div key={label}>
@@ -272,20 +235,7 @@ function AcademicRecordsPage({ user, token, onSessionExpired }) {
             </section>
           )}
 
-          <section className="records-section" aria-labelledby="completed-heading">
-            <h3 id="completed-heading">Completed courses ({history?.completedCourses?.length ?? 0})</h3>
-            <CourseTable courses={history?.completedCourses} completed />
-          </section>
-
-          <section className="records-section" aria-labelledby="current-heading">
-            <h3 id="current-heading">Current courses ({history?.currentCourses?.length ?? 0})</h3>
-            <CourseTable courses={history?.currentCourses} />
-          </section>
-
-          <section className="records-section" aria-labelledby="remaining-heading">
-            <h3 id="remaining-heading">Remaining courses ({history?.remainingCourses?.length ?? 0})</h3>
-            <CourseTable courses={history?.remainingCourses} />
-          </section>
+          <AcademicHistory key={student.id} student={student} />
         </Card>
       )}
     </main>

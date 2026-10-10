@@ -1,6 +1,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { getAdvisingStudent, getAdvisingStudents } from '../api/advisingStudentApi'
+import AcademicHistory from '../components/AcademicHistory'
 import Alert from '../components/ui/Alert'
 import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
@@ -19,58 +20,6 @@ const EMPTY_FILTERS = {
 const toOptions = (values) => values.map((value) => ({ value, label: value }))
 const show = (value) => value ?? '—'
 const formatTime = (value) => (value ? new Date(value).toLocaleString() : '—')
-
-const formatTerm = (term) => {
-  if (!term) return '—'
-  return [term.season, term.academicYear].filter(Boolean).join(' ') || '—'
-}
-
-const CourseTable = ({ courses, completed = false }) => {
-  if (!courses?.length) {
-    return <p className="subtitle">No courses to display.</p>
-  }
-
-  return (
-    <div className="account-table-wrap">
-      <table className="account-table">
-        <thead>
-          <tr>
-            <th>Course code</th>
-            <th>Course name</th>
-            <th>Credit hours</th>
-            {completed && <th>Grade</th>}
-            <th>Prerequisites</th>
-            <th>Offering seasons</th>
-            {completed && <th>Academic term</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {courses.map((course, index) => (
-            <tr key={`${course.id ?? course.code}-${index}`}>
-              <td>{show(course.code)}</td>
-              <td>{show(course.name)}</td>
-              <td>{show(course.creditHours)}</td>
-              {completed && <td>{show(course.grade)}</td>}
-              <td>
-                {course.prerequisites?.length
-                  ? course.prerequisites
-                      .map((prerequisite) => prerequisite.code)
-                      .join(', ')
-                  : 'None listed'}
-              </td>
-              <td>
-                {course.seasons?.length
-                  ? course.seasons.join(', ')
-                  : '—'}
-              </td>
-              {completed && <td>{formatTerm(course.term)}</td>}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  )
-}
 
 // Req 50-53 and 54 (Advisor):
 // Search and filter advising students, view student details and academic history.
@@ -152,10 +101,6 @@ function AdvisingStudentsPage({ user, token, onSessionExpired }) {
         ? `${advisor.fullName} (My assigned students)`
         : advisor.fullName,
   }))
-
-  const academicHistory = detail?.status === 'loaded'
-    ? detail.student.academicHistory
-    : null
 
   return (
     <main className="page page-top">
@@ -348,52 +293,7 @@ function AdvisingStudentsPage({ user, token, onSessionExpired }) {
               </dl>
 
               {/* Req 54: academic history */}
-              <section
-                className="academic-history"
-                aria-labelledby="academic-history-heading"
-              >
-                <h2 id="academic-history-heading">Academic History</h2>
-
-                <div className="advising-details">
-                  <div>
-                    <dt>Completed credit hours</dt>
-                    <dd>{show(detail.student.completedHours)}</dd>
-                  </div>
-
-                  <div>
-                    <dt>Completed courses</dt>
-                    <dd>
-                      {academicHistory?.completedCourses?.length ?? 0}
-                    </dd>
-                  </div>
-
-                  <div>
-                    <dt>Current courses</dt>
-                    <dd>
-                      {academicHistory?.currentCourses?.length ?? 0}
-                    </dd>
-                  </div>
-
-                  <div>
-                    <dt>Remaining courses</dt>
-                    <dd>
-                      {academicHistory?.remainingCourses?.length ?? 0}
-                    </dd>
-                  </div>
-                </div>
-
-                <h3>Completed Courses</h3>
-                <CourseTable
-                  courses={academicHistory?.completedCourses}
-                  completed
-                />
-
-                <h3>Current Courses</h3>
-                <CourseTable courses={academicHistory?.currentCourses} />
-
-                <h3>Remaining Courses</h3>
-                <CourseTable courses={academicHistory?.remainingCourses} />
-              </section>
+              <AcademicHistory key={detail.student.id} student={detail.student} />
             </>
           )}
 
