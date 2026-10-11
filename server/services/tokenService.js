@@ -8,10 +8,11 @@ const getSecret = () => {
   return secret;
 };
 
-// The token only identifies the user (`sub`). Role and active status are always re-read
-// from the database by the auth middleware, so a stale token can never keep old permissions.
+// The token only identifies the user (`sub`) and the user's tokenVersion at issue time. Role and active
+// status are always re-read from the database by the auth middleware, so a stale token can never keep
+// old permissions, and a logout (which bumps tokenVersion) makes every earlier token useless.
 const signToken = (user) =>
-  jwt.sign({ sub: String(user._id) }, getSecret(), {
+  jwt.sign({ sub: String(user._id), tokenVersion: user.tokenVersion ?? 0 }, getSecret(), {
     algorithm: ALGORITHM,
     expiresIn: process.env.JWT_EXPIRES_IN || '1h',
   });

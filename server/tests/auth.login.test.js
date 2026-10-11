@@ -324,7 +324,10 @@ describe('auth middleware (authenticate + authorize)', () => {
       email: 'stu1@student.guc.edu.eg',
       role: ROLES.NORMAL_STUDENT,
     });
-    const tampered = jwt.sign({ sub: student.id, role: ROLES.ADVISOR }, process.env.JWT_SECRET);
+    const tampered = jwt.sign(
+      { sub: student.id, tokenVersion: student.tokenVersion, role: ROLES.ADVISOR },
+      process.env.JWT_SECRET,
+    );
 
     const res = await get('/advisor-only', tampered);
 
