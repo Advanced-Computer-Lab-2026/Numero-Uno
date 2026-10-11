@@ -260,7 +260,9 @@ describe('auth middleware (authenticate + authorize)', () => {
 
   it('rejects a token signed with a different secret (401)', async () => {
     const user = await createUser();
-    const forged = jwt.sign({ sub: user.id }, 'some-other-secret', { expiresIn: '1h' });
+    const forged = jwt.sign({ sub: user.id, tokenVersion: user.tokenVersion }, 'some-other-secret', {
+      expiresIn: '1h',
+    });
 
     const res = await get('/me', forged);
 
@@ -269,7 +271,9 @@ describe('auth middleware (authenticate + authorize)', () => {
 
   it('rejects an expired token (401)', async () => {
     const user = await createUser();
-    const expired = jwt.sign({ sub: user.id }, process.env.JWT_SECRET, { expiresIn: -10 });
+    const expired = jwt.sign({ sub: user.id, tokenVersion: user.tokenVersion }, process.env.JWT_SECRET, {
+      expiresIn: -10,
+    });
 
     const res = await get('/me', expired);
 

@@ -193,7 +193,9 @@ describe('GET /api/users/me', () => {
 
     it('returns 401 for an expired token', async () => {
       const user = await createStudent();
-      const expired = jwt.sign({ sub: user.id }, process.env.JWT_SECRET, { expiresIn: -10 });
+      const expired = jwt.sign({ sub: user.id, tokenVersion: user.tokenVersion }, process.env.JWT_SECRET, {
+        expiresIn: -10,
+      });
 
       const res = await getMe(expired);
 
