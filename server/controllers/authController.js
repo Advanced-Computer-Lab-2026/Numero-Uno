@@ -8,6 +8,11 @@ async function login(req, res) {
   return ok(res, result);
 }
 
+async function logout(req, res) {
+  const result = await authService.logout(req.auth.id);
+  return ok(res, result);
+}
+
 async function forgotPassword(req, res) {
   const result = await passwordResetService.requestReset(req.body ?? {});
   return ok(res, result);
@@ -18,4 +23,4 @@ async function resetPassword(req, res) {
   return ok(res, result);
 }
 
-module.exports = { login, forgotPassword, resetPassword };
+module.exports = { login, logout, forgotPassword, resetPassword };

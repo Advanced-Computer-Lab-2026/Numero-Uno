@@ -1,7 +1,8 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import App from './App'
+import { logout } from './api/authApi'
 import {
   STORAGE_KEY,
   advisorUser,
@@ -11,6 +12,12 @@ import {
   seedSession,
   studentUser,
 } from './test/helpers'
+
+// The real call would hit the network; only logout is replaced, login etc. stay real.
+vi.mock('./api/authApi', async (importOriginal) => ({
+  ...(await importOriginal()),
+  logout: vi.fn().mockResolvedValue({ message: 'You have been logged out.' }),
+}))
 
 const loginHeading = () => screen.getByRole('heading', { name: 'University Scheduling System', level: 1 })
 const queryWelcome = () => screen.queryByRole('heading', { name: /^Welcome,/ })
@@ -25,12 +32,13 @@ function expectLoginScreen() {
 
 describe('logout', () => {
   it('clears the session, shows the login screen with a notice, and removes the signed-in content', async () => {
-    seedSession()
+    const token = seedSession()
     render(<App />)
     expect(queryWelcome()).toHaveTextContent('Welcome, Sara Student')
 
     await userEvent.click(screen.getByRole('button', { name: 'Log out' }))
 
+    expect(logout).toHaveBeenCalledWith(token)
     expect(localStorage.getItem(STORAGE_KEY)).toBeNull()
     expectLoginScreen()
     expect(screen.getByText('You have been logged out.')).toHaveClass('message-success')

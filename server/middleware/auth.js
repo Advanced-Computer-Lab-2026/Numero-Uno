@@ -20,6 +20,12 @@ async function authenticate(req, _res, next) {
     throw new AppError(401, 'Your session is no longer valid. Please log in again.');
   }
 
+  // Req 3: a logout bumps the user's tokenVersion, so any token issued before it no longer matches.
+  // Strict on purpose: a token without a tokenVersion (issued before this check existed) is rejected too.
+  if (payload.tokenVersion !== user.tokenVersion) {
+    throw new AppError(401, 'Your session is no longer valid. Please log in again.');
+  }
+
   req.user = user;
   req.auth = { id: user.id, role: user.role };
   next();

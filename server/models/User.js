@@ -21,6 +21,9 @@ const userSchema = new mongoose.Schema(
     password: { type: String, required: true, select: false },
     role: { type: String, enum: Object.values(ROLES), required: true, index: true },
     isActive: { type: Boolean, default: true },
+    // Req 3: copied into every JWT at login and compared by the auth middleware on every request.
+    // Logout increments it, which invalidates every token issued before that point (all devices).
+    tokenVersion: { type: Number, default: 0 },
 
     // --- Password reset (Req 2) ---
     // Only a bcrypt hash of the emailed OTP is stored, never the code itself. All three fields are

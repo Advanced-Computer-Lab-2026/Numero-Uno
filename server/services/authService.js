@@ -51,4 +51,11 @@ async function login({ email, password }) {
   return { token: signToken(user), user: toPublicUser(user) };
 }
 
-module.exports = { login, toPublicUser };
+// Req 3: one atomic $inc, so two simultaneous logouts can't lose an increment. Every token issued before
+// this point (this device and any other) stops working on its next request.
+async function logout(userId) {
+  await User.updateOne({ _id: userId }, { $inc: { tokenVersion: 1 } });
+  return { message: 'You have been logged out.' };
+}
+
+module.exports = { login, logout, toPublicUser };
