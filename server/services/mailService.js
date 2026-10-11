@@ -3,27 +3,31 @@ const nodemailer = require('nodemailer');
 // The transporter is created lazily (and once) so importing this file never touches the network.
 let transporterPromise;
 
-// With SMTP_HOST set, uses that SMTP server (a real provider, or Ethereal credentials pasted into .env).
-// Without it (local dev only), creates a throwaway Ethereal test account: emails are NOT delivered,
+// With GMAIL_USER and GMAIL_APP_PASSWORD set, sends through Gmail's SMTP server (an app password, not the
+// account password; credentials come from .env).
+// Without them (local dev only), creates a throwaway Ethereal test account: emails are NOT delivered,
 // but each one gets a preview URL that is printed in the server console.
 async function createTransporter() {
-  const { SMTP_HOST, SMTP_PORT, SMTP_SECURE, SMTP_USER, SMTP_PASS } = process.env;
+  const { GMAIL_USER, GMAIL_APP_PASSWORD } = process.env;
 
-  if (SMTP_HOST) {
+  if (GMAIL_USER || GMAIL_APP_PASSWORD) {
+    if (!GMAIL_USER || !GMAIL_APP_PASSWORD) {
+      throw new Error('GMAIL_USER and GMAIL_APP_PASSWORD must both be set to send through Gmail.');
+    }
     return nodemailer.createTransport({
-      host: SMTP_HOST,
-      port: Number(SMTP_PORT) || 587,
-      secure: SMTP_SECURE === 'true', // true for port 465, false for 587 (STARTTLS)
-      auth: SMTP_USER ? { user: SMTP_USER, pass: SMTP_PASS } : undefined,
+      host: 'smtp.gmail.com',
+      port: 587,
+      secure: false, // STARTTLS on 587
+      auth: { user: GMAIL_USER, pass: GMAIL_APP_PASSWORD },
     });
   }
 
   if (process.env.NODE_ENV === 'production') {
-    throw new Error('SMTP_HOST is not set. Configure an SMTP provider in the environment.');
+    throw new Error('GMAIL_USER and GMAIL_APP_PASSWORD are not set. Configure the Gmail SMTP settings in the environment.');
   }
 
   const account = await nodemailer.createTestAccount();
-  console.log(`[mail] SMTP_HOST not set: using a temporary Ethereal test account (${account.user}).`);
+  console.log(`[mail] GMAIL_USER not set: using a temporary Ethereal test account (${account.user}).`);
   console.log('[mail] Emails are not delivered; open the preview URL printed after each send.');
   return nodemailer.createTransport({
     host: account.smtp.host,
@@ -47,7 +51,8 @@ function getTransporter() {
 async function sendMail({ to, subject, text, html }) {
   const transporter = await getTransporter();
   const info = await transporter.sendMail({
-    from: process.env.MAIL_FROM || '"University Scheduling System" <no-reply@guc.edu.eg>',
+    // Gmail only sends as the authenticated account, so the fallback is that account, not a made-up address.
+    from: process.env.MAIL_FROM || `"University Scheduling System" <${process.env.GMAIL_USER || 'no-reply@guc.edu.eg'}>`,
     to,
     subject,
     text,
@@ -56,6 +61,7 @@ async function sendMail({ to, subject, text, html }) {
 
   const previewUrl = nodemailer.getTestMessageUrl(info); // false unless the message went to Ethereal
   if (previewUrl) console.log(`[mail] Preview for ${to}: ${previewUrl}`);
+  else console.log(`[mail] Sent "${subject}" to ${to} (accepted: ${info.accepted.length}, rejected: ${info.rejected.length}).`);
   return info;
 }
 
