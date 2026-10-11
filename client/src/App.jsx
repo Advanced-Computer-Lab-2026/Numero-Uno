@@ -36,15 +36,17 @@ function App() {
     signIn(newSession)
   }
 
-  const handleLogout = () => {
-    signOut()
+  const handleLogout = async () => {
+    // Set first: the login page reads the notice when it mounts, which happens as soon as the session clears.
     setLoginNotice({ tone: 'success', message: 'You have been logged out.' })
+    await signOut()
   }
 
-  // A page's request came back 401: the token expired or the account was deactivated.
+  // A page's request came back 401: the token expired or the account was deactivated, so there is
+  // nothing left for the server to invalidate.
   const handleSessionExpired = useCallback(
     (message) => {
-      signOut()
+      signOut({ revoke: false })
       setLoginNotice({ tone: 'warning', message })
     },
     [signOut],
