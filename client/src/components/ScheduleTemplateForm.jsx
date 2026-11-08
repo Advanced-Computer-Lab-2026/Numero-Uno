@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { getCourseOfferings } from '../api/courseOfferingApi'
-import { createScheduleTemplate, updateScheduleTemplate } from '../api/scheduleTemplateApi'
+import { createScheduleTemplate, updateScheduleTemplate, getTemplateOfferings } from '../api/scheduleTemplateApi'
 import { MAJORS, MAX_SEMESTER, MIN_SEMESTER } from '../utils/offeringRules'
 import { MAX_STUDY_GROUP_LENGTH, SLOT_TYPES, findClash, normalizeStudyGroup, slotId, slotText } from '../utils/templateRules'
 import Alert from './ui/Alert'
@@ -42,7 +41,7 @@ function ScheduleTemplateForm({ token, term, template, onSaved, onCancel, onSess
 
   useEffect(() => {
     let cancelled = false
-    getCourseOfferings(token, term.id)
+    getTemplateOfferings(token, term.id)
       .then(({ offerings: list }) => {
         if (!cancelled) setOfferings({ status: 'loaded', list: list.filter((offering) => offering.published) })
       })
@@ -80,10 +79,14 @@ function ScheduleTemplateForm({ token, term, template, onSaved, onCancel, onSess
     setSelections((current) => ({ ...current, [offeringId(offering)]: { ...current[offeringId(offering)], [type]: value } }))
 
   const included = eligible.filter((offering) => selections[offeringId(offering)])
+  const unavailable = Object.keys(selections).filter((id) => !eligible.some((offering) => offeringId(offering) === id))
   const totalCreditHours = included.reduce((sum, offering) => sum + (offering.course?.creditHours ?? 0), 0)
 
   const validate = () => {
     const found = {}
+    if (unavailable.length > 0) {
+      found.form = 'Some selected courses are no longer available for this group. Remove them explicitly before saving.'
+    }
     if (!normalizeStudyGroup(studyGroup)) {
       found.studyGroup = `Use 1-${MAX_STUDY_GROUP_LENGTH} letters, digits, spaces or dashes, e.g. G1.`
     }
@@ -105,6 +108,7 @@ function ScheduleTemplateForm({ token, term, template, onSaved, onCancel, onSess
 
   const submit = async (event) => {
     event.preventDefault()
+    if (saving || offerings.status !== 'loaded') return
     const found = validate()
     setErrors(found)
     if (Object.keys(found).length > 0) return
@@ -179,6 +183,20 @@ function ScheduleTemplateForm({ token, term, template, onSaved, onCancel, onSess
       <h2 className="section-heading">Courses</h2>
       {offerings.status === 'loading' && <Skeleton />}
       {offerings.status === 'error' && <Alert tone="error">{offerings.message}</Alert>}
+      {offerings.status === 'loaded' && unavailable.length > 0 && (
+        <Alert tone="warning">
+          {unavailable.length} selected course{unavailable.length === 1 ? ' is' : 's are'} unavailable for this major,
+          semester or term. Remove the unavailable selections before saving.
+          <Button
+            variant="secondary"
+            onClick={() => setSelections((current) =>
+              Object.fromEntries(Object.entries(current).filter(([id]) => !unavailable.includes(id))),
+            )}
+          >
+            Remove unavailable courses
+          </Button>
+        </Alert>
+      )}
       {offerings.status === 'loaded' && eligible.length === 0 && (
         <Alert tone="info">
           No published course offerings in {term.label} are open to {major} semester {semester}.
@@ -230,7 +248,7 @@ function ScheduleTemplateForm({ token, term, template, onSaved, onCancel, onSess
       </p>
 
       <div className="form-actions">
-        <Button type="submit" loading={saving} loadingText="Saving template...">
+        <Button type="submit" disabled={offerings.status !== 'loaded'} loading={saving} loadingText="Saving template...">
           {template ? 'Save changes' : 'Create template'}
         </Button>
         <Button variant="secondary" onClick={onCancel} disabled={saving}>

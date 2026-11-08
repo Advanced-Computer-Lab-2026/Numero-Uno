@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getCourseOfferings, getOfferingInstructors, getCourseOffering } from '../api/courseOfferingApi'
+import { getCourseOfferings, getOfferingInstructors, getCourseOffering, setOfferingPublication } from '../api/courseOfferingApi'
 import { getCourses } from '../api/courseApi'
 import { getTerms } from '../api/termApi'
 import Alert from '../components/ui/Alert'
@@ -7,6 +7,7 @@ import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
 import FormField from '../components/ui/FormField'
 import Skeleton from '../components/ui/Skeleton'
+import SelectField from '../components/ui/SelectField'
 import CourseOfferingDetails from '../components/CourseOfferingDetails'
 import CourseOfferingForm from '../components/CourseOfferingForm'
 import CourseOfferingTable from '../components/CourseOfferingTable'
@@ -16,6 +17,8 @@ function CourseOfferingsPage({ user, token, onSessionExpired }) {
   const [state, setState] = useState({ status: 'loading' })
   const [view, setView] = useState({ name: 'list' })
   const [query, setQuery] = useState('')
+  const [termId, setTermId] = useState('')
+  const [publication, setPublication] = useState({ busy: false, notice: null })
   const [courses, setCourses] = useState([])
   const [terms, setTerms] = useState([])
   const [instructors, setInstructors] = useState([])
@@ -51,6 +54,7 @@ function CourseOfferingsPage({ user, token, onSessionExpired }) {
 
   const reload = () => { setAttempt((value) => value + 1) }
   const filtered = state.status === 'loaded' ? state.offerings.filter((item) => {
+    if (termId && (item.academicTerm?.id ?? item.academicTerm?._id) !== termId) return false
     const text = `${item.course?.code ?? ''} ${item.course?.name ?? ''} ${item.academicTerm?.label ?? ''}`.toLowerCase()
     return text.includes(query.toLowerCase())
   }) : []
@@ -66,7 +70,28 @@ function CourseOfferingsPage({ user, token, onSessionExpired }) {
     }
   }
 
-  const replaceOffering = (updated) => setView({ name: 'details', offering: updated })
+  const replaceOffering = (updated) => {
+    setState((current) => current.status !== 'loaded' ? current : ({
+      ...current,
+      offerings: current.offerings.some((item) => (item.id ?? item._id) === (updated.id ?? updated._id))
+        ? current.offerings.map((item) => (item.id ?? item._id) === (updated.id ?? updated._id) ? updated : item)
+        : [...current.offerings, updated],
+    }))
+    setView({ name: 'details', offering: updated })
+  }
+  const publishTerm = async (published) => {
+    if (!termId || publication.busy) return
+    setPublication({ busy: true, notice: null })
+    try {
+      const { result } = await setOfferingPublication(token, termId, published)
+      const updated = new Map(result.map((item) => [item.id ?? item._id, item]))
+      setState((current) => ({ ...current, offerings: current.offerings.map((item) => updated.get(item.id ?? item._id) ?? item) }))
+      setPublication({ busy: false, notice: { tone: 'success', message: published ? 'All offerings in the selected term were published.' : 'All offerings in the selected term were unpublished.' } })
+    } catch (error) {
+      if (error.status === 401) onSessionExpired(error.message)
+      setPublication({ busy: false, notice: { tone: 'error', message: error.message } })
+    }
+  }
   const deleteDone = () => { setView({ name: 'list' }); reload() }
 
   if (view.name === 'loading-details') return <main className="page page-top"><Card wide><Skeleton /><Skeleton /><Skeleton /></Card></main>
@@ -75,7 +100,7 @@ function CourseOfferingsPage({ user, token, onSessionExpired }) {
     <Button variant="link" className="back-link" onClick={() => setView({ name: 'list' })}>← Back to course offerings</Button>
     <h1 ref={headingRef}>{view.name === 'new' ? 'New course offering' : 'Edit course offering'}</h1>
     <p className="subtitle">Connect a catalogue course to an academic term, eligible groups and instructors.</p>
-    <CourseOfferingForm token={token} courses={courses} terms={terms} instructors={instructors} offering={view.offering} onSaved={(saved) => setView({ name: 'details', offering: saved })} onCancel={() => setView({ name: 'list' })} onSessionExpired={onSessionExpired} />
+    <CourseOfferingForm token={token} courses={courses} terms={terms} instructors={instructors} offering={view.offering} onSaved={replaceOffering} onCancel={() => setView({ name: 'list' })} onSessionExpired={onSessionExpired} />
   </Card></main>
 
   return <main className="page page-top"><Card wide className="card-catalogue course-offering-card">
@@ -84,6 +109,12 @@ function CourseOfferingsPage({ user, token, onSessionExpired }) {
     {state.status === 'error' && <><Alert tone="error">{state.message}</Alert><Button variant="secondary" onClick={reload}>Try again</Button></>}
     {state.status === 'loading' && <Skeleton />}
     {state.status === 'loaded' && <>
+      {publication.notice && <Alert tone={publication.notice.tone}>{publication.notice.message}</Alert>}
+      <div className="catalogue-toolbar">
+        <SelectField id="offering-filter-term" label="Academic term" placeholder="All terms" value={termId} onChange={(event) => { setTermId(event.target.value); setPublication({ busy: false, notice: null }) }} disabled={publication.busy} options={terms.map((term) => ({ value: term.id ?? term._id, label: term.label ?? `${term.season} ${term.academicYear}` }))} />
+        <Button variant="secondary" disabled={!termId || publication.busy} onClick={() => publishTerm(true)}>Publish term offerings</Button>
+        <Button variant="secondary" disabled={!termId || publication.busy} onClick={() => publishTerm(false)}>Unpublish term offerings</Button>
+      </div>
       <div className="catalogue-toolbar"><FormField id="offering-search" label="Search offerings" placeholder="Course code, name or term" value={query} onChange={(event) => setQuery(event.target.value)} /><p className="catalogue-count">Showing {filtered.length} of {state.offerings.length} offerings.</p></div>
       {!filtered.length ? <Alert tone="info">No course offerings match your search.</Alert> : <CourseOfferingTable offerings={filtered} onDetails={openDetails} />}
     </>}

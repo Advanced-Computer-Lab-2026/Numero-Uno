@@ -51,7 +51,7 @@ function GroupStudentsPanel({ token, template, onAssigned, onSessionExpired }) {
       setSelected(new Set())
       const moved = `${result.assigned} student${result.assigned === 1 ? '' : 's'} assigned to group ${template.studyGroup}.`
       setNotice({ tone: 'success', message: result.unchanged ? `${moved} ${result.unchanged} already in it.` : moved })
-      onAssigned(result.assigned)
+      onAssigned(result.template)
     } catch (error) {
       if (error.status === 401) onSessionExpired(error.message)
       else setNotice({ tone: 'error', message: error.message })
@@ -91,7 +91,7 @@ function GroupStudentsPanel({ token, template, onAssigned, onSessionExpired }) {
                     label={`${student.fullName} (${student.studentId ?? student.email})`}
                     checked={selected.has(student.id)}
                     onChange={(event) => toggle(student.id, event.target.checked)}
-                    disabled={here}
+                    disabled={here || saving}
                   />
                   <span>{here ? 'In this group' : current ? `Group ${current.studyGroup}` : 'No group yet'}</span>
                 </li>

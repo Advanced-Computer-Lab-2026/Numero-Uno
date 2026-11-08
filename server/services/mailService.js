@@ -14,11 +14,19 @@ async function createTransporter() {
     if (!GMAIL_USER || !GMAIL_APP_PASSWORD) {
       throw new Error('GMAIL_USER and GMAIL_APP_PASSWORD must both be set to send through Gmail.');
     }
+    const appPassword = GMAIL_APP_PASSWORD.replace(/\s/g, '');
+    if (appPassword.length !== 16) {
+      throw new Error('GMAIL_APP_PASSWORD must be the sender account\'s 16-character Google app password, not its normal Gmail password.');
+    }
     return nodemailer.createTransport({
       host: 'smtp.gmail.com',
       port: 587,
       secure: false, // STARTTLS on 587
-      auth: { user: GMAIL_USER, pass: GMAIL_APP_PASSWORD },
+      requireTLS: true,
+      connectionTimeout: 15000,
+      greetingTimeout: 15000,
+      socketTimeout: 30000,
+      auth: { user: GMAIL_USER.trim(), pass: appPassword },
     });
   }
 
@@ -33,6 +41,9 @@ async function createTransporter() {
     host: account.smtp.host,
     port: account.smtp.port,
     secure: account.smtp.secure,
+    connectionTimeout: 15000,
+    greetingTimeout: 15000,
+    socketTimeout: 30000,
     auth: { user: account.user, pass: account.pass },
   });
 }
@@ -52,7 +63,9 @@ async function sendMail({ to, subject, text, html }) {
   const transporter = await getTransporter();
   const info = await transporter.sendMail({
     // Gmail only sends as the authenticated account, so the fallback is that account, not a made-up address.
-    from: process.env.MAIL_FROM || `"University Scheduling System" <${process.env.GMAIL_USER || 'no-reply@guc.edu.eg'}>`,
+    from: process.env.GMAIL_USER
+      ? { name: 'University Scheduling System', address: process.env.GMAIL_USER }
+      : (process.env.MAIL_FROM || '"University Scheduling System" <no-reply@guc.edu.eg>'),
     to,
     subject,
     text,
@@ -60,9 +73,12 @@ async function sendMail({ to, subject, text, html }) {
   });
 
   const previewUrl = nodemailer.getTestMessageUrl(info); // false unless the message went to Ethereal
+  if (!info.accepted?.some((address) => String(address).toLowerCase() === to.toLowerCase())) {
+    throw new Error('The mail server did not accept the recipient.');
+  }
   if (previewUrl) console.log(`[mail] Preview for ${to}: ${previewUrl}`);
   else console.log(`[mail] Sent "${subject}" to ${to} (accepted: ${info.accepted.length}, rejected: ${info.rejected.length}).`);
-  return info;
+  return { ...info, delivery: { mode: previewUrl ? 'preview' : 'smtp', ...(previewUrl && { previewUrl }) } };
 }
 
 function sendPasswordResetOtp({ to, fullName, otp, expiresInMinutes }) {
@@ -115,4 +131,17 @@ function sendAdvisorMembershipEmail({ to, fullName, added }) {
 const escapeHtml = (value) =>
   String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-module.exports = { sendPasswordResetOtp, sendAdvisorMembershipEmail };
+// QA delivery check: arbitrary single recipients, using the same transport as Req 13.
+// It never changes an account's role/membership or claims that such a change occurred.
+function sendDeliveryTest(to) {
+  if (typeof to !== 'string' || !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(to.trim())) {
+    throw new Error('Provide one valid recipient email address.');
+  }
+  return sendMail({
+    to: to.trim().toLowerCase(),
+    subject: 'University Scheduling System — email delivery test',
+    text: 'This is an authorized test of the University Scheduling System email service. No account role or advising-system membership was changed. The same email transport sends advisor addition and removal notifications.',
+  });
+}
+
+module.exports = { sendPasswordResetOtp, sendAdvisorMembershipEmail, sendDeliveryTest };

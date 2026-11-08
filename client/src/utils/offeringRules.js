@@ -25,8 +25,8 @@ export function validateSlot(slot, existing = []) {
     errors.groupNumber = `Group number must be a whole number from 1 to ${MAX_GROUP_NUMBER}.`
   }
   if (!DAYS.includes(slot.day)) errors.day = 'Choose a valid day.'
-  if (!isValidTime(slot.startTime)) errors.startTime = 'Use HH:MM.'
-  if (!isValidTime(slot.endTime)) errors.endTime = 'Use HH:MM.'
+  if (!isValidTime(slot.startTime)) errors.startTime = 'Choose a start time, for example 08:30.'
+  if (!isValidTime(slot.endTime)) errors.endTime = 'Choose an end time, for example 10:30.'
   if (isValidTime(slot.startTime) && isValidTime(slot.endTime) && toMinutes(slot.startTime) >= toMinutes(slot.endTime)) {
     errors.endTime = 'End time must be after start time.'
   }
@@ -37,7 +37,11 @@ export function validateSlot(slot, existing = []) {
   }
   if (!Object.keys(errors).length) {
     const normalized = { ...slot, groupNumber, maxCapacity: capacity }
-    if (existing.some((other) => slotsOverlap(normalized, other))) errors.time = 'This slot overlaps another slot on the same day.'
+    if (existing.some((other) => slotsOverlap(normalized, other) &&
+      (normalized.type === 'lecture' || other.type === 'lecture' ||
+        String(normalized.room).trim().toLowerCase() === String(other.room).trim().toLowerCase()))) {
+      errors.time = 'This slot conflicts with a lecture or uses an occupied room.'
+    }
   }
   return errors
 }

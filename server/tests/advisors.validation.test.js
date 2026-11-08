@@ -115,6 +115,36 @@ describe('Req 12 removal validation', () => {
 });
 
 describe('Req 13 notification emails', () => {
+  it.each([true, false])('restores membership if sending the email fails (adding=%s)', async (added) => {
+    const advisor = await createUser({ email: 'failure@guc.edu.eg', isAdvisorInSystem: !added });
+    mailService.sendAdvisorMembershipEmail.mockRejectedValueOnce(new Error('SMTP offline'));
+    const result = added
+      ? await asUser(coordinator).post('/api/advisors').send({ email: advisor.email })
+      : await asUser(coordinator).delete(`/api/advisors/${advisor.id}`);
+    expect(result.status).toBe(503);
+    expect(result.body.error).toMatch(/membership was restored/);
+    expect((await User.findById(advisor.id)).isAdvisorInSystem).toBe(!added);
+    const retried = added
+      ? await asUser(coordinator).post('/api/advisors').send({ email: advisor.email })
+      : await asUser(coordinator).delete(`/api/advisors/${advisor.id}`);
+    expect(retried.status).toBe(200);
+    expect((await User.findById(advisor.id)).isAdvisorInSystem).toBe(added);
+  });
+
+  it('sends only one email for concurrent duplicate additions', async () => {
+    const advisor = await createUser({ email: 'duplicate@guc.edu.eg' });
+    const responses = await Promise.all([1, 2].map(() => asUser(coordinator).post('/api/advisors').send({ email: advisor.email })));
+    expect(responses.map((res) => res.status).sort()).toEqual([200, 409]);
+    expect(mailService.sendAdvisorMembershipEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns development preview status without claiming inbox delivery', async () => {
+    const advisor = await createUser({ email: 'preview@guc.edu.eg' });
+    mailService.sendAdvisorMembershipEmail.mockResolvedValueOnce({ delivery: { mode: 'preview', previewUrl: 'https://ethereal.email/message/test' } });
+    const result = await asUser(coordinator).post('/api/advisors').send({ email: advisor.email });
+    expect(result.body.data.advisor.emailNotification.mode).toBe('preview');
+  });
+
   it('sends one email on add and one on removal with the right flag', async () => {
     const advisor = await createUser({ fullName: 'Dr. Mail', email: 'mail@guc.edu.eg' });
 

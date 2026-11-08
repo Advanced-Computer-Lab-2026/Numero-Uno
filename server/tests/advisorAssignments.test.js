@@ -84,6 +84,23 @@ describe('Req 14 assign / reassign advisor', () => {
     expect(oldAdvisor).toMatchObject({ email: 'first@guc.edu.eg', isAdvisorInSystem: true, isActive: true });
   });
 
+  it('appends assignment history with actor and time, preserves earlier entries, and ignores unchanged assignments', async () => {
+    const { coordinator, first, second, student } = await makeScene();
+    await asUser(coordinator).patch(assignUrl(student.id)).send({ advisorId: second.id });
+    let stored = await User.findById(student.id);
+    expect(stored.advisorHistory).toHaveLength(1);
+    expect(String(stored.advisorHistory[0].previousAdvisor)).toBe(first.id);
+    expect(String(stored.advisorHistory[0].advisor)).toBe(second.id);
+    expect(String(stored.advisorHistory[0].changedBy)).toBe(coordinator.id);
+    expect(stored.advisorHistory[0].changedAt).toBeInstanceOf(Date);
+    await asUser(coordinator).patch(assignUrl(student.id)).send({ advisorId: first.id });
+    await asUser(coordinator).patch(assignUrl(student.id)).send({ advisorId: first.id });
+    stored = await User.findById(student.id);
+    expect(stored.advisorHistory).toHaveLength(2);
+    expect(String(stored.advisorHistory[0].advisor)).toBe(second.id);
+    expect(String(stored.advisorHistory[1].advisor)).toBe(first.id);
+  });
+
   it('rejects an inactive advisor', async () => {
     const { coordinator, second, student } = await makeScene();
     await User.updateOne({ _id: second._id }, { isActive: false });

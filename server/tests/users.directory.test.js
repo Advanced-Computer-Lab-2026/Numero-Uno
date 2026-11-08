@@ -58,6 +58,15 @@ describe('student directory (Req 6-9)', () => {
   const names = (res) => res.body.data.students.map((s) => s.fullName);
 
   describe('Req 6: the list', () => {
+    it('shows and filters legacy normal assignments as Schedule Assigned without mixing advising Processed schedules', async () => {
+      await User.updateOne({ _id: rana._id }, { scheduleStatus: 'Processed' });
+      await User.updateOne({ _id: ahmed._id }, { scheduleStatus: 'Processed' });
+      const assigned = await list('?scheduleStatus=Schedule%20Assigned');
+      expect(names(assigned)).toEqual(['Rana Wael']);
+      expect(assigned.body.data.students[0].scheduleStatus).toBe('Schedule Assigned');
+      expect(names(await list('?scheduleStatus=Processed'))).toEqual(['Ahmed Hassan']);
+    });
+
     it('lists every student (never staff), by name, with the directory fields and no private data', async () => {
       const res = await list();
 

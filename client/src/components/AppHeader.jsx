@@ -18,7 +18,7 @@ const NAV_ITEMS = [
   { page: 'wallet', label: 'My wallet', roles: ['advising_student'] },
   { page: 'notifications', label: 'Notifications' },
   { page: 'profile', label: 'My profile' },
-  { page: 'course-offerings', label: 'Course offerings' },
+  { page: 'course-offerings', label: 'Course offerings', roles: ['administrator'] },
 ]
 
 // The bar shown on every authenticated screen: where you are, how to get elsewhere, who is signed in,

@@ -4,6 +4,10 @@ import Alert from '../components/ui/Alert'
 import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
 
+const membershipNotice = (advisor, action) => advisor.emailNotification?.mode === 'preview'
+  ? `${advisor.fullName} was ${action} the advising system. An email preview was created; no inbox email was delivered. Open the preview link in the server terminal.`
+  : `${advisor.fullName} was ${action} the advising system and notified by email.`
+
 function AdvisorManagementPage({ token, onSessionExpired }) {
   const [state, setState] = useState({ status: 'loading' })
   const [email, setEmail] = useState('')
@@ -66,7 +70,7 @@ function AdvisorManagementPage({ token, onSessionExpired }) {
       const { advisor } = await addAdvisor(token, candidate.email)
       setState((current) => ({ status: 'loaded', advisors: [...current.advisors, advisor].sort((a, b) => a.fullName.localeCompare(b.fullName)) }))
       setCandidate(advisor)
-      setNotice(`${advisor.fullName} was added to the advising system and notified by email.`)
+      setNotice(membershipNotice(advisor, 'added to'))
     } catch (error) {
       handleError(error, (message) => setNotice({ error: message }))
     } finally {
@@ -78,10 +82,10 @@ function AdvisorManagementPage({ token, onSessionExpired }) {
     setNotice(null)
     setActionId(advisor.id)
     try {
-      await removeAdvisor(token, advisor.id)
+      const result = await removeAdvisor(token, advisor.id)
       setState((current) => ({ status: 'loaded', advisors: current.advisors.filter((item) => item.id !== advisor.id) }))
       if (candidate?.id === advisor.id) setCandidate({ ...advisor, isAdvisorInSystem: false })
-      setNotice(`${advisor.fullName} was removed from the advising system and notified by email.`)
+      setNotice(membershipNotice(result.advisor, 'removed from'))
     } catch (error) {
       handleError(error, (message) => setNotice({ error: message }))
     } finally {

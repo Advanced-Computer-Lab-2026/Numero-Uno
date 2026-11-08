@@ -7,6 +7,7 @@ const notFound = (_req, res) => fail(res, 404, 'Route not found.');
 // eslint-disable-next-line no-unused-vars
 const errorHandler = (err, _req, res, _next) => {
   if (err instanceof AppError) return fail(res, err.status, err.message);
+  if (err.name === 'VersionError') return fail(res, 409, 'This record changed while you were editing it. Reload and try again.');
 
   if (err.type === 'entity.parse.failed') return fail(res, 400, 'Request body is not valid JSON.');
   if (err.type === 'entity.too.large') return fail(res, 413, 'Request body is too large.');

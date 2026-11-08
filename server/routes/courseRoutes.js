@@ -7,8 +7,8 @@ const router = express.Router();
 
 router.use(authenticate);
 
-// Any signed-in user may read the catalogue: advisors, students and offerings all build on it.
-router.get('/', courseController.list);
+// Req 19: catalogue browsing belongs to Administrators. Scheduling resolves courses internally.
+router.get('/', authorize(ROLES.ADMINISTRATOR), courseController.list);
 
 // Req 18, 20, 21 & 128: only an Administrator adds, updates, deletes or imports courses.
 router.post('/', authorize(ROLES.ADMINISTRATOR), courseController.create);
