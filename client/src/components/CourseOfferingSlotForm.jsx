@@ -9,23 +9,23 @@ import { DAYS, SLOT_TYPES, validateSlot } from '../utils/offeringRules'
 const emptySlot = { type: 'lecture', groupNumber: '1', day: 'Saturday', startTime: '', endTime: '', room: '', maxCapacity: '30' }
 const options = (items) => items.map((value) => ({ value, label: value[0].toUpperCase() + value.slice(1) }))
 
-function SlotFields({ value, onChange, disabled, errors = {} }) {
+function SlotFields({ value, onChange, disabled, errors = {}, prefix }) {
   const set = (key) => (event) => onChange({ ...value, [key]: event.target.value })
   return (
     <div className="offering-slot-fields">
       <div className="field-row">
-        <SelectField id="slot-type" label="Type" options={options(SLOT_TYPES)} value={value.type} onChange={set('type')} disabled={disabled} error={errors.type} />
-        <FormField id="slot-group" label="Group number" type="number" min="1" max="99" step="1" value={value.groupNumber} onChange={set('groupNumber')} disabled={disabled} error={errors.groupNumber} />
+        <SelectField id={`${prefix}-type`} label="Type" options={options(SLOT_TYPES)} value={value.type} onChange={set('type')} disabled={disabled} error={errors.type} />
+        <FormField id={`${prefix}-group`} label="Group number" type="number" min="1" max="99" step="1" value={value.groupNumber} onChange={set('groupNumber')} disabled={disabled} error={errors.groupNumber} />
       </div>
       <div className="field-row">
-        <SelectField id="slot-day" label="Day" options={options(DAYS)} value={value.day} onChange={set('day')} disabled={disabled} error={errors.day} />
-        <FormField id="slot-room" label="Room" value={value.room} onChange={set('room')} disabled={disabled} error={errors.room} />
+        <SelectField id={`${prefix}-day`} label="Day" options={options(DAYS)} value={value.day} onChange={set('day')} disabled={disabled} error={errors.day} />
+        <FormField id={`${prefix}-room`} label="Room" value={value.room} onChange={set('room')} disabled={disabled} error={errors.room} />
       </div>
       <div className="field-row">
-        <FormField id="slot-start" label="Start time" type="time" value={value.startTime} onChange={set('startTime')} disabled={disabled} error={errors.startTime} />
-        <FormField id="slot-end" label="End time" type="time" value={value.endTime} onChange={set('endTime')} disabled={disabled} error={errors.endTime} />
+        <FormField id={`${prefix}-start`} label="Start time" hint="24-hour time, for example 08:30 (8:30 AM)." type="text" placeholder="08:30" maxLength={5} autoComplete="off" value={value.startTime} onChange={set('startTime')} disabled={disabled} error={errors.startTime} />
+        <FormField id={`${prefix}-end`} label="End time" hint="24-hour time, for example 10:30 (10:30 AM)." type="text" placeholder="10:30" maxLength={5} autoComplete="off" value={value.endTime} onChange={set('endTime')} disabled={disabled} error={errors.endTime} />
       </div>
-      <FormField id="slot-capacity" label="Maximum capacity" type="number" min="1" max="1000" step="1" value={value.maxCapacity} onChange={set('maxCapacity')} disabled={disabled} error={errors.maxCapacity} />
+      <FormField id={`${prefix}-capacity`} label="Maximum capacity" type="number" min="1" max="1000" step="1" value={value.maxCapacity} onChange={set('maxCapacity')} disabled={disabled} error={errors.maxCapacity} />
       {errors.time && <p className="field-error">{errors.time}</p>}
     </div>
   )
@@ -37,29 +37,39 @@ function CourseOfferingSlotForm({ token, offering, slot, onChanged, onSessionExp
   const [errors, setErrors] = useState({})
   const [feedback, setFeedback] = useState(null)
   const [saving, setSaving] = useState(false)
+  const [hasSubmitted, setHasSubmitted] = useState(false)
+  const existing = (offering.slots ?? []).filter((item) => !slot || (item.id ?? item._id) !== (slot.id ?? slot._id))
+
+  const changeValue = (next) => {
+    setValue(next)
+    setFeedback(null)
+    if (hasSubmitted) setErrors(validateSlot(next, existing))
+  }
 
   const submit = async (event) => {
     event.preventDefault()
-    const existing = (offering.slots ?? []).filter((item) => !slot || (item.id ?? item._id) !== (slot.id ?? slot._id))
+    setHasSubmitted(true)
     const nextErrors = validateSlot(value, existing)
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length) return
     setSaving(true)
     setFeedback(null)
     try {
-     const payload = {
-  type: value.type,
-  groupNumber: Number(value.groupNumber),
-  day: value.day,
-  startTime: value.startTime,
-  endTime: value.endTime,
-  room: value.room,
-  maxCapacity: Number(value.maxCapacity),
-}
+      const payload = {
+        type: value.type,
+        groupNumber: Number(value.groupNumber),
+        day: value.day,
+        startTime: value.startTime,
+        endTime: value.endTime,
+        room: value.room,
+        maxCapacity: Number(value.maxCapacity),
+      }
       const result = editing
         ? await updateOfferingSlot(token, offering.id ?? offering._id, slot.id ?? slot._id, payload)
         : await addOfferingSlot(token, offering.id ?? offering._id, payload)
       onChanged(result.offering)
+      setHasSubmitted(false)
+      setErrors({})
       if (!editing) setValue(emptySlot)
     } catch (error) {
       if (error.status === 401) onSessionExpired(error.message)
@@ -85,8 +95,9 @@ function CourseOfferingSlotForm({ token, offering, slot, onChanged, onSessionExp
 
   return (
     <form className="form offering-slot-form" onSubmit={submit} noValidate>
+      <h3>{editing ? `Edit ${slot.type} group ${slot.groupNumber}` : 'New slot details'}</h3>
       {feedback && <Alert tone={feedback.tone}>{feedback.message}</Alert>}
-      <SlotFields value={value} onChange={setValue} disabled={saving} errors={errors} />
+      <SlotFields value={value} onChange={changeValue} disabled={saving} errors={errors} prefix={slot ? `slot-${slot.id ?? slot._id}` : 'new-slot'} />
       <div className="form-actions">
         <Button type="submit" loading={saving}>{editing ? 'Save slot' : 'Add slot'}</Button>
         {editing && <Button type="button" variant="danger" onClick={remove} disabled={saving}>Delete slot</Button>}

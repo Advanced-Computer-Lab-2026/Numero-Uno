@@ -1,4 +1,5 @@
 const { ROLES, isStudentRole } = require('../constants/roles');
+const { studentWorkflowStatus } = require('../utils/workflowRules');
 
 const STUDENT_TYPE_LABELS = Object.freeze({
   [ROLES.NORMAL_STUDENT]: 'Normal',
@@ -24,7 +25,7 @@ async function getOwnProfile(user) {
     currentSemester: user.currentSemester ?? null,
     academicStanding: user.academicStanding ?? null,
     advisor: user.advisor ? { fullName: user.advisor.fullName, email: user.advisor.email } : null,
-    scheduleStatus: user.scheduleStatus ?? null,
+    scheduleStatus: studentWorkflowStatus(user),
   };
   return profile;
 }

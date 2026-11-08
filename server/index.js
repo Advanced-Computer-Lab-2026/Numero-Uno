@@ -14,7 +14,13 @@ async function start() {
   await mongoose.connect(process.env.MONGO_URI);
   console.log('Connected to MongoDB');
 
-  app.listen(PORT, () => console.log(`Server listening on http://localhost:${PORT}`));
+  app.listen(PORT, (error) => {
+    if (error) {
+      console.error(`Failed to listen on port ${PORT}:`, error.message);
+      process.exit(1);
+    }
+    console.log(`Server listening on http://localhost:${PORT}`);
+  });
 }
 
 start().catch((err) => {

@@ -24,13 +24,10 @@ function CourseOfferingForm({ token, courses, terms, instructors, offering, onSa
   const termOptions = useMemo(() => terms.map((term) => ({ value: term.id ?? term._id, label: term.label ?? `${term.season} ${term.academicYear}` })), [terms])
 
   const toggleInstructor = (id) => setValues((current) => ({ ...current, instructors: current.instructors.includes(id) ? current.instructors.filter((item) => item !== id) : [...current.instructors, id] }))
-  const toggleGroup = (major) => setValues((current) => ({
+  const setGroup = (index, field, value) => setValues((current) => ({
     ...current,
-    eligibleGroups: current.eligibleGroups.some((group) => group.major === major)
-      ? current.eligibleGroups.filter((group) => group.major !== major)
-      : [...current.eligibleGroups, { major, semester: '' }],
+    eligibleGroups: current.eligibleGroups.map((group, i) => i === index ? { ...group, [field]: value } : group),
   }))
-  const setGroupSemester = (major, semester) => setValues((current) => ({ ...current, eligibleGroups: current.eligibleGroups.map((group) => group.major === major ? { ...group, semester } : group) }))
 
   const submit = async (event) => {
     event.preventDefault()
@@ -38,6 +35,9 @@ function CourseOfferingForm({ token, courses, terms, instructors, offering, onSa
     const groups = values.eligibleGroups.map((group) => ({ ...group, semester: Number(group.semester) }))
     if (groups.some((group) => !Number.isInteger(group.semester) || group.semester < MIN_SEMESTER || group.semester > MAX_SEMESTER)) nextErrors.eligibleGroups = `Each eligible group needs a semester from ${MIN_SEMESTER} to ${MAX_SEMESTER}.`
     if (values.instructors.length > 10) nextErrors.instructors = 'Choose no more than 10 instructors.'
+    if (new Set(groups.map((group) => `${group.major}:${group.semester}`)).size !== groups.length) {
+      nextErrors.eligibleGroups = 'Each eligible major and semester group must appear only once.'
+    }
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length) return
     setSaving(true)
@@ -60,17 +60,16 @@ function CourseOfferingForm({ token, courses, terms, instructors, offering, onSa
       <SelectField id="offering-course" label="Course" placeholder="Choose a course" options={courseOptions} value={values.course} onChange={(event) => setValues({ ...values, course: event.target.value })} error={errors.course} disabled={saving || isEdit} />
       <SelectField id="offering-term" label="Academic term" placeholder="Choose a term" options={termOptions} value={values.academicTerm} onChange={(event) => setValues({ ...values, academicTerm: event.target.value })} error={errors.academicTerm} disabled={saving || isEdit} />
 
-      <Fieldset legend="Eligible groups" hint="Select at least one major and semester group." error={errors.eligibleGroups}>
-        {MAJORS.map((major) => {
-          const group = values.eligibleGroups.find((item) => item.major === major)
-          return <div className="offering-group-row" key={major}>
-            <Checkbox id={`offering-major-${major}`} label={major} checked={Boolean(group)} onChange={() => toggleGroup(major)} disabled={saving} />
-            <FormField id={`offering-semester-${major}`} label={`Semester for ${major}`} type="number" min={MIN_SEMESTER} max={MAX_SEMESTER} step="1" value={group?.semester ?? ''} onChange={(event) => setGroupSemester(major, event.target.value)} disabled={!group || saving} />
-          </div>
-        })}
+      <Fieldset id="offering-eligible-groups" legend="Eligible groups" hint="Select at least one major and semester group." error={errors.eligibleGroups}>
+        {values.eligibleGroups.map((group, index) => <div className="offering-group-row" key={index}>
+          <SelectField id={`offering-major-${index}`} label={`Major for eligible group ${index + 1}`} options={MAJORS.map((major) => ({ value: major, label: major }))} value={group.major} onChange={(event) => setGroup(index, 'major', event.target.value)} disabled={saving} />
+          <FormField id={`offering-semester-${index}`} label={`Semester for eligible group ${index + 1}`} type="number" min={MIN_SEMESTER} max={MAX_SEMESTER} step="1" value={group.semester} onChange={(event) => setGroup(index, 'semester', event.target.value)} disabled={saving} />
+          <Button variant="secondary" disabled={saving} onClick={() => setValues((current) => ({ ...current, eligibleGroups: current.eligibleGroups.filter((_, i) => i !== index) }))}>Remove eligible group {index + 1}</Button>
+        </div>)}
+        <Button variant="secondary" disabled={saving} onClick={() => setValues((current) => ({ ...current, eligibleGroups: [...current.eligibleGroups, { major: MAJORS[0], semester: '' }] }))}>Add eligible group</Button>
       </Fieldset>
 
-      <Fieldset legend="Instructors" hint="Optional. You can select up to 10.">
+      <Fieldset id="offering-instructors" legend="Instructors" hint="Optional. You can select up to 10.">
         <div className="checkbox-row">
           {instructors.map((instructor) => {
             const id = instructor.id ?? instructor._id

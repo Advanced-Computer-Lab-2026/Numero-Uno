@@ -430,14 +430,13 @@ describe('GET /api/courses', () => {
     expect(res.body.data).toEqual({ courses: [] });
   });
 
-  it.each(OTHER_ROLES)('is readable by a %s too', async (_name, user) => {
+  it.each(OTHER_ROLES)('rejects catalogue browsing by a %s', async (_name, user) => {
     await postCourse(token, validCourse());
     const other = await createUser({ ...user });
 
     const res = await listCourses(signToken(other));
 
-    expect(res.status).toBe(200);
-    expect(res.body.data.courses).toHaveLength(1);
+    expect(res.status).toBe(403);
   });
 
   it('returns 401 without a token', async () => {

@@ -184,12 +184,7 @@ function ScheduleTemplatesPage({ token, onSessionExpired }) {
             key={`${template.id}-${template.published}`}
             token={token}
             template={template}
-            onAssigned={(count) =>
-              setView((current) => ({
-                ...current,
-                template: { ...current.template, assignedStudentCount: current.template.assignedStudentCount + count },
-              }))
-            }
+            onAssigned={(updated) => setView((current) => ({ ...current, template: updated }))}
             onSessionExpired={onSessionExpired}
           />
         </Card>

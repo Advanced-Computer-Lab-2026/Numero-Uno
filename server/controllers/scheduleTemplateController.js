@@ -8,6 +8,10 @@ async function list(req, res) {
   return ok(res, { templates: await service.listTemplates(req.query) });
 }
 
+async function availableOfferings(req, res) {
+  return ok(res, { offerings: await service.listAvailableOfferings(req.query.term) });
+}
+
 async function get(req, res) {
   return ok(res, { template: await service.getTemplate(req.params.id) });
 }
@@ -58,6 +62,7 @@ async function getEligibleSwapGroups(req, res) {
 }
 
 module.exports = {
+  availableOfferings,
   list,
   get,
   create,

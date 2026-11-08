@@ -10,6 +10,7 @@ const Course = require('../models/Course');
 const AcademicTerm = require('../models/AcademicTerm');
 const CourseOffering = require('../models/CourseOffering');
 const ScheduleTemplate = require('../models/ScheduleTemplate');
+const ScheduleAssignment = require('../models/ScheduleAssignment');
 const { ROLES } = require('../constants/roles');
 const { signToken } = require('../services/tokenService');
 
@@ -125,12 +126,24 @@ describe('course offerings (Req 22-27)', () => {
     });
 
   describe('Req 22: creating an offering', () => {
+    it.each(['assignedStudentCount', 'remainingCapacity'])('rejects a client-supplied %s', async (field) => {
+      const result = await api.post('/api/course-offerings', offeringBody({ slots: [{ ...LECTURE, [field]: 5 }] }));
+      expectRejected(result, 400, 'Student counts and remaining capacity are calculated by the system.');
+      expect(await CourseOffering.countDocuments()).toBe(0);
+    });
+
+    it('accepts several eligible semesters of the same major', async () => {
+      const offering = await createOffering({ eligibleGroups: [{ major: 'CS', semester: 3 }, { major: 'CS', semester: 5 }] });
+      expect(offering.eligibleGroups).toHaveLength(2);
+    });
+
     it('creates an unpublished offering with its slots and no assigned students', async () => {
       const offering = await createOffering();
 
-      expect(offering).toMatchObject({ course: course.id, academicTerm: winter.id, published: false });
+      expect(offering).toMatchObject({ course: { _id: course.id, code: course.code }, academicTerm: { _id: winter.id, label: 'Winter 2026/2027' }, published: false });
       expect(offering.slots).toHaveLength(2);
       expect(offering.slots.map((s) => s.assignedStudentCount)).toEqual([0, 0]);
+      expect(offering.slots.map((s) => s.remainingCapacity)).toEqual([100, 25]);
       expect(await CourseOffering.countDocuments()).toBe(1);
     });
 
@@ -223,13 +236,12 @@ describe('course offerings (Req 22-27)', () => {
       expect(res.body.data.offerings[0].academicTerm).toMatchObject({ season: 'Winter', academicYear: '2026/2027' });
     });
 
-    it('shows other roles only published offerings, and hides unpublished ones as not found', async () => {
-      const coordinator = as(await createUser(OTHER_ROLES[0][1]));
+    it.each(OTHER_ROLES)('blocks a %s from the Administrator offering browser', async (_name, user) => {
+      const other = as(await createUser(user));
 
-      const list = await coordinator.get(`/api/course-offerings?term=${winter.id}`);
-      expect(list.body.data.offerings.map((o) => o.course.code)).toEqual(['CSEN 202']);
-      expect((await coordinator.get(`/api/course-offerings/${published._id}`)).status).toBe(200);
-      expectRejected(await coordinator.get(`/api/course-offerings/${draft._id}`), 404, 'Course offering not found.');
+      expect((await other.get(`/api/course-offerings?term=${winter.id}`)).status).toBe(403);
+      expect((await other.get(`/api/course-offerings/${published._id}`)).status).toBe(403);
+      expect((await other.get(`/api/course-offerings/${draft._id}`)).status).toBe(403);
     });
 
     it('opens one offering with all its slots', async () => {
@@ -256,6 +268,32 @@ describe('course offerings (Req 22-27)', () => {
 
     beforeEach(async () => {
       offering = await createOffering();
+    });
+
+    it('rejects changing the type of a group referenced by a template', async () => {
+      await createTemplate(offering);
+      const result = await api.patch(`/api/course-offerings/${offering._id}/slots/${offering.slots[0]._id}`, { type: 'lab' });
+      expect(result.status).toBe(409);
+      expect((await CourseOffering.findById(offering._id)).slots[0].type).toBe('lecture');
+    });
+
+    it('rejects excluding the major/semester of a template that uses the offering', async () => {
+      await createTemplate(offering);
+      const result = await api.patch(`/api/course-offerings/${offering._id}`, { eligibleGroups: [{ major: 'DMET', semester: 3 }] });
+      expect(result.status).toBe(409);
+      expect((await CourseOffering.findById(offering._id)).eligibleGroups[0].major).toBe('CS');
+    });
+
+    it('rejects a slot change that clashes with a different course in an existing template', async () => {
+      const otherCourse = await createCourse({ code: 'CSEN 302', name: 'Other course' });
+      const other = await createOffering({ course: otherCourse.id, slots: [{ ...LECTURE, day: 'Wednesday', room: 'R99' }] });
+      const template = await createTemplate(offering);
+      template.entries.push({ offering: other._id, lectureSlot: other.slots[0]._id });
+      await template.save();
+      const result = await api.patch(`/api/course-offerings/${offering._id}/slots/${offering.slots[0]._id}`, { day: 'Wednesday' });
+      expect(result.status).toBe(409);
+      expect(result.body.error).toMatch(/clash/);
+      expect((await CourseOffering.findById(offering._id)).slots[0].day).toBe('Sunday');
     });
 
     it('updates instructors and eligible groups', async () => {
@@ -390,6 +428,23 @@ describe('course offerings (Req 22-27)', () => {
   });
 
   describe('Req 27: publishing and unpublishing', () => {
+    it('blocks an entire term when any offering has assigned seats, even without a template', async () => {
+      await CourseOffering.updateOne({ _id: offering._id }, { published: true, 'slots.0.assignedStudentCount': 1 });
+      const result = await api.post('/api/course-offerings/publish', { academicTerm: winter.id, published: false });
+      expect(result.status).toBe(409);
+      expect((await CourseOffering.findById(offering._id)).published).toBe(true);
+    });
+
+    it('blocks unpublishing a draft template with an existing processed assignment', async () => {
+      await CourseOffering.updateOne({ _id: offering._id }, { published: true });
+      const template = await createTemplate(offering);
+      const student = await createUser(OTHER_ROLES[2][1]);
+      await ScheduleAssignment.create({ student: student._id, template: template._id, academicTerm: winter._id, assignedBy: admin._id });
+      const result = await api.post('/api/course-offerings/publish', { academicTerm: winter.id, published: false });
+      expect(result.status).toBe(409);
+      expect((await CourseOffering.findById(offering._id)).published).toBe(true);
+    });
+
     let offering;
 
     beforeEach(async () => {

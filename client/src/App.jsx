@@ -70,7 +70,7 @@ function App() {
       {page === 'courses' && session.user.role === 'administrator' && (
         <CoursesPage token={session.token} onSessionExpired={handleSessionExpired} />
       )}
-      {page === 'course-offerings' && (
+      {page === 'course-offerings' && session.user.role === 'administrator' && (
         <CourseOfferingsPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
       )}
       {page === 'account-management' && session.user.role === 'administrator' && (

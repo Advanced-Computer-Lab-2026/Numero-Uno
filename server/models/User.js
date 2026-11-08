@@ -43,6 +43,16 @@ const userSchema = new mongoose.Schema(
     studyGroup: { type: String, trim: true },
     enrollmentStatus: { type: String, trim: true },
     advisor: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    // Req 14: append assignment transitions; never replace prior Advisor history on reassignment.
+    advisorHistory: {
+      type: [new mongoose.Schema({
+        previousAdvisor: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+        advisor: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+        changedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+        changedAt: { type: Date, required: true },
+      }, { _id: false })],
+      default: [],
+    },
     // Whether an Advisor account currently participates in the advising system. This is intentionally
     // separate from isActive: removing an advisor must preserve their account and history, not block
     // their GUC-platform login altogether (Req 11–13).

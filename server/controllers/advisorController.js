@@ -35,7 +35,7 @@ async function remove(req, res, next) {
 
 async function assign(req, res, next) {
   try {
-    return ok(res, { student: await advisorService.assignAdvisorToStudent(req.params.id, req.body?.advisorId) });
+    return ok(res, { student: await advisorService.assignAdvisorToStudent(req.params.id, req.body?.advisorId, req.user) });
   } catch (error) {
     next(error);
   }
