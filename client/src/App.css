@@ -1,15 +1,7 @@
 :root {
-  --error: #b42318;
-  --error-bg: #fef3f2;
-  --error-border: #fda29b;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --error: #fda29b;
-    --error-bg: rgba(180, 35, 24, 0.18);
-    --error-border: rgba(253, 162, 155, 0.5);
-  }
+  --error: #b91c1c;
+  --error-bg: #fef2f2;
+  --error-border: #fca5a5;
 }
 
 .page {
@@ -23,18 +15,18 @@
 .card {
   width: 100%;
   max-width: 420px;
-  padding: 32px 28px;
+  padding: 24px;
+  background: var(--bg);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 8px;
   box-shadow: var(--shadow);
   box-sizing: border-box;
   text-align: left;
 
   h1 {
     margin: 0 0 8px;
-    font-size: 28px;
-    line-height: 1.2; /* the inherited 145% line height is fixed at the 18px root size: too tight for a 2-line title */
-    letter-spacing: -0.6px;
+    font-size: 22px;
+    line-height: 1.3;
   }
 }
 
@@ -54,18 +46,18 @@
   gap: 6px;
 
   label {
-    font-size: 15px;
+    font-size: 14px;
     font-weight: 500;
     color: var(--text-h);
   }
 
   input {
     font: inherit;
-    padding: 10px 12px;
+    padding: 8px 12px;
     color: var(--text-h);
     background: var(--bg);
     border: 1px solid var(--input-border);
-    border-radius: 8px;
+    border-radius: 6px;
 
     &:focus-visible {
       outline: 2px solid var(--accent);
@@ -100,15 +92,16 @@
 .button {
   font: inherit;
   font-weight: 500;
-  padding: 11px 16px;
+  padding: 8px 16px;
   color: var(--on-accent);
   background: var(--button-bg);
-  border: 2px solid transparent;
-  border-radius: 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
   cursor: pointer;
 
-  &:hover:not(:disabled) {
-    border-color: var(--accent-border);
+  /* Only the filled (primary) button darkens; the other variants set their own hover in ui.css. */
+  &:not(.button-secondary, .button-destructive, .button-link):hover:not(:disabled) {
+    background: var(--button-bg-hover);
   }
   &:focus-visible {
     outline: 2px solid var(--accent);
@@ -156,9 +149,39 @@
 }
 
 .app-header-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   font-weight: 600;
   color: var(--sidebar-text-strong);
   white-space: nowrap;
+
+  .nav-icon {
+    width: 24px;
+    height: 24px;
+    color: #93c5fd;
+  }
+}
+
+/* Sidebar link icons: muted until the link is hovered or current, then they take the link's colour. */
+.app-header .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.app-nav .button.button-link {
+  justify-content: flex-start;
+
+  .nav-icon {
+    flex-shrink: 0;
+    opacity: 0.75;
+  }
+  &:hover .nav-icon,
+  &[aria-current='page'] .nav-icon {
+    opacity: 1;
+  }
 }
 
 .app-nav {
@@ -218,27 +241,130 @@
   }
 }
 
-.app-header-name {
+/* Top bar above the page: where you are on the left, Notifications and the signed-in user on the right. */
+.app-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 56px;
+  padding: 8px 24px;
+  box-sizing: border-box;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+
+.app-topbar-title {
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.app-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.app-topbar-icon,
+.app-topbar-profile {
+  display: inline-flex;
+  align-items: center;
+  font: inherit;
+  color: var(--text);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--text-h);
+    background: var(--code-bg);
+  }
+  &[aria-current='page'] {
+    color: var(--accent);
+    background: var(--accent-bg);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+.app-topbar-icon {
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+}
+
+.app-topbar-profile {
+  gap: 10px;
+  min-width: 0;
+  padding: 4px 12px 4px 4px;
+  border-radius: 999px;
+}
+
+.app-avatar {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-bg);
+  border-radius: 50%;
+}
+
+.app-topbar-name {
   overflow: hidden;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-h);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* Wide screens: the bar becomes a fixed-width sidebar beside the page, which keeps the rest of the width. */
+@media (max-width: 480px) {
+  .app-topbar {
+    padding: 8px 16px;
+  }
+  .app-topbar-name {
+    display: none; /* the avatar is enough on a phone */
+  }
+}
+
+/* Wide screens: a fixed-width sidebar on the left, the top bar and the page beside it. */
 @media (min-width: 900px) {
   #root:has(> .app-header) {
-    flex-direction: row;
+    display: grid;
+    grid-template-columns: 240px minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
 
-    > :not(.app-header) {
-      flex: 1;
+    > :not(.app-header, .app-topbar) {
+      grid-column: 2;
+      grid-row: 2;
       min-width: 0;
     }
+  }
+
+  .app-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    grid-column: 2;
+    grid-row: 1;
   }
 
   .app-header {
     position: sticky;
     top: 0;
-    flex: 0 0 240px;
+    grid-column: 1;
+    grid-row: 1 / -1;
+    align-self: start;
     flex-direction: column;
     flex-wrap: nowrap;
     align-items: stretch;
@@ -530,6 +656,9 @@
 /* Req 10: account management needs a horizontal scroll on narrow screens, not a squeezed table. */
 .account-table-wrap {
   overflow-x: auto;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
 }
 
 .account-table {
@@ -539,18 +668,22 @@
 
   th,
   td {
-    padding: 12px;
+    padding: 10px 12px;
     text-align: left;
     vertical-align: middle;
     border-top: 1px solid var(--border);
   }
 
   thead th {
-    padding-top: 0;
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 500;
     color: var(--text);
+    background: var(--surface-muted);
     border-top: 0;
+  }
+
+  tbody tr:hover {
+    background: var(--surface-muted);
   }
 
   tbody th {
@@ -1071,19 +1204,13 @@
   }
 
   .wallet-amount-success {
-    color: #2e7d4f;
+    color: var(--success);
     font-weight: 600;
   }
 
   .wallet-amount-error {
     color: var(--error);
     font-weight: 600;
-  }
-}
-
-@media (prefers-color-scheme: dark) {
-  .wallet-table .wallet-amount-success {
-    color: #6ce9a6;
   }
 }
 
@@ -1118,19 +1245,20 @@
 /* Req 61: why a course is a mandatory-course candidate. */
 .status-badge {
   display: inline-block;
-  padding: 2px 8px;
+  padding: 2px 10px;
   border-radius: 999px;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 500;
-  border: 1px solid currentColor;
 }
 
 .status-failed {
-  color: var(--error);
+  color: #991b1b;
+  background: #fee2e2;
 }
 
 .status-unattended {
   color: var(--warning);
+  background: var(--warning-bg);
 }
 
 /* Req 57: one ranked preference per row: rank, its fields, then move/remove buttons. */
