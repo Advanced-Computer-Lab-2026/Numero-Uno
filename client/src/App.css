@@ -1396,11 +1396,163 @@
   font-size: 17px;
 }
 
+/* Signed-out screens (log in, request a code, set a new password): no card, just the logo, a centred title and
+   the form on a plain white page, centred in the window so nothing scrolls. */
+:root:has(.login-page) {
+  background: var(--bg);
+}
+
+.page.login-page {
+  min-height: 100svh;
+  box-sizing: border-box;
+  padding: 24px;
+}
+
+.login-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  max-width: 560px;
+  font-size: 18px;
+  text-align: center;
+
+  > .form,
+  > .message {
+    box-sizing: border-box;
+    width: 100%;
+    text-align: left;
+  }
+
+  > .message {
+    margin: 0 0 16px;
+  }
+
+  h2 {
+    margin: 0 0 10px;
+    font-size: 48px;
+    line-height: 1.15;
+    letter-spacing: -0.5px;
+
+    &:focus {
+      outline: none; /* focused from code when the view changes, so screen readers start here; not a control */
+    }
+  }
+
+  .subtitle {
+    margin-bottom: 40px;
+    font-size: 20px;
+  }
+
+  .form {
+    gap: 18px;
+  }
+
+  .field label {
+    font-size: 17px;
+  }
+
+  .input,
+  .field input {
+    height: 62px;
+    box-sizing: border-box;
+    padding: 0 20px;
+    font-size: 19px;
+    border-radius: 12px;
+  }
+
+  .button:not(.button-link) {
+    height: 62px;
+    font-size: 19px;
+    border-radius: 12px;
+  }
+
+  .button.button-link,
+  .field-hint,
+  .field-error,
+  .message {
+    font-size: 17px;
+  }
+}
+
+/* The login inputs show their name as a placeholder, so their labels are kept for screen readers only. The reset
+   screens keep visible labels: their fields (code, new password, confirm) need them. */
+.login-panel label[for='email'],
+.login-panel label[for='password'] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.login-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 84px;
+  height: 84px;
+  margin-bottom: 18px;
+  color: #ffffff;
+  background: var(--button-bg);
+  border-radius: 22px;
+
+  .nav-icon {
+    width: 46px;
+    height: 46px;
+  }
+}
+
+.login-panel h1.login-app-name {
+  margin: 0 0 24px;
+  font-size: 17px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+/* "Forgot password?" sits under the password field, on the right. */
+.login-forgot {
+  margin: -6px 0 4px;
+  text-align: right;
+
+  .button.button-link {
+    padding: 4px 0;
+    color: var(--text-h);
+    font-size: 17px;
+  }
+}
+
+@media (max-width: 480px) {
+  .page.login-page {
+    padding: 16px;
+  }
+
+  .login-panel h2 {
+    font-size: 34px;
+  }
+
+  .login-panel .subtitle {
+    margin-bottom: 28px;
+    font-size: 17px;
+  }
+
+  .login-logo {
+    width: 68px;
+    height: 68px;
+  }
+}
+
 /* Req 49: printing My schedule shows the schedule only, not the header or the buttons. */
 @media print {
   .app-header,
   .no-print {
     display: none !important;
+  }
+
+  /* With the sidebar hidden, the page takes the full sheet instead of staying in the sidebar layout's column. */
+  #root:has(> .app-header) {
+    display: block;
   }
 
   .schedule-print {
