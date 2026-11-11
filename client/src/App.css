@@ -120,52 +120,73 @@
   }
 }
 
-/* Header shown on every signed-in screen. */
+/* Navigation shown on every signed-in screen: a navy sidebar on the left on wide screens, a navy bar across
+   the top on narrow ones. Layout only: AppHeader's markup, links and Log out are unchanged. The class stays
+   .app-header so the print rule further down still hides it. */
+#root:has(> .app-header) {
+  width: 100%;
+  border-inline: 0;
+}
+
 .app-header {
+  --sidebar-bg: #0f172a;
+  --sidebar-text: #cbd5e1;
+  --sidebar-text-strong: #ffffff;
+  --sidebar-hover: rgba(255, 255, 255, 0.08);
+  --sidebar-active: #1d4ed8;
+  --sidebar-divider: rgba(255, 255, 255, 0.12);
+
   display: flex;
-  flex-wrap: wrap; /* when an administrator's links don't fit, the name and Log out move to a second row */
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px 16px;
-  padding: 12px 24px;
-  border-bottom: 1px solid var(--border);
+  padding: 12px 16px;
+  color: var(--sidebar-text);
+  background: var(--sidebar-bg);
   text-align: left;
 }
 
 .app-header-main {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px 24px;
   min-width: 0;
 }
 
 .app-header-title {
-  font-weight: 500;
-  color: var(--text-h);
+  font-weight: 600;
+  color: var(--sidebar-text-strong);
   white-space: nowrap;
 }
 
 .app-nav {
   display: flex;
-  flex-wrap: wrap; /* an administrator's extra links must not push the header off a phone screen */
-  gap: 8px;
+  flex-wrap: wrap; /* an administrator's extra links must not push the bar off a phone screen */
+  gap: 4px;
 
-  /* Links look like plain text until hovered; the current page is marked with weight and underline. */
+  /* Links look like plain text until hovered; the current page is a solid blue item. */
   .button.button-link {
-    padding: 4px 8px;
-    color: var(--text);
+    padding: 6px 10px;
+    color: var(--sidebar-text);
     font-size: 15px;
+    text-align: left;
     text-decoration: none;
+    border-radius: 6px;
 
     &:hover:not(:disabled) {
-      color: var(--text-h);
+      color: var(--sidebar-text-strong);
+      background: var(--sidebar-hover);
+      text-decoration: none;
     }
     &[aria-current='page'] {
-      color: var(--text-h);
-      text-decoration: underline;
-      text-decoration-color: var(--accent);
-      text-decoration-thickness: 2px;
-      text-underline-offset: 6px;
+      color: var(--sidebar-text-strong);
+      background: var(--sidebar-active);
+    }
+    &:focus-visible {
+      outline: 2px solid #93c5fd;
+      outline-offset: 1px;
     }
   }
 }
@@ -181,6 +202,20 @@
     flex-shrink: 0;
     white-space: nowrap;
   }
+
+  /* Log out sits on the navy background, so it gets light text and a light outline. */
+  .button.button-secondary {
+    color: var(--sidebar-text-strong);
+    border-color: var(--sidebar-divider);
+
+    &:hover:not(:disabled) {
+      background: var(--sidebar-hover);
+      border-color: var(--sidebar-text);
+    }
+    &:focus-visible {
+      outline: 2px solid #93c5fd;
+    }
+  }
 }
 
 .app-header-name {
@@ -189,15 +224,69 @@
   white-space: nowrap;
 }
 
-@media (max-width: 600px) {
-  .app-header {
-    padding: 12px 16px;
+/* Wide screens: the bar becomes a fixed-width sidebar beside the page, which keeps the rest of the width. */
+@media (min-width: 900px) {
+  #root:has(> .app-header) {
+    flex-direction: row;
+
+    > :not(.app-header) {
+      flex: 1;
+      min-width: 0;
+    }
   }
+
+  .app-header {
+    position: sticky;
+    top: 0;
+    flex: 0 0 240px;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 16px;
+    box-sizing: border-box;
+    height: 100svh;
+    padding: 20px 12px;
+    overflow-y: auto;
+  }
+
+  .app-header-main {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 20px;
+  }
+
+  .app-header-title {
+    padding: 0 10px;
+    white-space: normal; /* the full app name wraps instead of widening the sidebar */
+  }
+
+  .app-nav {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: 2px;
+
+    .button.button-link {
+      width: 100%;
+      padding: 8px 10px;
+    }
+  }
+
+  /* The signed-in user and Log out sit at the bottom of the sidebar. */
+  .app-header-user {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    margin: auto 0 0;
+    padding: 16px 10px 0;
+    border-top: 1px solid var(--sidebar-divider);
+  }
+}
+
+@media (max-width: 600px) {
   .app-header-title {
     display: none; /* the links, the user's name and Log out matter more than the app name on a phone */
-  }
-  .app-header {
-    flex-wrap: wrap;
   }
   /* The links and the user's name don't fit side by side on a narrow phone; the user row drops below. */
   .app-header-user {
