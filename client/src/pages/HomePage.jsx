@@ -1,24 +1,38 @@
 import Badge from '../components/ui/Badge'
-import Card from '../components/ui/Card'
+import { initials } from '../utils/initials'
 import { roleLabel } from '../utils/roles'
 
-// Placeholder landing page after login. Later requirements (notifications, ...)
-// add their navigation here.
+const today = () =>
+  new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+
+// Landing page after login: a wide welcome panel with the signed-in account. The sidebar is the way to every page.
 function HomePage({ user }) {
   return (
-    <main className="page page-top">
-      <Card wide>
-        <h1>Welcome, {user.fullName}</h1>
-        <p className="subtitle">You are logged in.</p>
-        <dl className="details">
-          <dt>GUC email</dt>
-          <dd>{user.email}</dd>
-          <dt>Role</dt>
-          <dd>
-            <Badge tone="accent">{roleLabel(user.role)}</Badge>
-          </dd>
+    <main className="page page-top home-page">
+      <section className="home-panel">
+        <span className="home-avatar" aria-hidden="true">
+          {initials(user.fullName)}
+        </span>
+
+        <div className="home-welcome">
+          <p className="home-date">{today()}</p>
+          <h1>Welcome, {user.fullName}</h1>
+          <p className="home-subtitle">Choose a page from the menu to get started.</p>
+        </div>
+
+        <dl className="home-account">
+          <div>
+            <dt>GUC email</dt>
+            <dd>{user.email}</dd>
+          </div>
+          <div>
+            <dt>Role</dt>
+            <dd>
+              <Badge tone="accent">{roleLabel(user.role)}</Badge>
+            </dd>
+          </div>
         </dl>
-      </Card>
+      </section>
     </main>
   )
 }

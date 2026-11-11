@@ -1,5 +1,6 @@
 import NavIcon from './NavIcon'
 import Button from './ui/Button'
+import { initials } from '../utils/initials'
 
 // `roles` limits a link to those roles (the server enforces the same rule); links without it are for everyone.
 const NAV_ITEMS = [
@@ -21,15 +22,6 @@ const NAV_ITEMS = [
   { page: 'profile', label: 'My profile' },
   { page: 'course-offerings', label: 'Course offerings', roles: ['administrator'] },
 ]
-
-// Avatar letters: the first letters of the first two words, skipping titles such as "Dr.".
-const initials = (fullName = '') =>
-  fullName
-    .split(/\s+/)
-    .filter((word) => word && !word.endsWith('.'))
-    .slice(0, 2)
-    .map((word) => word[0].toUpperCase())
-    .join('')
 
 // Pages reached from the top bar's bell and avatar instead of a sidebar link.
 const TOP_BAR_PAGES = ['notifications', 'profile']

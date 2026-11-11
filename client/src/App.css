@@ -247,8 +247,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  min-height: 56px;
-  padding: 8px 24px;
+  min-height: 64px;
+  padding: 8px 32px;
   box-sizing: border-box;
   background: var(--bg);
   border-bottom: 1px solid var(--border);
@@ -256,6 +256,7 @@
 }
 
 .app-topbar-title {
+  font-size: 20px;
   font-weight: 600;
   color: var(--text-h);
 }
@@ -1394,6 +1395,115 @@
 .schedule-swap-group h3 {
   margin: 20px 0 8px;
   font-size: 17px;
+}
+
+/* Home: one wide welcome panel across the page: the user's initials, a large greeting, and their account. */
+.page.page-top.home-page {
+  padding: 40px 32px;
+}
+
+.home-panel {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 32px;
+  align-items: center;
+  width: 100%;
+  max-width: 1200px;
+  box-sizing: border-box;
+  padding: 40px 44px;
+  text-align: left;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+
+.home-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 96px;
+  height: 96px;
+  font-size: 34px;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-bg);
+  border-radius: 50%;
+}
+
+.home-date {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--accent);
+}
+
+.home-welcome h1 {
+  margin: 0 0 8px;
+  font-size: 36px;
+  line-height: 1.2;
+  letter-spacing: -0.4px;
+}
+
+.home-subtitle {
+  font-size: 17px;
+}
+
+.home-account {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0;
+  padding-left: 32px;
+  border-left: 1px solid var(--border);
+
+  dt {
+    font-size: 13px;
+  }
+  dd {
+    margin: 4px 0 0;
+    font-size: 17px;
+    font-weight: 500;
+    color: var(--text-h);
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 1000px) {
+  .home-panel {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .home-account {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 16px 48px;
+    padding: 24px 0 0;
+    border-top: 1px solid var(--border);
+    border-left: 0;
+  }
+}
+
+@media (max-width: 600px) {
+  .page.page-top.home-page {
+    padding: 24px 16px;
+  }
+
+  .home-panel {
+    grid-template-columns: 1fr;
+    gap: 20px;
+    padding: 28px 22px;
+  }
+
+  .home-avatar {
+    width: 64px;
+    height: 64px;
+    font-size: 24px;
+  }
+
+  .home-welcome h1 {
+    font-size: 26px;
+  }
 }
 
 /* Signed-out screens (log in, request a code, set a new password): no card, just the logo, a centred title and
