@@ -13,8 +13,13 @@ async function create(req, res) {
   return ok(res, { plan: await service.createPlan(req.user, req.body) }, 201);
 }
 
+// Req 106
+async function listMyDrafts(req, res) {
+  return ok(res, { plans: await service.listMyDrafts(req.user) });
+}
+
 async function get(req, res) {
   return ok(res, { plan: await service.getPlan(req.user, req.params.id) });
 }
 
-module.exports = { planningOptions, create, get };
+module.exports = { planningOptions, create, listMyDrafts, get };

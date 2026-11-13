@@ -196,13 +196,14 @@ async function getPlanningOptions(advisor, studentId) {
   };
 }
 
-// Req 103: create a graduation plan that assigns every remaining course to one of the next three terms.
+// Req 103, 106: create a graduation plan. It is saved as the Advisor's private draft, which may still be
+// unfinished: every placement must be valid, but courses may be left unassigned until submission (Req 107).
 async function createPlan(advisor, { studentId, terms } = {}) {
   const student = await findOwnStudent(advisor, studentId);
   if (await GraduationPlan.exists({ student: student._id })) {
     throw new AppError(409, 'This student already has a graduation plan.');
   }
-  const checked = await checkedTerms(terms, student, { requireComplete: true });
+  const checked = await checkedTerms(terms, student, { requireComplete: false });
   try {
     const plan = await GraduationPlan.create({ student: student._id, createdBy: advisor._id, terms: checked });
     return describePlan(plan);
@@ -212,7 +213,30 @@ async function createPlan(advisor, { studentId, terms } = {}) {
   }
 }
 
-// A plan the user may open. Anyone else gets "not found", so a plan's existence is not revealed.
+// The row shown in a list of plans.
+const toListItem = (plan) => ({
+  id: plan.id,
+  status: plan.status,
+  student: personDto(plan.student),
+  advisor: personDto(plan.createdBy),
+  totalCreditHours: plan.terms.reduce(
+    (sum, term) => sum + term.courses.filter(Boolean).reduce((hours, course) => hours + course.creditHours, 0),
+    0,
+  ),
+  createdAt: plan.createdAt,
+  updatedAt: plan.updatedAt,
+});
+
+// Req 106: the Advisor's own private drafts, most recently changed first. Nobody else ever sees them.
+async function listMyDrafts(advisor) {
+  const plans = await GraduationPlan.find({ createdBy: advisor._id, status: PLAN_STATUSES.DRAFT })
+    .populate(PLAN_POPULATE)
+    .sort({ updatedAt: -1 });
+  return plans.map(toListItem);
+}
+
+// A plan the user may open. A draft is private to its creating Advisor (Req 106); anyone else gets "not found",
+// so even its existence is not revealed.
 async function findVisiblePlan(user, id) {
   const plan = isId(id) ? await GraduationPlan.findById(id) : null;
   if (!plan || idOf(plan.createdBy) !== user.id) throw new AppError(404, 'Graduation plan not found.');
@@ -223,4 +247,4 @@ async function getPlan(user, id) {
   return describePlan(await findVisiblePlan(user, id));
 }
 
-module.exports = { getPlanningOptions, createPlan, getPlan, checkedTerms, describePlan, findOwnStudent };
+module.exports = { getPlanningOptions, createPlan, listMyDrafts, getPlan, toListItem, PLAN_POPULATE, checkedTerms, describePlan, findOwnStudent };

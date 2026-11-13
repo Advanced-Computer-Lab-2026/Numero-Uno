@@ -10,6 +10,8 @@ router.use(authenticate);
 // Req 103: Advisors plan for their assigned advising students.
 router.get('/planning/:studentId', authorize(ROLES.ADVISOR), controller.planningOptions);
 router.post('/', authorize(ROLES.ADVISOR), controller.create);
+// Req 106: an Advisor's private drafts.
+router.get('/drafts', authorize(ROLES.ADVISOR), controller.listMyDrafts);
 router.get('/:id', authorize(ROLES.ADVISOR), controller.get);
 
 module.exports = router;
