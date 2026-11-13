@@ -16,6 +16,7 @@ import ScheduleTemplatesPage from './pages/ScheduleTemplatesPage'
 import StudentsDirectoryPage from './pages/StudentsDirectoryPage'
 import TermsPage from './pages/TermsPage'
 import WalletPage from './pages/WalletPage'
+import GraduationPlansPage from './pages/GraduationPlansPage'
 import CourseOfferingsPage from './pages/CourseOfferingsPage'
 import TranscriptPage from './pages/TranscriptPage'
 import AcademicRecordsPage from './pages/AcademicRecordsPage'
@@ -118,6 +119,10 @@ function App() {
       {/* Req 123-126 */}
       {page === 'schedule-activity' && ['coordinator', 'administrator'].includes(session.user.role) && (
         <ScheduleActivityPage token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {/* Req 103 */}
+      {page === 'graduation-plans' && session.user.role === 'advisor' && (
+        <GraduationPlansPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
       )}
       {page === 'home' && <HomePage user={session.user} />}
     </>
