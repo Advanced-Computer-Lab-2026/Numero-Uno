@@ -161,4 +161,50 @@ describe('graduation plans (Req 103)', () => {
     expect(await inMain().findByRole('heading', { name: 'Plan for Mariam Mine' })).toBeInTheDocument()
     expect(inMain().getByText('Not yet assigned: CSEN 902.')).toBeInTheDocument()
   })
+
+  it('edits my draft and saves the changes (Req 104)', async () => {
+    let sent
+    mockApi({
+      ...studentsRoute,
+      'GET /graduation-plans/drafts': ok({
+        plans: [{ id: 'p1', status: 'draft', student, advisor: savedPlan.advisor, totalCreditHours: 14, updatedAt: '2026-11-01T10:00:00Z' }],
+      }),
+      'GET /graduation-plans/p1': ok({ plan: savedPlan }),
+      'GET /graduation-plans/planning/s1': ok({ ...options, hasPlan: true, existingPlanId: 'p1' }),
+      'PATCH /graduation-plans/p1': (body) => {
+        sent = body
+        return ok({ plan: { ...savedPlan, terms: [savedPlan.terms[0], { ...savedPlan.terms[1], courses: [csen902], creditHours: 8 }, { ...savedPlan.terms[2], courses: [], creditHours: 0 }] } })
+      },
+    })
+    seedSession({ user: advisorUser })
+    render(<App />)
+    await openPage()
+    await userEvent.click(await inMain().findByRole('button', { name: 'Open the draft for Mariam Mine' }))
+    await userEvent.click(await inMain().findByRole('button', { name: 'Edit draft' }))
+
+    const select = await inMain().findByLabelText('Term for CSEN 902')
+    expect(select).toHaveValue('Winter 2027/2028')
+    await userEvent.selectOptions(select, 'Summer 2026/2027')
+    await userEvent.click(inMain().getByRole('button', { name: 'Save changes' }))
+
+    expect(sent.terms[1]).toEqual({ season: 'Summer', academicYear: '2026/2027', courses: ['c2'] })
+    expect(await inMain().findByText('Draft updated.')).toBeInTheDocument()
+    expect(within(inMain().getByRole('region', { name: 'Summer 2026/2027' })).getByText('CSEN 902')).toBeInTheDocument()
+  })
+
+  it('offers no edit for a plan that is no longer a draft (Req 104)', async () => {
+    mockApi({
+      ...studentsRoute,
+      'GET /graduation-plans/drafts': ok({
+        plans: [{ id: 'p1', status: 'draft', student, advisor: savedPlan.advisor, totalCreditHours: 14, updatedAt: '2026-11-01T10:00:00Z' }],
+      }),
+      'GET /graduation-plans/p1': ok({ plan: { ...savedPlan, status: 'submitted' } }),
+    })
+    seedSession({ user: advisorUser })
+    render(<App />)
+    await openPage()
+    await userEvent.click(await inMain().findByRole('button', { name: 'Open the draft for Mariam Mine' }))
+    expect(await inMain().findByText('Submitted')).toBeInTheDocument()
+    expect(inMain().queryByRole('button', { name: 'Edit draft' })).not.toBeInTheDocument()
+  })
 })
