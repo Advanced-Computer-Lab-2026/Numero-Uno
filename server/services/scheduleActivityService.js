@@ -83,6 +83,44 @@ async function record({ student, action, scheduleVersion, staff, reason }, { ses
 const recordProcessed = (details, options) => record({ ...details, action: ACTIVITY_ACTIONS.PROCESSED }, options);
 const recordReopened = (details, options) => record({ ...details, action: ACTIVITY_ACTIONS.REOPENED }, options);
 
+// ---- Filtering (Req 124) ---------------------------------------------------------------------------
+
+const DAY_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
+// A date from the query string: a full date and time (what the page sends, so a "day" is the day in the
+// viewer's own time zone), or a plain YYYY-MM-DD, read as the start (`from`) or the end (`to`) of that UTC day.
+function parseDate(value, label, { endOfDay = false } = {}) {
+  if (typeof value !== 'string') throw new AppError(400, `The "${label}" date is not a valid date.`);
+  const date = new Date(DAY_ONLY.test(value) && endOfDay ? `${value}T23:59:59.999Z` : value);
+  if (Number.isNaN(date.getTime())) throw new AppError(400, `The "${label}" date is not a valid date.`);
+  return date;
+}
+
+// Turns ?action=&from=&to= into a database filter. A missing or empty value means "do not filter by this";
+// anything else that is not understood is refused rather than silently ignored, so a filter never
+// quietly shows more than was asked for.
+function parseFilters(query = {}) {
+  const filter = {};
+  const given = (value) => value !== undefined && value !== '';
+
+  if (given(query.action)) {
+    if (!Object.values(ACTIVITY_ACTIONS).includes(query.action)) {
+      throw new AppError(400, 'Action type must be "processed" or "reopened".');
+    }
+    filter.action = query.action;
+  }
+
+  const from = given(query.from) ? parseDate(query.from, 'from') : null;
+  const to = given(query.to) ? parseDate(query.to, 'to', { endOfDay: true }) : null;
+  if (from && to && from > to) throw new AppError(400, 'The "from" date must not be after the "to" date.');
+  if (from || to) {
+    filter.createdAt = {};
+    if (from) filter.createdAt.$gte = from;
+    if (to) filter.createdAt.$lte = to;
+  }
+  return filter;
+}
+
 // ---- Reading (Req 123) -----------------------------------------------------------------------------
 
 async function list(filter) {
@@ -93,18 +131,19 @@ async function list(filter) {
   return { entries: entries.map(toDto), total };
 }
 
-// The global history page: every advising student's entries, newest first.
-const listAll = () => list({});
+// The global history page: every advising student's entries, newest first, narrowed by the filters.
+const listAll = async (query) => list(parseFilters(query));
 
 // From a selected student's details: only that student's entries. Only Advising Students have an
 // advising schedule, so any other id (a normal student, a staff account, a made-up id) is "not found".
-async function listForStudent(studentId) {
+async function listForStudent(studentId, query) {
+  const filters = parseFilters(query);
   const student = isId(studentId)
     ? await User.findOne({ _id: studentId, role: ROLES.ADVISING_STUDENT }).select('fullName studentId')
     : null;
   if (!student) throw new AppError(404, 'Advising student not found.');
 
-  const history = await list({ student: student._id });
+  const history = await list({ ...filters, student: student._id });
   return { student: { id: student.id, studentId: student.studentId ?? null, fullName: student.fullName }, ...history };
 }
 

@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import ScheduleActivityHistory from '../components/ScheduleActivityHistory'
 import Card from '../components/ui/Card'
 
-// Req 123: the global history page. A Coordinator or an Administrator sees every advising student's
+// Req 123 & 124: the global history page, with its filters. A Coordinator or an Administrator sees every advising student's
 // schedule processing and reopening actions here; one student's history is on that student's details
 // (Students page).
 function ScheduleActivityPage({ token, onSessionExpired }) {
@@ -22,7 +22,7 @@ function ScheduleActivityPage({ token, onSessionExpired }) {
           Every time an advising schedule is processed or reopened, the system records it here. Entries cannot be
           added, edited or deleted.
         </p>
-        <ScheduleActivityHistory token={token} onSessionExpired={onSessionExpired} />
+        <ScheduleActivityHistory token={token} filterable onSessionExpired={onSessionExpired} />
       </Card>
     </main>
   )

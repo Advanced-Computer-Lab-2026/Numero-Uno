@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
@@ -241,5 +241,175 @@ describe("Req 123: one student's schedule activity, from the student's details",
     await screen.findByRole('region', { name: 'Weekly schedule' })
     expect(screen.queryByRole('region', { name: 'Schedule activity' })).not.toBeInTheDocument()
     expect(historyCalls(fetchMock)).toHaveLength(0)
+  })
+})
+
+describe('Req 124: filter the schedule activity history by action type and date range', () => {
+  // Answers like the server: narrows [reopened (2 Nov), processed (1 Nov)] by the query it is sent.
+  const stubFilteredApi = () => {
+    const fetchMock = vi.fn(async (url) => {
+      if (!url.includes('/schedule-activity')) return response('Route not found.', 404)
+      const params = new URL(url, 'http://localhost').searchParams
+      const entries = [reopened, processed].filter(
+        (entry) =>
+          (!params.get('action') || entry.action === params.get('action')) &&
+          (!params.get('from') || new Date(entry.createdAt) >= new Date(params.get('from'))) &&
+          (!params.get('to') || new Date(entry.createdAt) <= new Date(params.get('to'))),
+      )
+      return response({ entries, total: entries.length })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    return fetchMock
+  }
+
+  const lastQuery = (fetchMock) => new URL(historyCalls(fetchMock).at(-1)[0], 'http://localhost').searchParams
+  const filterGroup = () => within(screen.getByRole('group', { name: 'Filter the history' }))
+  const setDate = (label, value) => fireEvent.change(filterGroup().getByLabelText(label), { target: { value } })
+
+  const openFiltered = async (user, staff = coordinator) => {
+    const fetchMock = stubFilteredApi()
+    seedSession({ user: staff })
+    render(<App />)
+    await openHistory(user)
+    await inMain().findByText('2 entries, newest first.')
+    return fetchMock
+  }
+
+  it.each([
+    ['coordinator', coordinator],
+    ['administrator', admin],
+  ])('gives a %s an action type filter and a date range, all empty at first', async (_role, staff) => {
+    const user = userEvent.setup()
+    const fetchMock = await openFiltered(user, staff)
+
+    const action = filterGroup().getByLabelText('Action type')
+    expect(action).toHaveValue('')
+    expect(within(action).getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'All actions',
+      'Processed',
+      'Reopened',
+    ])
+    expect(filterGroup().getByLabelText('From date')).toHaveValue('')
+    expect(filterGroup().getByLabelText('To date')).toHaveValue('')
+    expect(filterGroup().queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument()
+    expect([...lastQuery(fetchMock).keys()]).toEqual([])
+  })
+
+  it.each([
+    ['Processed', 'processed', 'Dr. Nadia Farouk', 'Dr. Tarek Zaki'],
+    ['Reopened', 'reopened', 'Dr. Tarek Zaki', 'Dr. Nadia Farouk'],
+  ])('shows only %s entries when that action type is chosen', async (label, value, shown, hidden) => {
+    const user = userEvent.setup()
+    const fetchMock = await openFiltered(user)
+
+    await user.selectOptions(filterGroup().getByLabelText('Action type'), label)
+
+    expect(await inMain().findByText('1 matching entry, newest first.')).toBeInTheDocument()
+    expect(inMain().getAllByRole('row').slice(1)).toHaveLength(1)
+    expect(inMain().getByText(shown)).toBeInTheDocument()
+    expect(inMain().queryByText(hidden)).not.toBeInTheDocument()
+    expect(lastQuery(fetchMock).get('action')).toBe(value)
+  })
+
+  it('sends the date range as whole days in the viewer\'s time zone, both ends included', async () => {
+    const user = userEvent.setup()
+    const fetchMock = await openFiltered(user)
+
+    setDate('From date', '2026-11-02')
+    await inMain().findByText('1 matching entry, newest first.')
+    setDate('To date', '2026-11-02')
+    await inMain().findByText('1 matching entry, newest first.')
+
+    const query = lastQuery(fetchMock)
+    expect(query.get('from')).toBe(new Date(2026, 10, 2, 0, 0, 0, 0).toISOString())
+    expect(query.get('to')).toBe(new Date(2026, 10, 2, 23, 59, 59, 999).toISOString())
+    expect(query.get('action')).toBeNull()
+    expect(inMain().getByText('Reopened', { selector: '.badge' })).toBeInTheDocument()
+  })
+
+  it('combines the action type with the date range', async () => {
+    const user = userEvent.setup()
+    const fetchMock = await openFiltered(user)
+
+    await user.selectOptions(filterGroup().getByLabelText('Action type'), 'Processed')
+    await inMain().findByText('1 matching entry, newest first.')
+    setDate('From date', '2026-11-02')
+
+    expect(await inMain().findByText(/No entries match these filters/)).toBeInTheDocument()
+    expect(inMain().queryByRole('table')).not.toBeInTheDocument()
+    const query = lastQuery(fetchMock)
+    expect(query.get('action')).toBe('processed')
+    expect(query.get('from')).toBe(new Date(2026, 10, 2).toISOString())
+  })
+
+  it('clears every filter at once and shows the whole history again', async () => {
+    const user = userEvent.setup()
+    const fetchMock = await openFiltered(user)
+    await user.selectOptions(filterGroup().getByLabelText('Action type'), 'Reopened')
+    setDate('From date', '2026-11-01')
+    setDate('To date', '2026-11-03')
+    await inMain().findByText('1 matching entry, newest first.')
+
+    await user.click(filterGroup().getByRole('button', { name: 'Clear filters' }))
+
+    expect(await inMain().findByText('2 entries, newest first.')).toBeInTheDocument()
+    expect(filterGroup().getByLabelText('Action type')).toHaveValue('')
+    expect(filterGroup().getByLabelText('From date')).toHaveValue('')
+    expect(filterGroup().getByLabelText('To date')).toHaveValue('')
+    expect(filterGroup().queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument()
+    expect([...lastQuery(fetchMock).keys()]).toEqual([])
+  })
+
+  it('explains an end date before the start date instead of sending it', async () => {
+    const user = userEvent.setup()
+    const fetchMock = await openFiltered(user)
+    setDate('From date', '2026-11-05')
+    await inMain().findByText(/No entries match these filters/)
+    const callsBefore = historyCalls(fetchMock).length
+
+    setDate('To date', '2026-11-01')
+
+    expect(await inMain().findByText('The end date must not be before the start date.')).toBeInTheDocument()
+    expect(filterGroup().getByLabelText('To date')).toHaveAttribute('aria-invalid', 'true')
+    expect(inMain().queryByRole('table')).not.toBeInTheDocument()
+    expect(historyCalls(fetchMock)).toHaveLength(callsBefore)
+
+    // Fixing the range loads the history for it.
+    setDate('To date', '2026-11-06')
+    expect(await inMain().findByText(/No entries match these filters/)).toBeInTheDocument()
+    expect(inMain().queryByText('The end date must not be before the start date.')).not.toBeInTheDocument()
+    expect(historyCalls(fetchMock)).toHaveLength(callsBefore + 1)
+  })
+
+  it("shows the server's message when it refuses a filter, and keeps the filters to change", async () => {
+    const user = userEvent.setup()
+    // The unfiltered history loads; any filtered request is refused.
+    const refusing = vi.fn(async (url) =>
+      url.includes('?') ? response('Action type must be "processed" or "reopened".', 400) : response({ entries: [processed], total: 1 }),
+    )
+    vi.stubGlobal('fetch', refusing)
+    seedSession({ user: coordinator })
+    render(<App />)
+    await openHistory(user)
+    await inMain().findByText('1 entry, newest first.')
+
+    await user.selectOptions(filterGroup().getByLabelText('Action type'), 'Reopened')
+
+    expect(await inMain().findByText('Action type must be "processed" or "reopened".')).toBeInTheDocument()
+    expect(filterGroup().getByLabelText('Action type')).toHaveValue('reopened')
+    expect(filterGroup().getByRole('button', { name: 'Clear filters' })).toBeInTheDocument()
+  })
+
+  it("has no filter bar on one student's history", async () => {
+    const user = userEvent.setup()
+    stubApi(() => response({ student: reopened.student, entries: [reopened, processed], total: 2 }))
+    seedSession({ user: coordinator })
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Students' }))
+    await user.click(await screen.findByRole('button', { name: 'Open Ahmed Hassan' }))
+
+    const section = within(await screen.findByRole('region', { name: 'Schedule activity' }))
+    await section.findByText('2 entries, newest first.')
+    expect(screen.queryByRole('group', { name: 'Filter the history' })).not.toBeInTheDocument()
   })
 })

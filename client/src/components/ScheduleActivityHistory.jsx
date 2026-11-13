@@ -5,7 +5,16 @@ import { roleLabel } from '../utils/roles'
 import Alert from './ui/Alert'
 import Badge from './ui/Badge'
 import Button from './ui/Button'
+import FormField from './ui/FormField'
+import SelectField from './ui/SelectField'
 import Skeleton from './ui/Skeleton'
+
+const NO_FILTERS = { action: '', from: '', to: '' }
+
+const ACTION_OPTIONS = [
+  { value: 'processed', label: 'Processed' },
+  { value: 'reopened', label: 'Reopened' },
+]
 
 // Req 123: the automatically recorded history of schedule processing and reopening actions, read-only.
 // With a `studentId` it shows that advising student's entries (used inside a student's details);
@@ -13,13 +22,26 @@ import Skeleton from './ui/Skeleton'
 //   loading -> skeleton
 //   empty   -> an info Alert that says entries are recorded automatically
 //   error   -> an error Alert + "Try again"; a 401 logs the user out
-function ScheduleActivityHistory({ token, studentId, onSessionExpired }) {
+//
+// Req 124: with `filterable`, a filter bar narrows the list by action type and date range. A change applies
+// straight away; the dates are whole days in the viewer's own time zone, both ends included.
+function ScheduleActivityHistory({ token, studentId, filterable = false, onSessionExpired }) {
   const [state, setState] = useState({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
+  const [filters, setFilters] = useState(NO_FILTERS)
+
+  // YYYY-MM-DD strings sort the same way as the days they name.
+  const rangeError =
+    filters.from && filters.to && filters.from > filters.to ? 'The end date must not be before the start date.' : ''
+  const filtersActive = Object.values(filters).some(Boolean)
 
   useEffect(() => {
+    // An impossible range is explained next to the field instead of being sent.
+    if (rangeError) return undefined
     let cancelled = false
-    const load = studentId ? getStudentScheduleActivity(token, studentId) : getScheduleActivity(token)
+    const load = studentId
+      ? getStudentScheduleActivity(token, studentId, filters)
+      : getScheduleActivity(token, filters)
     load
       .then(({ entries, total }) => {
         if (!cancelled) setState({ status: 'loaded', entries, total })
@@ -32,96 +54,143 @@ function ScheduleActivityHistory({ token, studentId, onSessionExpired }) {
     return () => {
       cancelled = true
     }
-  }, [token, studentId, attempt, onSessionExpired])
+  }, [token, studentId, filters, rangeError, attempt, onSessionExpired])
 
   const retry = () => {
     setState({ status: 'loading' })
     setAttempt((n) => n + 1)
   }
 
-  if (state.status === 'loading') {
-    return (
-      <div role="status">
-        <span className="visually-hidden">Loading schedule activity...</span>
-        <div aria-hidden="true">
-          <Skeleton height={160} />
-        </div>
-      </div>
-    )
+  const changeFilters = (next) => {
+    setState({ status: 'loading' })
+    setFilters(next)
   }
-
-  if (state.status === 'error') {
-    return (
-      <>
-        <Alert tone="error">{state.message}</Alert>
-        <Button variant="secondary" onClick={retry}>
-          Try again
-        </Button>
-      </>
-    )
-  }
-
-  if (state.entries.length === 0) {
-    return (
-      <Alert tone="info">
-        {studentId
-          ? "No schedule activity has been recorded for this student yet. An entry is added automatically each time the student's schedule is processed or reopened."
-          : 'No schedule activity has been recorded yet. An entry is added automatically each time an advising schedule is processed or reopened.'}
-      </Alert>
-    )
-  }
+  const setFilter = (name) => (event) => changeFilters({ ...filters, [name]: event.target.value })
 
   return (
     <>
-      <p className="activity-count">
-        {state.total > state.entries.length
-          ? `Showing the newest ${state.entries.length} of ${state.total} entries.`
-          : `${state.total} ${state.total === 1 ? 'entry' : 'entries'}, newest first.`}
-      </p>
-      <div className="account-table-wrap">
-        <table className="account-table activity-table">
-          <thead>
-            <tr>
-              <th scope="col">Date and time</th>
-              <th scope="col">Student ID</th>
-              <th scope="col">Action</th>
-              <th scope="col">Schedule version</th>
-              <th scope="col">Staff member</th>
-              <th scope="col">Role</th>
-              <th scope="col">Reopening reason</th>
-            </tr>
-          </thead>
-          <tbody>
-            {state.entries.map((entry) => {
-              const action = activityAction(entry.action)
-              return (
-                <tr key={entry.id}>
-                  <td className="activity-nowrap">
-                    <time dateTime={entry.createdAt}>
-                      {formatActivityDay(entry.createdAt)}
-                      <span className="details-meta">{formatActivityTime(entry.createdAt)}</span>
-                    </time>
-                  </td>
-                  <td className="activity-nowrap">
-                    {entry.student.studentId || '—'}
-                    <span className="details-meta">{entry.student.fullName}</span>
-                  </td>
-                  <td>
-                    <Badge tone={action.tone}>{action.label}</Badge>
-                  </td>
-                  <td>Version {entry.scheduleVersion}</td>
-                  <td>
-                    {entry.staff.fullName}
-                    <span className="details-meta">{entry.staff.email}</span>
-                  </td>
-                  <td className="activity-nowrap">{roleLabel(entry.staff.role)}</td>
-                  <td className="activity-reason">{entry.reason || '—'}</td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
+      {filterable && (
+        <div className="activity-filters" role="group" aria-label="Filter the history">
+          <SelectField
+            id="activity-action"
+            label="Action type"
+            value={filters.action}
+            onChange={setFilter('action')}
+            options={ACTION_OPTIONS}
+            placeholder="All actions"
+          />
+          <FormField
+            id="activity-from"
+            label="From date"
+            type="date"
+            value={filters.from}
+            max={filters.to || undefined}
+            onChange={setFilter('from')}
+          />
+          <FormField
+            id="activity-to"
+            label="To date"
+            type="date"
+            value={filters.to}
+            min={filters.from || undefined}
+            onChange={setFilter('to')}
+            error={rangeError}
+          />
+          {filtersActive && (
+            <Button variant="secondary" className="activity-clear" onClick={() => changeFilters(NO_FILTERS)}>
+              Clear filters
+            </Button>
+          )}
+        </div>
+      )}
+
+      {rangeError ? (
+        <Alert tone="warning">Choose an end date on or after the start date to see the history.</Alert>
+      ) : (
+        <>
+          {state.status === 'loading' && (
+            <div role="status">
+              <span className="visually-hidden">Loading schedule activity...</span>
+              <div aria-hidden="true">
+                <Skeleton height={160} />
+              </div>
+            </div>
+          )}
+
+          {state.status === 'error' && (
+            <>
+              <Alert tone="error">{state.message}</Alert>
+              <Button variant="secondary" onClick={retry}>
+                Try again
+              </Button>
+            </>
+          )}
+
+          {state.status === 'loaded' && state.entries.length === 0 && (
+            <Alert tone="info">
+              {filtersActive
+                ? 'No entries match these filters. Change or clear the filters to see more.'
+                : studentId
+                  ? "No schedule activity has been recorded for this student yet. An entry is added automatically each time the student's schedule is processed or reopened."
+                  : 'No schedule activity has been recorded yet. An entry is added automatically each time an advising schedule is processed or reopened.'}
+            </Alert>
+          )}
+
+          {state.status === 'loaded' && state.entries.length > 0 && (
+            <>
+              <p className="activity-count" role="status">
+                {state.total > state.entries.length
+                  ? `Showing the newest ${state.entries.length} of ${state.total} ${filtersActive ? 'matching ' : ''}entries.`
+                  : `${state.total} ${filtersActive ? 'matching ' : ''}${state.total === 1 ? 'entry' : 'entries'}, newest first.`}
+              </p>
+              <div className="account-table-wrap">
+                <table className="account-table activity-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Date and time</th>
+                      <th scope="col">Student ID</th>
+                      <th scope="col">Action</th>
+                      <th scope="col">Schedule version</th>
+                      <th scope="col">Staff member</th>
+                      <th scope="col">Role</th>
+                      <th scope="col">Reopening reason</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {state.entries.map((entry) => {
+                      const action = activityAction(entry.action)
+                      return (
+                        <tr key={entry.id}>
+                          <td className="activity-nowrap">
+                            <time dateTime={entry.createdAt}>
+                              {formatActivityDay(entry.createdAt)}
+                              <span className="details-meta">{formatActivityTime(entry.createdAt)}</span>
+                            </time>
+                          </td>
+                          <td className="activity-nowrap">
+                            {entry.student.studentId || '—'}
+                            <span className="details-meta">{entry.student.fullName}</span>
+                          </td>
+                          <td>
+                            <Badge tone={action.tone}>{action.label}</Badge>
+                          </td>
+                          <td>Version {entry.scheduleVersion}</td>
+                          <td>
+                            {entry.staff.fullName}
+                            <span className="details-meta">{entry.staff.email}</span>
+                          </td>
+                          <td className="activity-nowrap">{roleLabel(entry.staff.role)}</td>
+                          <td className="activity-reason">{entry.reason || '—'}</td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </>
+      )}
     </>
   )
 }
