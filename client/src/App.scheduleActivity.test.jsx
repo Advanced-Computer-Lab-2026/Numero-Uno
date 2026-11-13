@@ -144,8 +144,11 @@ describe('Req 123: global schedule activity history', () => {
     await openHistory(user)
     await inMain().findByText('2 entries, newest first.')
 
-    expect(inMain().queryAllByRole('button')).toHaveLength(0)
-    expect(inMain().queryAllByRole('textbox')).toHaveLength(0)
+    // Nothing in the table can be clicked or typed into, and no control anywhere changes an entry.
+    const table = within(inMain().getByRole('table'))
+    expect(table.queryAllByRole('button')).toHaveLength(0)
+    expect(table.queryAllByRole('textbox')).toHaveLength(0)
+    expect(inMain().queryByRole('button', { name: /add|new|edit|delete|remove/i })).not.toBeInTheDocument()
   })
 
   it('explains an empty history', async () => {
@@ -291,7 +294,7 @@ describe('Req 124: filter the schedule activity history by action type and date 
     ])
     expect(filterGroup().getByLabelText('From date')).toHaveValue('')
     expect(filterGroup().getByLabelText('To date')).toHaveValue('')
-    expect(filterGroup().queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument()
+    expect(filterGroup().queryByRole('button', { name: 'Clear search and filters' })).not.toBeInTheDocument()
     expect([...lastQuery(fetchMock).keys()]).toEqual([])
   })
 
@@ -350,13 +353,13 @@ describe('Req 124: filter the schedule activity history by action type and date 
     setDate('To date', '2026-11-03')
     await inMain().findByText('1 matching entry, newest first.')
 
-    await user.click(filterGroup().getByRole('button', { name: 'Clear filters' }))
+    await user.click(filterGroup().getByRole('button', { name: 'Clear search and filters' }))
 
     expect(await inMain().findByText('2 entries, newest first.')).toBeInTheDocument()
     expect(filterGroup().getByLabelText('Action type')).toHaveValue('')
     expect(filterGroup().getByLabelText('From date')).toHaveValue('')
     expect(filterGroup().getByLabelText('To date')).toHaveValue('')
-    expect(filterGroup().queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument()
+    expect(filterGroup().queryByRole('button', { name: 'Clear search and filters' })).not.toBeInTheDocument()
     expect([...lastQuery(fetchMock).keys()]).toEqual([])
   })
 
@@ -397,7 +400,7 @@ describe('Req 124: filter the schedule activity history by action type and date 
 
     expect(await inMain().findByText('Action type must be "processed" or "reopened".')).toBeInTheDocument()
     expect(filterGroup().getByLabelText('Action type')).toHaveValue('reopened')
-    expect(filterGroup().getByRole('button', { name: 'Clear filters' })).toBeInTheDocument()
+    expect(filterGroup().getByRole('button', { name: 'Clear search and filters' })).toBeInTheDocument()
   })
 
   it("has no filter bar on one student's history", async () => {
@@ -411,5 +414,172 @@ describe('Req 124: filter the schedule activity history by action type and date 
     const section = within(await screen.findByRole('region', { name: 'Schedule activity' }))
     await section.findByText('2 entries, newest first.')
     expect(screen.queryByRole('group', { name: 'Filter the history' })).not.toBeInTheDocument()
+  })
+})
+
+describe("Req 125: search the schedule activity history by student ID or staff member's name or GUC email", () => {
+  // Answers like the server: looks for the text in the student ID and the staff member's name and email.
+  const stubSearchApi = () => {
+    const fetchMock = vi.fn(async (url) => {
+      if (!url.includes('/schedule-activity')) return response('Route not found.', 404)
+      const params = new URL(url, 'http://localhost').searchParams
+      const text = (params.get('search') ?? '').toLowerCase()
+      const entries = [reopened, processed].filter(
+        (entry) =>
+          (!params.get('action') || entry.action === params.get('action')) &&
+          [entry.student.studentId, entry.staff.fullName, entry.staff.email].some((value) => value.toLowerCase().includes(text)),
+      )
+      return response({ entries, total: entries.length })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    return fetchMock
+  }
+
+  const lastQuery = (fetchMock) => new URL(historyCalls(fetchMock).at(-1)[0], 'http://localhost').searchParams
+  const searchForm = () => within(screen.getByRole('search'))
+  const searchBox = () => searchForm().getByRole('searchbox', { name: 'Search' })
+  const filterGroup = () => within(screen.getByRole('group', { name: 'Filter the history' }))
+
+  const openSearchable = async (user, staff = coordinator) => {
+    const fetchMock = stubSearchApi()
+    seedSession({ user: staff })
+    render(<App />)
+    await openHistory(user)
+    await inMain().findByText('2 entries, newest first.')
+    return fetchMock
+  }
+
+  it.each([
+    ['coordinator', coordinator],
+    ['administrator', admin],
+  ])('gives a %s a search box that says what it searches', async (_role, staff) => {
+    const user = userEvent.setup()
+    await openSearchable(user, staff)
+
+    expect(searchBox()).toHaveValue('')
+    expect(searchBox()).toHaveAccessibleDescription("Student ID (e.g. 58-1001), or a staff member's name or GUC email.")
+    expect(searchForm().getByRole('button', { name: 'Search' })).toBeInTheDocument()
+  })
+
+  it.each([
+    ['a student ID', '58-1001', 2],
+    ["a staff member's name", 'Tarek', 1],
+    ["a staff member's GUC email", 'nadia.farouk@guc.edu.eg', 1],
+  ])('finds entries by %s with the Search button', async (_what, text, count) => {
+    const user = userEvent.setup()
+    const fetchMock = await openSearchable(user)
+
+    await user.type(searchBox(), text)
+    await user.click(searchForm().getByRole('button', { name: 'Search' }))
+
+    expect(
+      await inMain().findByText(count === 1 ? '1 matching entry, newest first.' : `${count} matching entries, newest first.`),
+    ).toBeInTheDocument()
+    expect(inMain().getAllByRole('row').slice(1)).toHaveLength(count)
+    expect(lastQuery(fetchMock).get('search')).toBe(text)
+  })
+
+  it('searches with Enter, and only then: typing alone sends nothing', async () => {
+    const user = userEvent.setup()
+    const fetchMock = await openSearchable(user)
+    const callsBefore = historyCalls(fetchMock).length
+
+    await user.type(searchBox(), 'tarek')
+    expect(historyCalls(fetchMock)).toHaveLength(callsBefore)
+
+    await user.keyboard('{Enter}')
+
+    expect(await inMain().findByText('1 matching entry, newest first.')).toBeInTheDocument()
+    expect(inMain().getByText('Dr. Tarek Zaki')).toBeInTheDocument()
+    expect(inMain().queryByText('Dr. Nadia Farouk')).not.toBeInTheDocument()
+    expect(historyCalls(fetchMock)).toHaveLength(callsBefore + 1)
+  })
+
+  it('ignores spaces around the text and does not search again for the same text', async () => {
+    const user = userEvent.setup()
+    const fetchMock = await openSearchable(user)
+
+    await user.type(searchBox(), '  tarek  {Enter}')
+    await inMain().findByText('1 matching entry, newest first.')
+    const calls = historyCalls(fetchMock).length
+    await user.click(searchForm().getByRole('button', { name: 'Search' }))
+
+    expect(lastQuery(fetchMock).get('search')).toBe('tarek')
+    expect(historyCalls(fetchMock)).toHaveLength(calls)
+  })
+
+  it('says what was searched for and where it looks when nothing matches', async () => {
+    const user = userEvent.setup()
+    await openSearchable(user)
+
+    await user.type(searchBox(), 'Ahmed{Enter}')
+
+    expect(
+      await inMain().findByText(
+        'No entries match "Ahmed". Search looks in the student ID and the staff member\'s name and GUC email.',
+      ),
+    ).toBeInTheDocument()
+    expect(inMain().queryByRole('table')).not.toBeInTheDocument()
+  })
+
+  it('combines with the action type filter', async () => {
+    const user = userEvent.setup()
+    const fetchMock = await openSearchable(user)
+
+    await user.type(searchBox(), '58-1001{Enter}')
+    await inMain().findByText('2 matching entries, newest first.')
+    await user.selectOptions(filterGroup().getByLabelText('Action type'), 'Reopened')
+
+    expect(await inMain().findByText('1 matching entry, newest first.')).toBeInTheDocument()
+    const query = lastQuery(fetchMock)
+    expect(query.get('search')).toBe('58-1001')
+    expect(query.get('action')).toBe('reopened')
+  })
+
+  it('shows the whole history again when the search box is emptied', async () => {
+    const user = userEvent.setup()
+    const fetchMock = await openSearchable(user)
+    await user.type(searchBox(), 'tarek{Enter}')
+    await inMain().findByText('1 matching entry, newest first.')
+
+    await user.clear(searchBox())
+
+    expect(await inMain().findByText('2 entries, newest first.')).toBeInTheDocument()
+    expect(lastQuery(fetchMock).get('search')).toBeNull()
+  })
+
+  it('clears the search together with the filters', async () => {
+    const user = userEvent.setup()
+    const fetchMock = await openSearchable(user)
+    await user.type(searchBox(), 'tarek{Enter}')
+    await user.selectOptions(filterGroup().getByLabelText('Action type'), 'Reopened')
+    await inMain().findByText('1 matching entry, newest first.')
+
+    await user.click(filterGroup().getByRole('button', { name: 'Clear search and filters' }))
+
+    expect(await inMain().findByText('2 entries, newest first.')).toBeInTheDocument()
+    expect(searchBox()).toHaveValue('')
+    expect(filterGroup().getByLabelText('Action type')).toHaveValue('')
+    expect([...lastQuery(fetchMock).keys()]).toEqual([])
+  })
+
+  it('does not accept more text than the server allows', async () => {
+    const user = userEvent.setup()
+    await openSearchable(user)
+
+    expect(searchBox()).toHaveAttribute('maxlength', '100')
+  })
+
+  it("has no search box on one student's history", async () => {
+    const user = userEvent.setup()
+    stubApi(() => response({ student: reopened.student, entries: [reopened, processed], total: 2 }))
+    seedSession({ user: coordinator })
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Students' }))
+    await user.click(await screen.findByRole('button', { name: 'Open Ahmed Hassan' }))
+
+    const section = within(await screen.findByRole('region', { name: 'Schedule activity' }))
+    await section.findByText('2 entries, newest first.')
+    expect(section.queryByRole('searchbox')).not.toBeInTheDocument()
   })
 })

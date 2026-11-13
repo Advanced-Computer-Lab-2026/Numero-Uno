@@ -1144,6 +1144,26 @@
   max-width: 1200px;
 }
 
+/* Req 125: the search box with its button beside it. */
+.activity-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 0 0 16px;
+
+  .field {
+    flex: 1 1 280px;
+    max-width: 480px;
+    margin: 0;
+  }
+
+  /* Lines the button up with the input, below its label. */
+  .activity-search-button {
+    margin-top: 26px;
+  }
+}
+
 /* Req 124: action type, from and to side by side; they wrap onto their own lines on a narrow screen. */
 .activity-filters {
   display: flex;
