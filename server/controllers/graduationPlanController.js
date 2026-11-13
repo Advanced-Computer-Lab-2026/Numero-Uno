@@ -27,4 +27,10 @@ async function update(req, res) {
   return ok(res, { plan: await service.updatePlan(req.user, req.params.id, req.body) });
 }
 
-module.exports = { planningOptions, create, listMyDrafts, get, update };
+// Req 105
+async function remove(req, res) {
+  await service.deletePlan(req.user, req.params.id);
+  return ok(res, { deleted: true });
+}
+
+module.exports = { planningOptions, create, listMyDrafts, get, update, remove };

@@ -15,5 +15,7 @@ router.get('/drafts', authorize(ROLES.ADVISOR), controller.listMyDrafts);
 router.get('/:id', authorize(ROLES.ADVISOR), controller.get);
 // Req 104: the creating Advisor updates a plan while it is a draft.
 router.patch('/:id', authorize(ROLES.ADVISOR), controller.update);
+// Req 105: the creating Advisor deletes a plan while it is a draft.
+router.delete('/:id', authorize(ROLES.ADVISOR), controller.remove);
 
 module.exports = router;

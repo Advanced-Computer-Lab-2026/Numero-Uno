@@ -265,8 +265,15 @@ async function updatePlan(advisor, id, { terms } = {}) {
   return describePlan(updated);
 }
 
+// Req 105: delete a draft. Conditional on still being a draft, so a plan submitted meanwhile is kept.
+async function deletePlan(advisor, id) {
+  const plan = await findOwnDraft(advisor, id, 'deleted');
+  const deleted = await GraduationPlan.findOneAndDelete({ _id: plan._id, status: PLAN_STATUSES.DRAFT });
+  if (!deleted) throw new AppError(409, 'A submitted plan cannot be deleted.');
+}
+
 async function getPlan(user, id) {
   return describePlan(await findVisiblePlan(user, id));
 }
 
-module.exports = { getPlanningOptions, createPlan, listMyDrafts, getPlan, updatePlan, findOwnDraft, findVisiblePlan, toListItem, PLAN_POPULATE, checkedTerms, describePlan, findOwnStudent };
+module.exports = { getPlanningOptions, createPlan, listMyDrafts, getPlan, updatePlan, deletePlan, findOwnDraft, findVisiblePlan, toListItem, PLAN_POPULATE, checkedTerms, describePlan, findOwnStudent };
