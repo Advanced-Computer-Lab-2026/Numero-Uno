@@ -7,16 +7,19 @@ import Button from './ui/Button'
 import FormField from './ui/FormField'
 import SelectField from './ui/SelectField'
 
-const EMPTY_FILTERS = { status: '', advisor: '', submittedFrom: '', submittedTo: '' }
+const EMPTY_FILTERS = { search: '', status: '', advisor: '', submittedFrom: '', submittedTo: '' }
 
 const formatTime = (value) => (value ? new Date(value).toLocaleString() : '—')
 
 // Req 110: submitted graduation plans and their statuses. The server decides which: an Advisor's own, or every
 // submitted plan for a Coordinator. Private drafts never appear here.
-// Req 111: a Coordinator (`filterable`) narrows them by status, Advisor and submission date.
+// Req 111, 112: a Coordinator (`filterable`) narrows them by status, Advisor and submission date, and searches by
+// student ID or Advisor name or GUC email.
 function SubmittedPlansList({ token, onSessionExpired, onOpen, reloadKey, filterable = false }) {
   const [state, setState] = useState({ status: 'loading' })
   const [filters, setFilters] = useState(EMPTY_FILTERS)
+  // What is typed in the search box; it is only sent when the search is submitted.
+  const [searchText, setSearchText] = useState('')
   const [options, setOptions] = useState({ statuses: [], advisors: [] })
 
   useEffect(() => {
@@ -41,11 +44,31 @@ function SubmittedPlansList({ token, onSessionExpired, onOpen, reloadKey, filter
     setState({ status: 'loading' })
     setFilters((current) => ({ ...current, [name]: event.target.value }))
   }
+  const submitSearch = (event) => {
+    event.preventDefault()
+    setState({ status: 'loading' })
+    setFilters((current) => ({ ...current, search: searchText }))
+  }
   const filtersActive = Object.values(filters).some(Boolean)
 
   return (
     <section aria-labelledby="submitted-heading">
       <h2 id="submitted-heading">Submitted plans</h2>
+      {filterable && (
+        <form className="form" role="search" onSubmit={submitSearch}>
+          <FormField
+            id="plan-search"
+            label="Search"
+            type="search"
+            hint="Student ID (e.g. 61-1001), or the Advisor's name or GUC email."
+            value={searchText}
+            onChange={(event) => setSearchText(event.target.value)}
+          />
+          <Button type="submit" variant="secondary">
+            Search
+          </Button>
+        </form>
+      )}
       {filterable && (
         <div className="advising-filters plan-filters">
           <SelectField
@@ -85,16 +108,17 @@ function SubmittedPlansList({ token, onSessionExpired, onOpen, reloadKey, filter
           variant="link"
           onClick={() => {
             setState({ status: 'loading' })
+            setSearchText('')
             setFilters(EMPTY_FILTERS)
           }}
         >
-          Clear filters
+          Clear search and filters
         </Button>
       )}
       {state.status === 'loading' && <p>Loading submitted plans...</p>}
       {state.status === 'error' && <Alert tone="error">{state.message}</Alert>}
       {state.status === 'loaded' && state.plans.length === 0 && (
-        <p className="details-meta">{filtersActive ? 'No submitted plans match these filters.' : 'There are no submitted plans.'}</p>
+        <p className="details-meta">{filtersActive ? 'No submitted plans match this search and filters.' : 'There are no submitted plans.'}</p>
       )}
       {state.status === 'loaded' && state.plans.length > 0 && (
         <div className="account-table-wrap">

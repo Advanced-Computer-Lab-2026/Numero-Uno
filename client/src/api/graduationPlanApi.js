@@ -13,7 +13,8 @@ export const createGraduationPlan = (token, { studentId, terms }) =>
 export const getMyDraftPlans = (token) => request('/graduation-plans/drafts', { token })
 
 // Req 110, 111: submitted plans and their statuses (an Advisor's own; every one for a Coordinator), optionally
-// filtered by status, advisor (id), submittedFrom and submittedTo (YYYY-MM-DD). Blank values are left out.
+// filtered by status, advisor (id), submittedFrom and submittedTo (YYYY-MM-DD), and searched (Req 112) by `search`:
+// a student ID or an Advisor's name or GUC email. Blank values are left out.
 // Resolves with { plans, filterOptions: { statuses, advisors } }.
 export const getSubmittedPlans = (token, filters = {}) => {
   const params = new URLSearchParams()
