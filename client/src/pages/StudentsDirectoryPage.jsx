@@ -156,7 +156,7 @@ function StudentsDirectoryPage({ token, onSessionExpired }) {
           {detail.status === 'loaded' && (
             <StudentWeeklySchedule key={student.id} token={token} studentId={student.id} onSessionExpired={onSessionExpired} />
           )}
-          {/* Req 123: the selected advising student's schedule processing and reopening history (read-only) */}
+          {/* Req 123 & 126: the selected advising student's schedule processing and reopening history (read-only, exportable) */}
           {detail.status === 'loaded' && student.role === 'advising_student' && (
             <section aria-label="Schedule activity">
               <h2 className="section-heading">Schedule activity</h2>

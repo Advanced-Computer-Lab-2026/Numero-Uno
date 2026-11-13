@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { advisorUser, seedSession, studentUser } from './test/helpers'
+import { activityCsv, activityFileName } from './utils/activityExport'
 
 const coordinator = { id: 'c1', fullName: 'Cara Coordinator', email: 'cara@guc.edu.eg', role: 'coordinator' }
 const admin = { id: 'a1', fullName: 'Mona Admin', email: 'mona@guc.edu.eg', role: 'administrator' }
@@ -581,5 +582,209 @@ describe("Req 125: search the schedule activity history by student ID or staff m
     const section = within(await screen.findByRole('region', { name: 'Schedule activity' }))
     await section.findByText('2 entries, newest first.')
     expect(section.queryByRole('searchbox')).not.toBeInTheDocument()
+  })
+})
+
+describe('Req 126: export the displayed schedule activity history', () => {
+  // The browser's file-saving pieces do not exist in the test environment, so they are replaced with
+  // recorders: `saved` collects { fileName, text } for every file the page hands to the browser.
+  const captureDownloads = () => {
+    const saved = []
+    const blobs = new Map()
+    vi.stubGlobal('URL', Object.assign(URL, {
+      createObjectURL: vi.fn((blob) => {
+        const url = `blob:test-${blobs.size + 1}`
+        blobs.set(url, blob)
+        return url
+      }),
+      revokeObjectURL: vi.fn(),
+    }))
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function click() {
+      saved.push({ fileName: this.download, blob: blobs.get(this.href) })
+    })
+    return saved
+  }
+  const textOf = (blob) =>
+    new Promise((resolve) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(reader.result)
+      reader.readAsText(blob)
+    })
+  const linesOf = async (blob) => (await textOf(blob)).replace(/^\uFEFF/, '').trimEnd().split('\r\n')
+
+  const stubSearchableApi = () => {
+    const fetchMock = vi.fn(async (url) => {
+      if (!url.includes('/schedule-activity')) return response('Route not found.', 404)
+      const params = new URL(url, 'http://localhost').searchParams
+      const entries = [reopened, processed].filter((entry) => !params.get('action') || entry.action === params.get('action'))
+      return response({ entries, total: entries.length })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    return fetchMock
+  }
+
+  const today = activityFileName()
+  const HEADER = 'Date and time,Student ID,Student name,Action,Schedule version,Staff member,Staff GUC email,Staff role,Reopening reason'
+
+  afterEach(() => vi.restoreAllMocks())
+
+  it.each([
+    ['coordinator', coordinator],
+    ['administrator', admin],
+  ])('lets a %s export every displayed entry, with all its details, in the displayed order', async (_role, staff) => {
+    const user = userEvent.setup()
+    const saved = captureDownloads()
+    stubSearchableApi()
+    seedSession({ user: staff })
+    render(<App />)
+    await openHistory(user)
+    await inMain().findByText('2 entries, newest first.')
+
+    await user.click(inMain().getByRole('button', { name: 'Export CSV' }))
+
+    expect(saved).toHaveLength(1)
+    expect(saved[0].fileName).toBe(today)
+    expect(saved[0].fileName).toMatch(/^schedule-activity-\d{4}-\d{2}-\d{2}\.csv$/)
+    expect(saved[0].blob.type).toBe('text/csv;charset=utf-8')
+    const lines = await linesOf(saved[0].blob)
+    expect(lines).toHaveLength(3)
+    expect(lines[0]).toBe(HEADER)
+    expect(lines[1]).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2},58-1001,Ahmed Hassan,Reopened,1,Dr\. Tarek Zaki,tarek\.zaki@guc\.edu\.eg,Coordinator,Wrong lab group\.$/)
+    expect(lines[2]).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2},58-1001,Ahmed Hassan,Processed,1,Dr\. Nadia Farouk,nadia\.farouk@guc\.edu\.eg,Advisor,$/)
+    expect(await inMain().findByText(`Exported 2 entries to ${today}.`)).toBeInTheDocument()
+  })
+
+  it('exports only what the filters leave on screen', async () => {
+    const user = userEvent.setup()
+    const saved = captureDownloads()
+    stubSearchableApi()
+    seedSession({ user: coordinator })
+    render(<App />)
+    await openHistory(user)
+    await inMain().findByText('2 entries, newest first.')
+    await user.selectOptions(screen.getByLabelText('Action type'), 'Reopened')
+    await inMain().findByText('1 matching entry, newest first.')
+
+    await user.click(inMain().getByRole('button', { name: 'Export CSV' }))
+
+    const lines = await linesOf(saved[0].blob)
+    expect(lines).toHaveLength(2)
+    expect(lines[1]).toContain('Reopened')
+    expect(lines.join('\n')).not.toContain('Processed')
+    expect(inMain().getByText(`Exported 1 entry to ${today}.`)).toBeInTheDocument()
+  })
+
+  it('forgets the export confirmation when the list changes', async () => {
+    const user = userEvent.setup()
+    captureDownloads()
+    stubSearchableApi()
+    seedSession({ user: coordinator })
+    render(<App />)
+    await openHistory(user)
+    await inMain().findByText('2 entries, newest first.')
+    await user.click(inMain().getByRole('button', { name: 'Export CSV' }))
+    expect(inMain().getByText(/^Exported 2 entries/)).toBeInTheDocument()
+
+    await user.selectOptions(screen.getByLabelText('Action type'), 'Reopened')
+
+    await inMain().findByText('1 matching entry, newest first.')
+    expect(inMain().queryByText(/^Exported/)).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['when there is nothing to export', () => response({ entries: [], total: 0 }), /No schedule activity has been recorded yet/],
+    ['when the history failed to load', () => response('Something went wrong on our side. Please try again.', 500), 'Something went wrong on our side. Please try again.'],
+  ])('has no Export button %s', async (_when, history, message) => {
+    const user = userEvent.setup()
+    stubApi(history)
+    seedSession({ user: coordinator })
+    render(<App />)
+    await openHistory(user)
+
+    await inMain().findByText(message)
+    expect(inMain().queryByRole('button', { name: 'Export CSV' })).not.toBeInTheDocument()
+  })
+
+  it("exports one student's displayed history, named after the student", async () => {
+    const user = userEvent.setup()
+    const saved = captureDownloads()
+    stubApi(() => response({ student: reopened.student, entries: [reopened, processed], total: 2 }))
+    seedSession({ user: admin })
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Students' }))
+    await user.click(await screen.findByRole('button', { name: 'Open Ahmed Hassan' }))
+    const section = within(await screen.findByRole('region', { name: 'Schedule activity' }))
+    await section.findByText('2 entries, newest first.')
+
+    await user.click(section.getByRole('button', { name: 'Export CSV' }))
+
+    expect(saved[0].fileName).toBe(activityFileName({ studentId: '58-1001' }))
+    expect(saved[0].fileName).toMatch(/^schedule-activity-58-1001-\d{4}-\d{2}-\d{2}\.csv$/)
+    expect(await linesOf(saved[0].blob)).toHaveLength(3)
+  })
+
+  it('starts the file with a byte-order mark so spreadsheet programs read it as UTF-8', async () => {
+    const user = userEvent.setup()
+    const saved = captureDownloads()
+    stubSearchableApi()
+    seedSession({ user: coordinator })
+    render(<App />)
+    await openHistory(user)
+    await inMain().findByText('2 entries, newest first.')
+
+    await user.click(inMain().getByRole('button', { name: 'Export CSV' }))
+
+    const bytes = new Uint8Array(await new Promise((resolve) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(reader.result)
+      reader.readAsArrayBuffer(saved[0].blob)
+    }))
+    expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf])
+  })
+})
+
+describe('Req 126: the exported file', () => {
+  const entry = (overrides = {}) => ({ ...reopened, ...overrides })
+  const rows = (entries) => activityCsv(entries).trimEnd().split('\r\n')
+
+  it('has only the header row for an empty list, and ends every line with CRLF', () => {
+    expect(activityCsv([])).toBe(
+      'Date and time,Student ID,Student name,Action,Schedule version,Staff member,Staff GUC email,Staff role,Reopening reason\r\n',
+    )
+    expect(activityCsv([processed]).endsWith('\r\n')).toBe(true)
+  })
+
+  it('writes the date and time in the viewer\'s own time zone as YYYY-MM-DD HH:MM', () => {
+    const when = new Date(2026, 10, 2, 9, 5)
+
+    expect(rows([entry({ createdAt: when.toISOString() })])[1].startsWith('2026-11-02 09:05,')).toBe(true)
+  })
+
+  it('quotes a reason that holds a comma, a quote or a line break', () => {
+    const csv = activityCsv([entry({ reason: 'Clash, see "lab 2"\nthen retry' })])
+
+    expect(csv).toContain(',"Clash, see ""lab 2""\nthen retry"\r\n')
+  })
+
+  it.each(['=1+1', '+SUM(A1)', '-2', '@cmd', '\tx'])('stops the reason %p from running as a spreadsheet formula', (reason) => {
+    const csv = activityCsv([entry({ reason })])
+
+    expect(csv).toContain(`,'${reason}`)
+    expect(csv).not.toContain(`,${reason}\r\n`)
+  })
+
+  it('leaves the reason empty for a processing entry and keeps a student ID with a dash as it is', () => {
+    const line = rows([processed])[1]
+
+    expect(line.endsWith(',Advisor,')).toBe(true)
+    expect(line).toContain(',58-1001,')
+  })
+
+  it('names the file after today, and after the student for one student\'s history', () => {
+    const date = new Date(2026, 10, 13, 23, 59)
+
+    expect(activityFileName({ date })).toBe('schedule-activity-2026-11-13.csv')
+    expect(activityFileName({ studentId: '58-1001', date })).toBe('schedule-activity-58-1001-2026-11-13.csv')
+    expect(activityFileName({ studentId: '58/10:01 ..', date })).toBe('schedule-activity-581001-2026-11-13.csv')
   })
 })
