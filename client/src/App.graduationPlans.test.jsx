@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { advisorUser, seedSession, studentUser } from './test/helpers'
 
+const coordinatorUser = { id: 'u3', fullName: 'Cora Coordinator', email: 'cora@guc.edu.eg', role: 'coordinator' }
+
 const terms = [
   { season: 'Spring', academicYear: '2026/2027', label: 'Spring 2026/2027', creditLimit: 36 },
   { season: 'Summer', academicYear: '2026/2027', label: 'Summer 2026/2027', creditLimit: 12 },
@@ -57,6 +59,7 @@ function mockApi(routes) {
 const studentsRoute = {
   'GET /advising-students': ok({ students: [student], filterOptions: {} }),
   'GET /graduation-plans/drafts': ok({ plans: [] }),
+  'GET /graduation-plans': ok({ plans: [] }),
 }
 const inMain = () => within(screen.getByRole('main'))
 const openPage = () => userEvent.click(screen.getByRole('button', { name: 'Graduation plans' }))
@@ -64,10 +67,14 @@ const openPage = () => userEvent.click(screen.getByRole('button', { name: 'Gradu
 afterEach(() => vi.unstubAllGlobals())
 
 describe('graduation plans (Req 103)', () => {
-  it('is linked only for Advisors', () => {
+  it('is linked only for Advisors and Coordinators', () => {
     seedSession({ user: studentUser })
-    render(<App />)
+    const { unmount } = render(<App />)
     expect(screen.queryByRole('button', { name: 'Graduation plans' })).not.toBeInTheDocument()
+    unmount()
+    seedSession({ user: coordinatorUser })
+    render(<App />)
+    expect(screen.getByRole('button', { name: 'Graduation plans' })).toBeInTheDocument()
   })
 
   it("lists only the Advisor's assigned students and explains placement problems before saving", async () => {
@@ -77,7 +84,7 @@ describe('graduation plans (Req 103)', () => {
     await openPage()
 
     await userEvent.selectOptions(await inMain().findByLabelText('Advising student'), 's1')
-    expect(fetchMock.mock.calls[0][0]).toContain(`advisor=${advisorUser.id}`)
+    expect(fetchMock.mock.calls.some(([url]) => url.includes(`/advising-students?advisor=${advisorUser.id}`))).toBe(true)
 
     // Req 106: an unfinished plan may be saved as a draft.
     const save = await inMain().findByRole('button', { name: 'Save draft' })
@@ -276,5 +283,46 @@ describe('graduation plans (Req 103)', () => {
     await userEvent.click(await inMain().findByRole('button', { name: 'Open the draft for Mariam Mine' }))
     expect(await inMain().findByRole('button', { name: 'Submit plan' })).toBeDisabled()
     expect(inMain().getByText('Assign every remaining course before submitting.')).toBeInTheDocument()
+  })
+
+  it('shows a Coordinator the submitted plans and their statuses, without drafts or planning (Req 110)', async () => {
+    const fetchMock = mockApi({
+      'GET /graduation-plans': ok({
+        plans: [
+          { ...savedPlan, status: 'submitted', submittedAt: '2026-11-02T10:00:00Z' },
+          { ...savedPlan, id: 'p2', status: 'accepted', student: { ...student, id: 's2', fullName: 'Omar Other' }, submittedAt: '2026-10-02T10:00:00Z' },
+        ],
+      }),
+      'GET /graduation-plans/p1': ok({ plan: { ...savedPlan, status: 'submitted' } }),
+    })
+    seedSession({ user: coordinatorUser })
+    render(<App />)
+    await openPage()
+
+    const rows = (await inMain().findAllByRole('row')).slice(1)
+    expect(rows).toHaveLength(2)
+    expect(within(rows[0]).getByText('Submitted', { selector: '.badge' })).toBeInTheDocument()
+    expect(within(rows[0]).getByText('Adam Advisor')).toBeInTheDocument()
+    expect(within(rows[1]).getByText('Accepted')).toBeInTheDocument()
+    expect(inMain().queryByRole('heading', { name: 'My drafts' })).not.toBeInTheDocument()
+    expect(inMain().queryByLabelText('Advising student')).not.toBeInTheDocument()
+
+    await userEvent.click(inMain().getByRole('button', { name: 'Open the plan for Mariam Mine' }))
+    expect(await inMain().findByRole('heading', { name: 'Plan for Mariam Mine' })).toBeInTheDocument()
+    expect(inMain().queryByRole('button', { name: 'Edit draft' })).not.toBeInTheDocument()
+    expect(fetchMock.mock.calls.map(([url]) => new URL(url).pathname)).not.toContain('/api/graduation-plans/drafts')
+  })
+
+  it('shows an Advisor the plans they submitted (Req 110)', async () => {
+    mockApi({
+      ...studentsRoute,
+      'GET /graduation-plans': ok({ plans: [{ ...savedPlan, status: 'submitted', submittedAt: '2026-11-02T10:00:00Z' }] }),
+    })
+    seedSession({ user: advisorUser })
+    render(<App />)
+    await openPage()
+    const submitted = within(await inMain().findByRole('region', { name: 'Submitted plans' }))
+    expect(await submitted.findByText('Submitted', { selector: '.badge' })).toBeInTheDocument()
+    expect(submitted.getByText('Mariam Mine')).toBeInTheDocument()
   })
 })
