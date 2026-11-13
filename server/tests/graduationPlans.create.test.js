@@ -70,15 +70,16 @@ describe('Req 103 create a graduation plan', () => {
     expect(await GraduationPlan.countDocuments()).toBe(1);
   });
 
-  it('may add electives, but requires every remaining core course', async () => {
+  it('may add electives to the remaining core courses', async () => {
     const { advisor, student, completeTerms, courses } = await makeScene();
-    const [first, second] = completeTerms();
+    const [first, second, third] = completeTerms();
     const res = await as(advisor).post('/api/graduation-plans', {
       studentId: student.id,
-      terms: [{ ...first, courses: [courses.a.id, courses.elective.id] }, second],
+      terms: [{ ...first, courses: [courses.a.id, courses.elective.id] }, second, third],
     });
-    expect(res.status).toBe(400);
-    expect(res.body.error).toBe('Assign every remaining course to a term: CSEN 903.');
+    expect(res.status).toBe(201);
+    expect(res.body.data.plan.terms[0].courses.map((c) => c.code)).toEqual(['CSEN 901', 'CSEN 951']);
+    expect(res.body.data.plan.terms[0].creditHours).toBe(10);
   });
 
   it('respects offering seasons and prerequisite order', async () => {
