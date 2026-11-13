@@ -12,6 +12,7 @@ const advisingStudentRoutes = require('./routes/advisingStudentRoutes');
 const schedulingPreferenceRoutes = require('./routes/schedulingPreferenceRoutes');
 const walletRoutes = require('./routes/walletRoutes');
 const scheduleActivityRoutes = require('./routes/scheduleActivityRoutes');
+const graduationPlanRoutes = require('./routes/graduationPlanRoutes');
 const { notFound, errorHandler } = require('./middleware/errorHandler');
 
 
@@ -38,6 +39,7 @@ app.use('/api/advising-students', advisingStudentRoutes);
 app.use('/api/scheduling-preferences', schedulingPreferenceRoutes);
 app.use('/api/wallet', walletRoutes);
 app.use('/api/schedule-activity', scheduleActivityRoutes);
+app.use('/api/graduation-plans', graduationPlanRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

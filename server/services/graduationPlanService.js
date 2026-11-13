@@ -1,0 +1,226 @@
+const mongoose = require('mongoose');
+const GraduationPlan = require('../models/GraduationPlan');
+const User = require('../models/User');
+const Course = require('../models/Course');
+const StudentCourseRecord = require('../models/StudentCourseRecord');
+const AppError = require('../utils/AppError');
+const { ROLES } = require('../constants/roles');
+const { PLAN_STATUSES, nextPlanTerms, termKey, creditLimitFor } = require('../utils/graduationPlanRules');
+
+const isId = (value) => typeof value === 'string' && mongoose.isObjectIdOrHexString(value);
+const idOf = (value) => String(value?._id ?? value);
+
+const PERSON_FIELDS = 'fullName email studentId major';
+const COURSE_FIELDS = 'code name creditHours type seasons prerequisites';
+const PLAN_POPULATE = [
+  { path: 'student', select: `${PERSON_FIELDS} advisor approvedCreditHourLimit` },
+  { path: 'createdBy', select: 'fullName email' },
+  { path: 'terms.courses', select: 'code name creditHours type' },
+];
+
+// Req 108-109 (exit exams) are not built yet. Once they are, this returns the course an approved exit-exam
+// request covers for the student, and that course no longer has to be placed in a term (Req 103, 107).
+async function approvedExitExamCourseIds() {
+  return new Set();
+}
+
+const courseDto = (course) => ({
+  id: course.id,
+  code: course.code,
+  name: course.name,
+  creditHours: course.creditHours,
+  type: course.type,
+  ...(course.seasons && { seasons: course.seasons }),
+  ...(course.populated?.('prerequisites') && {
+    prerequisites: course.prerequisites.filter(Boolean).map((p) => ({ id: p.id, code: p.code })),
+  }),
+});
+
+const personDto = (person) =>
+  person
+    ? {
+        id: person.id,
+        fullName: person.fullName,
+        email: person.email,
+        ...(person.studentId !== undefined && { studentId: person.studentId ?? null, major: person.major ?? null }),
+      }
+    : null;
+
+async function findOwnStudent(advisor, studentId) {
+  if (!isId(studentId)) throw new AppError(400, 'Choose an advising student.');
+  const student = await User.findOne({ _id: studentId, role: ROLES.ADVISING_STUDENT }).select(
+    `${PERSON_FIELDS} advisor approvedCreditHourLimit`,
+  );
+  if (!student) throw new AppError(404, 'Advising student not found.');
+  if (idOf(student.advisor) !== advisor.id) {
+    throw new AppError(403, 'You can only plan for advising students assigned to you.');
+  }
+  return student;
+}
+
+// Where the student stands: the courses already completed or being taken, and the courses of their major still
+// to plan. Electives are optional choices, so only core and huma courses must be placed.
+async function planningContext(student) {
+  const records = await StudentCourseRecord.find({
+    student: student._id,
+    status: { $in: ['completed', 'current'] },
+  }).select('course');
+  const doneIds = new Set(records.map((record) => idOf(record.course)));
+  const courses = student.major
+    ? await Course.find({ 'majors.major': student.major }).select(COURSE_FIELDS).populate('prerequisites', 'code')
+    : [];
+  courses.sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true }));
+  const open = courses.filter((course) => !doneIds.has(course.id));
+  const exitExamIds = await approvedExitExamCourseIds(student._id);
+  return {
+    doneIds,
+    courseById: new Map(courses.map((course) => [course.id, course])),
+    required: open.filter((course) => course.type !== 'elective' && !exitExamIds.has(course.id)),
+    electives: open.filter((course) => course.type === 'elective'),
+  };
+}
+
+// The submitted terms laid over the plan's window (the next Winter, Spring and Summer), as course id lists.
+function readTerms(input, window) {
+  if (!Array.isArray(input)) throw new AppError(400, 'Terms must be a list.');
+  const byKey = new Map(window.map((term) => [termKey(term), { ...term, courses: [] }]));
+  for (const term of input) {
+    const target = term && byKey.get(termKey(term));
+    if (!target) {
+      throw new AppError(400, `A plan can only use the next terms: ${window.map(termKey).join(', ')}.`);
+    }
+    if (!Array.isArray(term.courses) || !term.courses.every(isId)) {
+      throw new AppError(400, `Courses for ${termKey(term)} must be a list of course ids.`);
+    }
+    target.courses.push(...term.courses);
+  }
+  return [...byKey.values()];
+}
+
+// Every rule a placement breaks: the course belongs to the major and is still open, is placed once, is offered
+// in that season, follows its prerequisites, and each term stays within the student's credit-hour limit.
+function placementProblems(terms, context, student) {
+  const problems = [];
+  const placedIn = new Map();
+  terms.forEach((term, index) => {
+    let hours = 0;
+    for (const id of term.courses) {
+      const course = context.courseById.get(id);
+      if (!course) {
+        problems.push('A placed course is not part of the student\'s major.');
+        continue;
+      }
+      if (context.doneIds.has(id)) problems.push(`${course.code} is already completed or being taken.`);
+      if (placedIn.has(id)) problems.push(`${course.code} is placed in more than one term.`);
+      placedIn.set(id, index);
+      if (!course.seasons.includes(term.season)) problems.push(`${course.code} is not offered in ${term.season}.`);
+      hours += course.creditHours;
+    }
+    const limit = creditLimitFor(term.season, student.approvedCreditHourLimit);
+    if (hours > limit) {
+      problems.push(`${termKey(term)} has ${hours} credit hours, above its ${limit}-hour limit.`);
+    }
+  });
+  for (const [id, index] of placedIn) {
+    const course = context.courseById.get(id);
+    for (const prerequisite of course.prerequisites.filter(Boolean)) {
+      const met = context.doneIds.has(prerequisite.id) || placedIn.get(prerequisite.id) < index;
+      if (!met) problems.push(`${course.code} needs ${prerequisite.code} completed or placed in an earlier term.`);
+    }
+  }
+  return [...new Set(problems)];
+}
+
+const unassignedOf = (terms, context) => {
+  const placed = new Set(terms.flatMap((term) => term.courses.map(idOf)));
+  return context.required.filter((course) => !placed.has(course.id));
+};
+
+// Validates the terms for the plan's student; returns them ready to store.
+async function checkedTerms(input, student, { requireComplete }) {
+  const context = await planningContext(student);
+  const terms = readTerms(input, nextPlanTerms());
+  const problems = placementProblems(terms, context, student);
+  if (problems.length > 0) throw new AppError(400, problems.join(' '));
+  const unassigned = unassignedOf(terms, context);
+  if (requireComplete && unassigned.length > 0) {
+    throw new AppError(400, `Assign every remaining course to a term: ${unassigned.map((c) => c.code).join(', ')}.`);
+  }
+  return terms;
+}
+
+async function describePlan(plan) {
+  await plan.populate(PLAN_POPULATE);
+  const context = await planningContext(plan.student);
+  const terms = plan.terms.map((term) => {
+    const courses = term.courses.filter(Boolean).map(courseDto);
+    return {
+      season: term.season,
+      academicYear: term.academicYear,
+      label: termKey(term),
+      creditHours: courses.reduce((sum, course) => sum + course.creditHours, 0),
+      creditLimit: creditLimitFor(term.season, plan.student.approvedCreditHourLimit),
+      courses,
+    };
+  });
+  return {
+    id: plan.id,
+    status: plan.status,
+    student: personDto(plan.student),
+    advisor: personDto(plan.createdBy),
+    terms,
+    totalCreditHours: terms.reduce((sum, term) => sum + term.creditHours, 0),
+    unassignedCourses: unassignedOf(plan.terms, context).map(courseDto),
+    createdAt: plan.createdAt,
+    updatedAt: plan.updatedAt,
+  };
+}
+
+// Req 103: what the Advisor plans with: the next three terms and their limits, the courses still to place and the
+// electives the student could add.
+async function getPlanningOptions(advisor, studentId) {
+  const student = await findOwnStudent(advisor, studentId);
+  const context = await planningContext(student);
+  const existing = await GraduationPlan.findOne({ student: student._id }).select('_id createdBy status');
+  return {
+    student: personDto(student),
+    terms: nextPlanTerms().map((term) => ({
+      ...term,
+      label: termKey(term),
+      creditLimit: creditLimitFor(term.season, student.approvedCreditHourLimit),
+    })),
+    remainingCourses: context.required.map(courseDto),
+    electives: context.electives.map(courseDto),
+    existingPlanId: existing && idOf(existing.createdBy) === advisor.id ? existing.id : null,
+    hasPlan: Boolean(existing),
+  };
+}
+
+// Req 103: create a graduation plan that assigns every remaining course to one of the next three terms.
+async function createPlan(advisor, { studentId, terms } = {}) {
+  const student = await findOwnStudent(advisor, studentId);
+  if (await GraduationPlan.exists({ student: student._id })) {
+    throw new AppError(409, 'This student already has a graduation plan.');
+  }
+  const checked = await checkedTerms(terms, student, { requireComplete: true });
+  try {
+    const plan = await GraduationPlan.create({ student: student._id, createdBy: advisor._id, terms: checked });
+    return describePlan(plan);
+  } catch (error) {
+    if (error.code === 11000) throw new AppError(409, 'This student already has a graduation plan.');
+    throw error;
+  }
+}
+
+// A plan the user may open. Anyone else gets "not found", so a plan's existence is not revealed.
+async function findVisiblePlan(user, id) {
+  const plan = isId(id) ? await GraduationPlan.findById(id) : null;
+  if (!plan || idOf(plan.createdBy) !== user.id) throw new AppError(404, 'Graduation plan not found.');
+  return plan;
+}
+
+async function getPlan(user, id) {
+  return describePlan(await findVisiblePlan(user, id));
+}
+
+module.exports = { getPlanningOptions, createPlan, getPlan, checkedTerms, describePlan, findOwnStudent };

@@ -1,0 +1,20 @@
+const service = require('../services/graduationPlanService');
+const { ok } = require('../utils/response');
+
+// Express 5 forwards rejected promises to the error handler, so these need no try/catch.
+
+// Req 103: the terms, limits and courses an Advisor plans with for one of their advising students.
+async function planningOptions(req, res) {
+  return ok(res, await service.getPlanningOptions(req.user, req.params.studentId));
+}
+
+// Req 103
+async function create(req, res) {
+  return ok(res, { plan: await service.createPlan(req.user, req.body) }, 201);
+}
+
+async function get(req, res) {
+  return ok(res, { plan: await service.getPlan(req.user, req.params.id) });
+}
+
+module.exports = { planningOptions, create, get };

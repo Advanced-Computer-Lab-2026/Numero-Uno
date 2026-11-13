@@ -62,6 +62,9 @@ const userSchema = new mongoose.Schema(
     // Advising students only (Req 50-52): why the student is being advised, and the type of request
     // (e.g. slot change) currently waiting on an Advisor. Both are empty when not applicable.
     advisingReason: { type: String, trim: true },
+    // Req 103: a credit-hour limit approved for this student that replaces the standard per-term limit in
+    // their graduation plan. Empty when the standard limit applies.
+    approvedCreditHourLimit: { type: Number, min: 1, default: null },
     pendingRequestType: { type: String, trim: true },
   },
   { timestamps: true },
