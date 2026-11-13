@@ -4,6 +4,7 @@ const User = require('../models/User');
 const Course = require('../models/Course');
 const StudentCourseRecord = require('../models/StudentCourseRecord');
 const AppError = require('../utils/AppError');
+const { createNotification } = require('./notificationService');
 const { ROLES } = require('../constants/roles');
 const { PLAN_STATUSES, nextPlanTerms, termKey, creditLimitFor } = require('../utils/graduationPlanRules');
 
@@ -173,6 +174,7 @@ async function describePlan(plan) {
     unassignedCourses: unassignedOf(plan.terms, context).map(courseDto),
     createdAt: plan.createdAt,
     updatedAt: plan.updatedAt,
+    submittedAt: plan.submittedAt ?? null,
   };
 }
 
@@ -225,6 +227,7 @@ const toListItem = (plan) => ({
   ),
   createdAt: plan.createdAt,
   updatedAt: plan.updatedAt,
+  submittedAt: plan.submittedAt ?? null,
 });
 
 // Req 106: the Advisor's own private drafts, most recently changed first. Nobody else ever sees them.
@@ -272,8 +275,38 @@ async function deletePlan(advisor, id) {
   if (!deleted) throw new AppError(409, 'A submitted plan cannot be deleted.');
 }
 
+// Req 107: submit a finished draft for the Coordinator's decision. Every remaining course must be placed in the
+// next terms (an approved exit exam may cover the one failed course instead), and the plan becomes read-only.
+async function submitPlan(advisor, id) {
+  const plan = await findVisiblePlan(advisor, id);
+  if (plan.status !== PLAN_STATUSES.DRAFT) throw new AppError(409, 'This plan has already been submitted.');
+  const student = await User.findById(plan.student).select(`${PERSON_FIELDS} advisor approvedCreditHourLimit`);
+  // Checked again now: the student's records or the plan's terms may have moved on since it was saved.
+  const stored = plan.terms.map(({ season, academicYear, courses }) => ({ season, academicYear, courses: courses.map(idOf) }));
+  await checkedTerms(stored, student, { requireComplete: true });
+
+  const submitted = await GraduationPlan.findOneAndUpdate(
+    { _id: plan._id, status: PLAN_STATUSES.DRAFT },
+    { $set: { status: PLAN_STATUSES.SUBMITTED, submittedAt: new Date() } },
+    { new: true },
+  );
+  if (!submitted) throw new AppError(409, 'This plan has already been submitted.');
+
+  const coordinators = await User.find({ role: ROLES.COORDINATOR, isActive: true }).select('_id');
+  await Promise.all(
+    coordinators.map((coordinator) =>
+      createNotification({
+        recipient: coordinator._id,
+        type: 'graduation_plan',
+        message: `${advisor.fullName} submitted a graduation plan for ${student.fullName} (${student.studentId ?? 'no ID'}).`,
+      }),
+    ),
+  );
+  return describePlan(submitted);
+}
+
 async function getPlan(user, id) {
   return describePlan(await findVisiblePlan(user, id));
 }
 
-module.exports = { getPlanningOptions, createPlan, listMyDrafts, getPlan, updatePlan, deletePlan, findOwnDraft, findVisiblePlan, toListItem, PLAN_POPULATE, checkedTerms, describePlan, findOwnStudent };
+module.exports = { getPlanningOptions, createPlan, listMyDrafts, getPlan, updatePlan, deletePlan, submitPlan, findOwnDraft, findVisiblePlan, toListItem, PLAN_POPULATE, checkedTerms, describePlan, findOwnStudent };

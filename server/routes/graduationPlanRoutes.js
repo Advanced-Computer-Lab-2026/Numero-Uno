@@ -17,5 +17,7 @@ router.get('/:id', authorize(ROLES.ADVISOR), controller.get);
 router.patch('/:id', authorize(ROLES.ADVISOR), controller.update);
 // Req 105: the creating Advisor deletes a plan while it is a draft.
 router.delete('/:id', authorize(ROLES.ADVISOR), controller.remove);
+// Req 107: the creating Advisor submits a finished draft; it is then read-only.
+router.post('/:id/submit', authorize(ROLES.ADVISOR), controller.submit);
 
 module.exports = router;

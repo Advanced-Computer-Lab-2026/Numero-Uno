@@ -21,6 +21,8 @@ const graduationPlanSchema = new mongoose.Schema(
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     status: { type: String, enum: Object.values(PLAN_STATUSES), default: PLAN_STATUSES.DRAFT, index: true },
     terms: { type: [planTermSchema], default: [] },
+    // Req 107: when the Advisor submitted the finished plan for the Coordinator's decision.
+    submittedAt: { type: Date, default: null },
   },
   { timestamps: true },
 );

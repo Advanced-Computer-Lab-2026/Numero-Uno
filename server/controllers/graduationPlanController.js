@@ -33,4 +33,9 @@ async function remove(req, res) {
   return ok(res, { deleted: true });
 }
 
-module.exports = { planningOptions, create, listMyDrafts, get, update, remove };
+// Req 107
+async function submit(req, res) {
+  return ok(res, { plan: await service.submitPlan(req.user, req.params.id) });
+}
+
+module.exports = { planningOptions, create, listMyDrafts, get, update, remove, submit };
