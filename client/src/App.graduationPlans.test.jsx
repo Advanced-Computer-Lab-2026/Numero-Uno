@@ -325,4 +325,47 @@ describe('graduation plans (Req 103)', () => {
     expect(await submitted.findByText('Submitted', { selector: '.badge' })).toBeInTheDocument()
     expect(submitted.getByText('Mariam Mine')).toBeInTheDocument()
   })
+
+  it('lets a Coordinator filter submitted plans by status, Advisor and submission date (Req 111)', async () => {
+    const queries = []
+    const filterOptions = { statuses: ['submitted', 'accepted'], advisors: [{ id: 'a1', fullName: 'Adam Advisor', email: 'adam@guc.edu.eg' }] }
+    const fetchMock = vi.fn(async (url) => {
+      const parsed = new URL(url)
+      queries.push(parsed.search)
+      const accepted = parsed.searchParams.get('status') === 'accepted'
+      return ok({ plans: accepted ? [] : [{ ...savedPlan, status: 'submitted', submittedAt: '2026-11-02T10:00:00Z' }], filterOptions })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    seedSession({ user: coordinatorUser })
+    render(<App />)
+    await openPage()
+
+    expect(await inMain().findByText('Mariam Mine')).toBeInTheDocument()
+    await userEvent.selectOptions(inMain().getByLabelText('Status'), 'accepted')
+    expect(await inMain().findByText('No submitted plans match these filters.')).toBeInTheDocument()
+
+    await userEvent.selectOptions(inMain().getByLabelText('Advisor'), 'a1')
+    await userEvent.type(inMain().getByLabelText('Submitted from'), '2026-11-01')
+    await userEvent.type(inMain().getByLabelText('Submitted to'), '2026-11-30')
+    const last = new URLSearchParams(queries.at(-1))
+    expect(Object.fromEntries(last)).toEqual({
+      status: 'accepted',
+      advisor: 'a1',
+      submittedFrom: '2026-11-01',
+      submittedTo: '2026-11-30',
+    })
+
+    await userEvent.click(inMain().getByRole('button', { name: 'Clear filters' }))
+    expect(await inMain().findByText('Mariam Mine')).toBeInTheDocument()
+    expect(queries.at(-1)).toBe('')
+  })
+
+  it('shows no filters to an Advisor (Req 111)', async () => {
+    mockApi(studentsRoute)
+    seedSession({ user: advisorUser })
+    render(<App />)
+    await openPage()
+    expect(await inMain().findByText('There are no submitted plans.')).toBeInTheDocument()
+    expect(inMain().queryByLabelText('Submitted from')).not.toBeInTheDocument()
+  })
 })
