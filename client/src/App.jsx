@@ -11,6 +11,7 @@ import LoginPage from './pages/LoginPage'
 import MySchedulePage from './pages/MySchedulePage'
 import NotificationsPage from './pages/NotificationsPage'
 import ProfilePage from './pages/ProfilePage'
+import ScheduleActivityPage from './pages/ScheduleActivityPage'
 import ScheduleTemplatesPage from './pages/ScheduleTemplatesPage'
 import StudentsDirectoryPage from './pages/StudentsDirectoryPage'
 import TermsPage from './pages/TermsPage'
@@ -113,6 +114,10 @@ function App() {
       {/* Req 89 */}
       {page === 'wallet' && session.user.role === 'advising_student' && (
         <WalletPage token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {/* Req 123 */}
+      {page === 'schedule-activity' && ['coordinator', 'administrator'].includes(session.user.role) && (
+        <ScheduleActivityPage token={session.token} onSessionExpired={handleSessionExpired} />
       )}
       {page === 'home' && <HomePage user={session.user} />}
     </>

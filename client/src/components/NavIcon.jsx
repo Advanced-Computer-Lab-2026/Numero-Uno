@@ -102,6 +102,13 @@ const ICONS = {
       <path d="M16 15h2" />
     </>
   ),
+  'schedule-activity': (
+    <>
+      <path d="M3 12a9 9 0 1 0 3-6.7" />
+      <path d="M3 4v5h5" />
+      <path d="M12 7.5V12l3 2" />
+    </>
+  ),
   'course-offerings': (
     <>
       <path d="m12 3 9 5-9 5-9-5z" />
