@@ -115,7 +115,7 @@ function App() {
       {page === 'wallet' && session.user.role === 'advising_student' && (
         <WalletPage token={session.token} onSessionExpired={handleSessionExpired} />
       )}
-      {/* Req 123 & 124 */}
+      {/* Req 123-125 */}
       {page === 'schedule-activity' && ['coordinator', 'administrator'].includes(session.user.role) && (
         <ScheduleActivityPage token={session.token} onSessionExpired={handleSessionExpired} />
       )}

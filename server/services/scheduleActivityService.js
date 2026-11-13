@@ -96,7 +96,13 @@ function parseDate(value, label, { endOfDay = false } = {}) {
   return date;
 }
 
-// Turns ?action=&from=&to= into a database filter. A missing or empty value means "do not filter by this";
+// Req 125: the longest search text accepted; longer is refused rather than cut short.
+const MAX_SEARCH_LENGTH = 100;
+
+// So the text is matched as typed: "." in an email must not mean "any character".
+const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// Turns ?action=&from=&to=&search= into a database filter. A missing or empty value means "do not filter by this";
 // anything else that is not understood is refused rather than silently ignored, so a filter never
 // quietly shows more than was asked for.
 function parseFilters(query = {}) {
@@ -117,6 +123,19 @@ function parseFilters(query = {}) {
     filter.createdAt = {};
     if (from) filter.createdAt.$gte = from;
     if (to) filter.createdAt.$lte = to;
+  }
+
+  // Req 125: part of a student ID, a staff member's name or a staff member's GUC email, in any letter case.
+  if (given(query.search)) {
+    if (typeof query.search !== 'string') throw new AppError(400, 'Search text is not valid.');
+    const text = query.search.trim();
+    if (text.length > MAX_SEARCH_LENGTH) {
+      throw new AppError(400, `Search text must be ${MAX_SEARCH_LENGTH} characters or fewer.`);
+    }
+    if (text) {
+      const pattern = new RegExp(escapeRegex(text), 'i');
+      filter.$or = [{ studentId: pattern }, { 'staff.fullName': pattern }, { 'staff.email': pattern }];
+    }
   }
   return filter;
 }

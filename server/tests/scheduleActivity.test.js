@@ -498,3 +498,111 @@ describe('Req 124 filter the schedule activity history by action type and date r
     expect((await get('/api/schedule-activity?action=processed')).status).toBe(401);
   });
 });
+
+describe("Req 125 search the schedule activity history by student ID or staff member's name or GUC email", () => {
+  // Three entries: Ahmed (58-1001) by Dr. Nadia Farouk, Mariam (58-1002) by Dr. Tarek Zaki (twice).
+  const seedThree = async () => {
+    const ahmed = await createStudent({ studentId: '58-1001', fullName: 'Ahmed Hassan' });
+    const mariam = await createStudent({ studentId: '58-1002', fullName: 'Mariam Khaled' });
+    const nadia = await createStaff(ROLES.ADVISOR, { fullName: 'Dr. Nadia Farouk', email: 'nadia.farouk@guc.edu.eg' });
+    const tarek = await createStaff(ROLES.COORDINATOR, { fullName: 'Dr. Tarek Zaki', email: 'tarek.zaki@guc.edu.eg' });
+    await at(await scheduleActivityService.recordProcessed({ student: ahmed, scheduleVersion: 1, staff: nadia }), '2026-11-01T10:00:00Z');
+    await at(await scheduleActivityService.recordProcessed({ student: mariam, scheduleVersion: 1, staff: tarek }), '2026-11-02T10:00:00Z');
+    await at(
+      await scheduleActivityService.recordReopened({ student: mariam, scheduleVersion: 1, staff: tarek, reason: 'Clash with Nadia\'s lab.' }),
+      '2026-11-03T10:00:00Z',
+    );
+    return { ahmed, mariam, tarek };
+  };
+
+  const search = (text, user, extra = '') => get(`/api/schedule-activity?search=${encodeURIComponent(text)}${extra}`, user);
+  const found = (res) => res.body.data.entries.map((e) => `${e.student.studentId} ${e.action}`);
+
+  it.each([
+    ['a whole student ID', '58-1001', ['58-1001 processed']],
+    ['part of a student ID', '1002', ['58-1002 reopened', '58-1002 processed']],
+    ["a staff member's full name", 'Dr. Nadia Farouk', ['58-1001 processed']],
+    ["part of a staff member's name", 'tarek', ['58-1002 reopened', '58-1002 processed']],
+    ["a staff member's GUC email", 'nadia.farouk@guc.edu.eg', ['58-1001 processed']],
+    ["part of a staff member's GUC email", 'tarek.z', ['58-1002 reopened', '58-1002 processed']],
+    ['text in a different letter case', 'NADIA', ['58-1001 processed']],
+    ['text with spaces around it', '  58-1001  ', ['58-1001 processed']],
+    ['text shared by every entry', '@guc.edu.eg', ['58-1002 reopened', '58-1002 processed', '58-1001 processed']],
+  ])('finds entries by %s', async (_what, text, expected) => {
+    const { tarek } = await seedThree();
+
+    const res = await search(text, tarek);
+
+    expect(res.status).toBe(200);
+    expect(found(res)).toEqual(expected);
+    expect(res.body.data.total).toBe(expected.length);
+  });
+
+  it.each([
+    ["the student's name", 'Ahmed'],
+    ['the reopening reason', 'lab'],
+    ['the action', 'processed'],
+    ['text that is nowhere', 'zzz'],
+  ])('does not search %s', async (_what, text) => {
+    const { tarek } = await seedThree();
+
+    const res = await search(text, tarek);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual({ entries: [], total: 0 });
+  });
+
+  it.each(['.', '.*', '58.1001', '(', '[a-z]', '\\', '$'])('matches the text %p as typed, never as a pattern', async (text) => {
+    const { tarek } = await seedThree();
+
+    const res = await search(text, tarek);
+
+    expect(res.status).toBe(200);
+    // "." appears in every email; nothing else here appears anywhere.
+    expect(res.body.data.total).toBe(text === '.' ? 3 : 0);
+  });
+
+  it('treats an empty or blank search as "no search"', async () => {
+    const { tarek } = await seedThree();
+
+    expect((await search('', tarek)).body.data.total).toBe(3);
+    expect((await search('   ', tarek)).body.data.total).toBe(3);
+  });
+
+  it('combines with the action type and date range filters', async () => {
+    const { tarek } = await seedThree();
+
+    expect(found(await search('tarek', tarek, '&action=processed'))).toEqual(['58-1002 processed']);
+    expect(found(await search('58-100', tarek, '&from=2026-11-02&to=2026-11-02'))).toEqual(['58-1002 processed']);
+    expect(found(await search('nadia', tarek, '&action=reopened'))).toEqual([]);
+  });
+
+  it("searches one student's history the same way", async () => {
+    const { mariam, tarek } = await seedThree();
+
+    const mine = await get(`/api/schedule-activity/students/${mariam.id}?search=tarek`, tarek);
+    const none = await get(`/api/schedule-activity/students/${mariam.id}?search=nadia.farouk`, tarek);
+
+    expect(found(mine)).toEqual(['58-1002 reopened', '58-1002 processed']);
+    expect(none.body.data.entries).toEqual([]);
+  });
+
+  it('refuses search text that is too long or sent more than once', async () => {
+    const { tarek } = await seedThree();
+
+    const tooLong = await search('a'.repeat(101), tarek);
+    const twice = await get('/api/schedule-activity?search=a&search=b', tarek);
+
+    expect(tooLong.status).toBe(400);
+    expect(tooLong.body.error).toMatch(/100 characters or fewer/i);
+    expect(twice.status).toBe(400);
+    expect((await search('a'.repeat(100), tarek)).status).toBe(200);
+  });
+
+  it('still refuses roles that may not view the history', async () => {
+    const advisor = await createStaff(ROLES.ADVISOR);
+
+    expect((await search('58-1001', advisor)).status).toBe(403);
+    expect((await search('58-1001')).status).toBe(401);
+  });
+});

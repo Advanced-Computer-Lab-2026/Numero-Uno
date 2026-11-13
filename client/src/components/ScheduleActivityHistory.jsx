@@ -9,7 +9,10 @@ import FormField from './ui/FormField'
 import SelectField from './ui/SelectField'
 import Skeleton from './ui/Skeleton'
 
-const NO_FILTERS = { action: '', from: '', to: '' }
+const NO_FILTERS = { action: '', from: '', to: '', search: '' }
+
+// The server refuses longer search text (Req 125), so the box does not accept it.
+const MAX_SEARCH_LENGTH = 100
 
 const ACTION_OPTIONS = [
   { value: 'processed', label: 'Processed' },
@@ -25,10 +28,15 @@ const ACTION_OPTIONS = [
 //
 // Req 124: with `filterable`, a filter bar narrows the list by action type and date range. A change applies
 // straight away; the dates are whole days in the viewer's own time zone, both ends included.
+//
+// Req 125: `filterable` also adds a search box for a student ID or a staff member's name or GUC email. It is
+// applied with the Search button or Enter (not on every keystroke) and combines with the filters.
 function ScheduleActivityHistory({ token, studentId, filterable = false, onSessionExpired }) {
   const [state, setState] = useState({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [filters, setFilters] = useState(NO_FILTERS)
+  // What is typed in the search box; it becomes filters.search when the search is submitted.
+  const [searchText, setSearchText] = useState('')
 
   // YYYY-MM-DD strings sort the same way as the days they name.
   const rangeError =
@@ -67,8 +75,43 @@ function ScheduleActivityHistory({ token, studentId, filterable = false, onSessi
   }
   const setFilter = (name) => (event) => changeFilters({ ...filters, [name]: event.target.value })
 
+  const applySearch = (text) => {
+    const search = text.trim()
+    if (search !== filters.search) changeFilters({ ...filters, search })
+  }
+  const submitSearch = (event) => {
+    event.preventDefault()
+    applySearch(searchText)
+  }
+  const typeSearch = (event) => {
+    setSearchText(event.target.value)
+    // Emptying the box (or its built-in clear button) ends the search without another click.
+    if (event.target.value === '') applySearch('')
+  }
+  const clearAll = () => {
+    setSearchText('')
+    changeFilters(NO_FILTERS)
+  }
+
   return (
     <>
+      {filterable && (
+        <form className="activity-search" role="search" onSubmit={submitSearch}>
+          <FormField
+            id="activity-search"
+            label="Search"
+            type="search"
+            hint="Student ID (e.g. 58-1001), or a staff member's name or GUC email."
+            maxLength={MAX_SEARCH_LENGTH}
+            value={searchText}
+            onChange={typeSearch}
+          />
+          <Button type="submit" variant="secondary" className="activity-search-button">
+            Search
+          </Button>
+        </form>
+      )}
+
       {filterable && (
         <div className="activity-filters" role="group" aria-label="Filter the history">
           <SelectField
@@ -97,8 +140,8 @@ function ScheduleActivityHistory({ token, studentId, filterable = false, onSessi
             error={rangeError}
           />
           {filtersActive && (
-            <Button variant="secondary" className="activity-clear" onClick={() => changeFilters(NO_FILTERS)}>
-              Clear filters
+            <Button variant="secondary" className="activity-clear" onClick={clearAll}>
+              Clear search and filters
             </Button>
           )}
         </div>
@@ -129,7 +172,9 @@ function ScheduleActivityHistory({ token, studentId, filterable = false, onSessi
           {state.status === 'loaded' && state.entries.length === 0 && (
             <Alert tone="info">
               {filtersActive
-                ? 'No entries match these filters. Change or clear the filters to see more.'
+                ? filters.search
+                  ? `No entries match "${filters.search}"${filters.action || filters.from || filters.to ? ' with these filters' : ''}. Search looks in the student ID and the staff member's name and GUC email.`
+                  : 'No entries match these filters. Change or clear the filters to see more.'
                 : studentId
                   ? "No schedule activity has been recorded for this student yet. An entry is added automatically each time the student's schedule is processed or reopened."
                   : 'No schedule activity has been recorded yet. An entry is added automatically each time an advising schedule is processed or reopened.'}
