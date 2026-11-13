@@ -237,4 +237,44 @@ describe('graduation plans (Req 103)', () => {
     expect(await inMain().findByText('You have no drafts.')).toBeInTheDocument()
     expect(inMain().queryByRole('heading', { name: 'Plan for Mariam Mine' })).not.toBeInTheDocument()
   })
+
+  it('submits a complete draft, after which it is read-only (Req 107)', async () => {
+    let draftList = [{ id: 'p1', status: 'draft', student, advisor: savedPlan.advisor, totalCreditHours: 14, updatedAt: '2026-11-01T10:00:00Z' }]
+    mockApi({
+      ...studentsRoute,
+      'GET /graduation-plans/drafts': () => ok({ plans: draftList }),
+      'GET /graduation-plans/p1': ok({ plan: savedPlan }),
+      'POST /graduation-plans/p1/submit': () => {
+        draftList = []
+        return ok({ plan: { ...savedPlan, status: 'submitted', submittedAt: '2026-11-02T10:00:00Z' } })
+      },
+    })
+    seedSession({ user: advisorUser })
+    render(<App />)
+    await openPage()
+    await userEvent.click(await inMain().findByRole('button', { name: 'Open the draft for Mariam Mine' }))
+    await userEvent.click(await inMain().findByRole('button', { name: 'Submit plan' }))
+
+    expect(await inMain().findByText(/Plan submitted\. It is now read-only/)).toBeInTheDocument()
+    expect(inMain().getByText('Submitted')).toBeInTheDocument()
+    expect(inMain().queryByRole('button', { name: 'Edit draft' })).not.toBeInTheDocument()
+    expect(inMain().queryByRole('button', { name: 'Delete draft' })).not.toBeInTheDocument()
+    expect(await inMain().findByText('You have no drafts.')).toBeInTheDocument()
+  })
+
+  it('cannot submit while a remaining course is unassigned (Req 107)', async () => {
+    mockApi({
+      ...studentsRoute,
+      'GET /graduation-plans/drafts': ok({
+        plans: [{ id: 'p1', status: 'draft', student, advisor: savedPlan.advisor, totalCreditHours: 6, updatedAt: '2026-11-01T10:00:00Z' }],
+      }),
+      'GET /graduation-plans/p1': ok({ plan: { ...savedPlan, unassignedCourses: [csen902] } }),
+    })
+    seedSession({ user: advisorUser })
+    render(<App />)
+    await openPage()
+    await userEvent.click(await inMain().findByRole('button', { name: 'Open the draft for Mariam Mine' }))
+    expect(await inMain().findByRole('button', { name: 'Submit plan' })).toBeDisabled()
+    expect(inMain().getByText('Assign every remaining course before submitting.')).toBeInTheDocument()
+  })
 })
