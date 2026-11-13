@@ -207,4 +207,34 @@ describe('graduation plans (Req 103)', () => {
     expect(await inMain().findByText('Submitted')).toBeInTheDocument()
     expect(inMain().queryByRole('button', { name: 'Edit draft' })).not.toBeInTheDocument()
   })
+
+  it('deletes my draft after confirming (Req 105)', async () => {
+    let deleted = false
+    let draftList = [{ id: 'p1', status: 'draft', student, advisor: savedPlan.advisor, totalCreditHours: 14, updatedAt: '2026-11-01T10:00:00Z' }]
+    mockApi({
+      ...studentsRoute,
+      'GET /graduation-plans/drafts': () => ok({ plans: draftList }),
+      'GET /graduation-plans/p1': ok({ plan: savedPlan }),
+      'DELETE /graduation-plans/p1': () => {
+        deleted = true
+        draftList = []
+        return ok({ deleted: true })
+      },
+    })
+    seedSession({ user: advisorUser })
+    render(<App />)
+    await openPage()
+    await userEvent.click(await inMain().findByRole('button', { name: 'Open the draft for Mariam Mine' }))
+
+    await userEvent.click(await inMain().findByRole('button', { name: 'Delete draft' }))
+    await userEvent.click(inMain().getByRole('button', { name: 'Keep draft' }))
+    expect(deleted).toBe(false)
+
+    await userEvent.click(inMain().getByRole('button', { name: 'Delete draft' }))
+    await userEvent.click(inMain().getByRole('button', { name: 'Yes, delete draft' }))
+    expect(await inMain().findByText('The draft for Mariam Mine was deleted.')).toBeInTheDocument()
+    expect(deleted).toBe(true)
+    expect(await inMain().findByText('You have no drafts.')).toBeInTheDocument()
+    expect(inMain().queryByRole('heading', { name: 'Plan for Mariam Mine' })).not.toBeInTheDocument()
+  })
 })
