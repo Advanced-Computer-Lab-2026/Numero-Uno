@@ -18,6 +18,7 @@ const PLAN_POPULATE = [
   { path: 'student', select: `${PERSON_FIELDS} advisor approvedCreditHourLimit` },
   { path: 'createdBy', select: 'fullName email' },
   { path: 'terms.courses', select: 'code name creditHours type' },
+  { path: 'reviewHistory.decidedBy', select: 'fullName email' },
 ];
 
 // Req 108-109 (exit exams) are not built yet. Once they are, this returns the course an approved exit-exam
@@ -176,6 +177,13 @@ async function describePlan(plan) {
     createdAt: plan.createdAt,
     updatedAt: plan.updatedAt,
     submittedAt: plan.submittedAt ?? null,
+    // Req 113: every Coordinator decision, oldest first; the last one is the current response.
+    reviewHistory: plan.reviewHistory.map((review) => ({
+      decision: review.decision,
+      note: review.note,
+      decidedBy: personDto(review.decidedBy),
+      decidedAt: review.decidedAt,
+    })),
   };
 }
 
@@ -381,8 +389,47 @@ async function submitPlan(advisor, id) {
   return describePlan(submitted);
 }
 
+const MAX_NOTE_LENGTH = 1000;
+const DECISIONS = { accept: 'accepted', reject: 'rejected' };
+
+// Req 113: a Coordinator accepts or rejects a submitted plan with a response note. Acceptance confirms the student
+// can complete their remaining graduation requirements within one year; rejection returns the plan to its creating
+// Advisor as a private draft to correct and resubmit.
+async function decidePlan(coordinator, id, { decision, note } = {}) {
+  const outcome = DECISIONS[decision];
+  if (!outcome) throw new AppError(400, 'Decision must be accept or reject.');
+  const text = asText(note);
+  if (!text) throw new AppError(400, 'Write a response note for the Advisor.');
+  if (text.length > MAX_NOTE_LENGTH) throw new AppError(400, `The response note can be at most ${MAX_NOTE_LENGTH} characters.`);
+
+  const plan = await findVisiblePlan(coordinator, id);
+  if (plan.status !== PLAN_STATUSES.SUBMITTED) throw new AppError(409, 'This plan has already been decided.');
+
+  const review = { decision: outcome, note: text, decidedBy: coordinator._id, decidedAt: new Date() };
+  const changes =
+    outcome === 'accepted'
+      ? { $set: { status: PLAN_STATUSES.ACCEPTED }, $push: { reviewHistory: review } }
+      : { $set: { status: PLAN_STATUSES.DRAFT, submittedAt: null }, $push: { reviewHistory: review } };
+  // Conditional on still being submitted, so two Coordinators cannot both decide it.
+  const decided = await GraduationPlan.findOneAndUpdate({ _id: plan._id, status: PLAN_STATUSES.SUBMITTED }, changes, {
+    new: true,
+  });
+  if (!decided) throw new AppError(409, 'This plan has already been decided.');
+
+  const student = await User.findById(decided.student).select('fullName studentId');
+  await createNotification({
+    recipient: decided.createdBy,
+    type: 'graduation_plan',
+    message:
+      outcome === 'accepted'
+        ? `The graduation plan for ${student.fullName} (${student.studentId ?? 'no ID'}) was accepted.`
+        : `The graduation plan for ${student.fullName} (${student.studentId ?? 'no ID'}) was rejected and returned to your drafts: ${text}`.slice(0, 500),
+  });
+  return describePlan(decided);
+}
+
 async function getPlan(user, id) {
   return describePlan(await findVisiblePlan(user, id));
 }
 
-module.exports = { getPlanningOptions, createPlan, listMyDrafts, listSubmittedPlans, getSubmittedFilterOptions, getPlan, updatePlan, deletePlan, submitPlan, findOwnDraft, findVisiblePlan, toListItem, PLAN_POPULATE, checkedTerms, describePlan, findOwnStudent };
+module.exports = { getPlanningOptions, createPlan, listMyDrafts, listSubmittedPlans, getSubmittedFilterOptions, getPlan, updatePlan, deletePlan, submitPlan, decidePlan, findOwnDraft, findVisiblePlan, toListItem, PLAN_POPULATE, checkedTerms, describePlan, findOwnStudent };

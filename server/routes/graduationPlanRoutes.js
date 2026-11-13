@@ -22,5 +22,7 @@ router.patch('/:id', authorize(ROLES.ADVISOR), controller.update);
 router.delete('/:id', authorize(ROLES.ADVISOR), controller.remove);
 // Req 107: the creating Advisor submits a finished draft; it is then read-only.
 router.post('/:id/submit', authorize(ROLES.ADVISOR), controller.submit);
+// Req 113: a Coordinator accepts or rejects a submitted plan with a response note.
+router.post('/:id/decision', authorize(ROLES.COORDINATOR), controller.decide);
 
 module.exports = router;

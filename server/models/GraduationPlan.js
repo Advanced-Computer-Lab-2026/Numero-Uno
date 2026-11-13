@@ -12,6 +12,18 @@ const planTermSchema = new mongoose.Schema(
   { _id: false },
 );
 
+// Req 113: one Coordinator decision on a submitted plan. Kept for every decision, so the reason for a rejection
+// stays with the plan after the Advisor corrects and resubmits it.
+const reviewSchema = new mongoose.Schema(
+  {
+    decision: { type: String, enum: ['accepted', 'rejected'], required: true },
+    note: { type: String, required: true, trim: true, maxlength: 1000 },
+    decidedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    decidedAt: { type: Date, required: true },
+  },
+  { _id: false },
+);
+
 // An Advisor's plan for how an advising student completes their remaining courses within the next year
 // (Req 103). It starts as the creating Advisor's private draft.
 const graduationPlanSchema = new mongoose.Schema(
@@ -23,6 +35,7 @@ const graduationPlanSchema = new mongoose.Schema(
     terms: { type: [planTermSchema], default: [] },
     // Req 107: when the Advisor submitted the finished plan for the Coordinator's decision.
     submittedAt: { type: Date, default: null },
+    reviewHistory: { type: [reviewSchema], default: [] },
   },
   { timestamps: true },
 );

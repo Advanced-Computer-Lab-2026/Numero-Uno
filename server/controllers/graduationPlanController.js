@@ -47,4 +47,9 @@ async function submit(req, res) {
   return ok(res, { plan: await service.submitPlan(req.user, req.params.id) });
 }
 
-module.exports = { planningOptions, create, listMyDrafts, listSubmitted, get, update, remove, submit };
+// Req 113
+async function decide(req, res) {
+  return ok(res, { plan: await service.decidePlan(req.user, req.params.id, req.body) });
+}
+
+module.exports = { planningOptions, create, listMyDrafts, listSubmitted, get, update, remove, submit, decide };
