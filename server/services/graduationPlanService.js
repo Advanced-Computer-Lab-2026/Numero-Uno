@@ -238,11 +238,27 @@ async function listMyDrafts(advisor) {
   return plans.map(toListItem);
 }
 
-// A plan the user may open. A draft is private to its creating Advisor (Req 106); anyone else gets "not found",
-// so even its existence is not revealed.
+// Req 110: submitted plans and their statuses. An Advisor sees the plans they submitted, a Coordinator every
+// submitted plan. Private drafts are never listed here.
+function submittedPlansQuery(user) {
+  const query = { status: { $ne: PLAN_STATUSES.DRAFT } };
+  if (user.role === ROLES.ADVISOR) query.createdBy = user._id;
+  return query;
+}
+
+async function listSubmittedPlans(user) {
+  const plans = await GraduationPlan.find(submittedPlansQuery(user)).populate(PLAN_POPULATE).sort({ submittedAt: -1 });
+  return plans.map(toListItem);
+}
+
+// A plan the user may open: its creating Advisor always, and a Coordinator once it is submitted (Req 110). A draft
+// is private to its creating Advisor (Req 106); anyone else gets "not found", so even its existence is not revealed.
 async function findVisiblePlan(user, id) {
   const plan = isId(id) ? await GraduationPlan.findById(id) : null;
-  if (!plan || idOf(plan.createdBy) !== user.id) throw new AppError(404, 'Graduation plan not found.');
+  const visible =
+    plan &&
+    (idOf(plan.createdBy) === user.id || (user.role === ROLES.COORDINATOR && plan.status !== PLAN_STATUSES.DRAFT));
+  if (!visible) throw new AppError(404, 'Graduation plan not found.');
   return plan;
 }
 
@@ -309,4 +325,4 @@ async function getPlan(user, id) {
   return describePlan(await findVisiblePlan(user, id));
 }
 
-module.exports = { getPlanningOptions, createPlan, listMyDrafts, getPlan, updatePlan, deletePlan, submitPlan, findOwnDraft, findVisiblePlan, toListItem, PLAN_POPULATE, checkedTerms, describePlan, findOwnStudent };
+module.exports = { getPlanningOptions, createPlan, listMyDrafts, listSubmittedPlans, getPlan, updatePlan, deletePlan, submitPlan, findOwnDraft, findVisiblePlan, toListItem, PLAN_POPULATE, checkedTerms, describePlan, findOwnStudent };
