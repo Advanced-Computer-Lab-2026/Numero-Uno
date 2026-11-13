@@ -283,8 +283,23 @@ function applyFilters(query, { status, advisor, submittedFrom, submittedTo } = {
   return query;
 }
 
+const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// Req 112: match the student's ID, or the Advisor's name or GUC email (plain text, any case, part of the value).
+async function applySearch(query, search) {
+  const text = asText(search);
+  if (!text) return query;
+  const pattern = new RegExp(escapeRegex(text), 'i');
+  const [students, advisors] = await Promise.all([
+    User.find({ role: ROLES.ADVISING_STUDENT, studentId: pattern }).select('_id'),
+    User.find({ role: ROLES.ADVISOR, $or: [{ fullName: pattern }, { email: pattern }] }).select('_id'),
+  ]);
+  query.$or = [{ student: { $in: students.map((s) => s._id) } }, { createdBy: { $in: advisors.map((a) => a._id) } }];
+  return query;
+}
+
 async function listSubmittedPlans(user, filters = {}) {
-  const query = applyFilters(submittedPlansQuery(user), filters);
+  const query = await applySearch(applyFilters(submittedPlansQuery(user), filters), filters.search);
   const plans = await GraduationPlan.find(query).populate(PLAN_POPULATE).sort({ submittedAt: -1 });
   return plans.map(toListItem);
 }
