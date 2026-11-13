@@ -5,6 +5,7 @@ import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
 import FormField from '../components/ui/FormField'
 import SelectField from '../components/ui/SelectField'
+import ScheduleActivityHistory from '../components/ScheduleActivityHistory'
 import StudentWeeklySchedule from '../components/StudentWeeklySchedule'
 import { roleLabel } from '../utils/roles'
 
@@ -154,6 +155,13 @@ function StudentsDirectoryPage({ token, onSessionExpired }) {
           {/* Req 31: the selected student's weekly schedule (read-only) */}
           {detail.status === 'loaded' && (
             <StudentWeeklySchedule key={student.id} token={token} studentId={student.id} onSessionExpired={onSessionExpired} />
+          )}
+          {/* Req 123: the selected advising student's schedule processing and reopening history (read-only) */}
+          {detail.status === 'loaded' && student.role === 'advising_student' && (
+            <section aria-label="Schedule activity">
+              <h2 className="section-heading">Schedule activity</h2>
+              <ScheduleActivityHistory key={student.id} token={token} studentId={student.id} onSessionExpired={onSessionExpired} />
+            </section>
           )}
         </Card>
       </main>
