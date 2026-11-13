@@ -6,6 +6,7 @@ import {
   getGraduationPlan,
   getMyDraftPlans,
   getPlanningOptions,
+  submitGraduationPlan,
   updateGraduationPlan,
 } from '../api/graduationPlanApi'
 import GraduationPlanEditor from '../components/GraduationPlanEditor'
@@ -31,6 +32,7 @@ function GraduationPlansPage({ user, token, onSessionExpired }) {
   const [editing, setEditing] = useState(null)
   // Req 105: the inline delete confirmation: null, or { deleting, error }.
   const [removal, setRemoval] = useState(null)
+  const [submitting, setSubmitting] = useState(false)
   const [save, setSave] = useState({ saving: false, error: null })
   const [notice, setNotice] = useState(null)
   const headingRef = useRef(null)
@@ -150,6 +152,21 @@ function GraduationPlansPage({ user, token, onSessionExpired }) {
       headingRef.current?.focus()
     } catch (error) {
       fail(error, (message) => setRemoval({ deleting: false, error: message }))
+    }
+  }
+
+  const submit = async () => {
+    setSubmitting(true)
+    setNotice(null)
+    try {
+      const { plan: submitted } = await submitGraduationPlan(token, plan.id)
+      setPlan(submitted)
+      setNotice({ tone: 'success', message: "Plan submitted. It is now read-only while it awaits the Coordinator's decision." })
+      setDraftsKey((key) => key + 1)
+    } catch (error) {
+      fail(error, (message) => setNotice({ tone: 'error', message }))
+    } finally {
+      setSubmitting(false)
     }
   }
 
@@ -284,6 +301,15 @@ function GraduationPlansPage({ user, token, onSessionExpired }) {
                 {editing?.status === 'error' && <Alert tone="error">{editing.message}</Alert>}
                 {isMyDraft && (
                   <div className="form-actions">
+                    <Button
+                      onClick={submit}
+                      loading={submitting}
+                      loadingText="Submitting..."
+                      disabled={plan.unassignedCourses.length > 0}
+                      aria-describedby={plan.unassignedCourses.length > 0 ? 'submit-hint' : undefined}
+                    >
+                      Submit plan
+                    </Button>
                     <Button variant="secondary" onClick={startEditing}>
                       Edit draft
                     </Button>
@@ -293,6 +319,11 @@ function GraduationPlansPage({ user, token, onSessionExpired }) {
                       </Button>
                     )}
                   </div>
+                )}
+                {isMyDraft && plan.unassignedCourses.length > 0 && (
+                  <p className="field-hint" id="submit-hint">
+                    Assign every remaining course before submitting.
+                  </p>
                 )}
                 {isMyDraft && removal && (
                   <div className="plan-confirm" role="group" aria-label="Confirm deleting the draft">

@@ -22,3 +22,7 @@ export const updateGraduationPlan = (token, id, terms) =>
 // Req 105: delete a draft. Resolves with { deleted: true }.
 export const deleteGraduationPlan = (token, id) =>
   request(`/graduation-plans/${encodeURIComponent(id)}`, { method: 'DELETE', token })
+
+// Req 107: submit a finished draft for the Coordinator's decision. Resolves with { plan }.
+export const submitGraduationPlan = (token, id) =>
+  request(`/graduation-plans/${encodeURIComponent(id)}/submit`, { method: 'POST', token })
