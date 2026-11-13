@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getScheduleActivity, getStudentScheduleActivity } from '../api/scheduleActivityApi'
 import { activityAction, formatActivityDay, formatActivityTime } from '../utils/activityDisplay'
+import { activityCsv, activityFileName, downloadCsv } from '../utils/activityExport'
 import { roleLabel } from '../utils/roles'
 import Alert from './ui/Alert'
 import Badge from './ui/Badge'
@@ -31,12 +32,17 @@ const ACTION_OPTIONS = [
 //
 // Req 125: `filterable` also adds a search box for a student ID or a staff member's name or GUC email. It is
 // applied with the Search button or Enter (not on every keystroke) and combines with the filters.
+//
+// Req 126: "Export CSV" saves the entries currently shown (after any search and filters, in the same order)
+// as a file. It is offered wherever the table is, so one student's history can be exported too.
 function ScheduleActivityHistory({ token, studentId, filterable = false, onSessionExpired }) {
   const [state, setState] = useState({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [filters, setFilters] = useState(NO_FILTERS)
   // What is typed in the search box; it becomes filters.search when the search is submitted.
   const [searchText, setSearchText] = useState('')
+  // The file name of the last export, to confirm it on screen; cleared when the list changes.
+  const [exported, setExported] = useState(null)
 
   // YYYY-MM-DD strings sort the same way as the days they name.
   const rangeError =
@@ -65,11 +71,13 @@ function ScheduleActivityHistory({ token, studentId, filterable = false, onSessi
   }, [token, studentId, filters, rangeError, attempt, onSessionExpired])
 
   const retry = () => {
+    setExported(null)
     setState({ status: 'loading' })
     setAttempt((n) => n + 1)
   }
 
   const changeFilters = (next) => {
+    setExported(null)
     setState({ status: 'loading' })
     setFilters(next)
   }
@@ -88,6 +96,13 @@ function ScheduleActivityHistory({ token, studentId, filterable = false, onSessi
     // Emptying the box (or its built-in clear button) ends the search without another click.
     if (event.target.value === '') applySearch('')
   }
+  const exportShown = () => {
+    // For one student's history every entry is that student's, so the file is named after their ID.
+    const fileName = activityFileName({ studentId: studentId ? state.entries[0].student.studentId : undefined })
+    downloadCsv(fileName, activityCsv(state.entries))
+    setExported({ fileName, count: state.entries.length })
+  }
+
   const clearAll = () => {
     setSearchText('')
     changeFilters(NO_FILTERS)
@@ -183,11 +198,21 @@ function ScheduleActivityHistory({ token, studentId, filterable = false, onSessi
 
           {state.status === 'loaded' && state.entries.length > 0 && (
             <>
-              <p className="activity-count" role="status">
-                {state.total > state.entries.length
-                  ? `Showing the newest ${state.entries.length} of ${state.total} ${filtersActive ? 'matching ' : ''}entries.`
-                  : `${state.total} ${filtersActive ? 'matching ' : ''}${state.total === 1 ? 'entry' : 'entries'}, newest first.`}
-              </p>
+              <div className="activity-toolbar">
+                <p className="activity-count" role="status">
+                  {state.total > state.entries.length
+                    ? `Showing the newest ${state.entries.length} of ${state.total} ${filtersActive ? 'matching ' : ''}entries.`
+                    : `${state.total} ${filtersActive ? 'matching ' : ''}${state.total === 1 ? 'entry' : 'entries'}, newest first.`}
+                </p>
+                <Button variant="secondary" size="sm" onClick={exportShown}>
+                  Export CSV
+                </Button>
+              </div>
+              {exported && (
+                <p className="activity-exported" role="status">
+                  Exported {exported.count} {exported.count === 1 ? 'entry' : 'entries'} to {exported.fileName}.
+                </p>
+              )}
               <div className="account-table-wrap">
                 <table className="account-table activity-table">
                   <thead>
