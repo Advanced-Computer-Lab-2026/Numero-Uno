@@ -9,5 +9,8 @@ export const getPlanningOptions = (token, studentId) =>
 export const createGraduationPlan = (token, { studentId, terms }) =>
   request('/graduation-plans', { method: 'POST', token, body: { studentId, terms } })
 
+// Req 106: the signed-in Advisor's private drafts. Resolves with { plans }.
+export const getMyDraftPlans = (token) => request('/graduation-plans/drafts', { token })
+
 // Resolves with { plan }.
 export const getGraduationPlan = (token, id) => request(`/graduation-plans/${encodeURIComponent(id)}`, { token })
