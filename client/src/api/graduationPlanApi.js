@@ -39,3 +39,7 @@ export const deleteGraduationPlan = (token, id) =>
 // Req 107: submit a finished draft for the Coordinator's decision. Resolves with { plan }.
 export const submitGraduationPlan = (token, id) =>
   request(`/graduation-plans/${encodeURIComponent(id)}/submit`, { method: 'POST', token })
+
+// Req 113: a Coordinator's decision ('accept' or 'reject') with a response note. Resolves with { plan }.
+export const decideGraduationPlan = (token, id, { decision, note }) =>
+  request(`/graduation-plans/${encodeURIComponent(id)}/decision`, { method: 'POST', token, body: { decision, note } })

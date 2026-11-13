@@ -53,6 +53,25 @@ function GraduationPlanView({ plan }) {
         ))}
       </div>
 
+      {plan.reviewHistory?.length > 0 && (
+        <section className="plan-reviews" aria-labelledby="reviews-heading">
+          <h3 id="reviews-heading">Coordinator responses</h3>
+          <ol>
+            {[...plan.reviewHistory].reverse().map((review) => (
+              <li key={review.decidedAt}>
+                <Badge tone={review.decision === 'accepted' ? 'success' : 'error'}>
+                  {review.decision === 'accepted' ? 'Accepted' : 'Rejected'}
+                </Badge>{' '}
+                <span>{review.note}</span>
+                <span className="details-meta">
+                  {review.decidedBy?.fullName ?? 'Coordinator'} · {new Date(review.decidedAt).toLocaleString()}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+
       {plan.unassignedCourses?.length > 0 && (
         <p className="details-meta">Not yet assigned: {plan.unassignedCourses.map((course) => course.code).join(', ')}.</p>
       )}

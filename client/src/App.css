@@ -1842,3 +1842,18 @@
   border: 1px solid var(--border);
   border-radius: 8px;
 }
+
+.plan-reviews ol {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding-left: 18px;
+}
+
+.plan-reviews li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+}

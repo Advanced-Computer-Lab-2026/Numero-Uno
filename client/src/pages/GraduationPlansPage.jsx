@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { getAdvisingStudents } from '../api/advisingStudentApi'
 import {
   createGraduationPlan,
+  decideGraduationPlan,
   deleteGraduationPlan,
   getGraduationPlan,
   getMyDraftPlans,
@@ -11,6 +12,7 @@ import {
 } from '../api/graduationPlanApi'
 import GraduationPlanEditor from '../components/GraduationPlanEditor'
 import GraduationPlanView from '../components/GraduationPlanView'
+import PlanDecisionForm from '../components/PlanDecisionForm'
 import SubmittedPlansList from '../components/SubmittedPlansList'
 import Alert from '../components/ui/Alert'
 import { assignmentFromPlan } from '../utils/graduationPlanRules'
@@ -22,7 +24,7 @@ const formatTime = (value) => (value ? new Date(value).toLocaleString() : '—')
 
 // Req 103 (Advisor): pick one of my assigned advising students and plan their remaining courses over the next
 // Winter, Spring and Summer terms. Req 106: plans are saved as private drafts, which may still be unfinished.
-// Req 110 (Advisor and Coordinator): submitted plans and their statuses.
+// Req 110 (Advisor and Coordinator): submitted plans and their statuses. Req 113: Coordinators decide them.
 function GraduationPlansPage({ user, token, onSessionExpired }) {
   const isAdvisor = user.role === 'advisor'
   const [drafts, setDrafts] = useState({ status: 'loading' })
@@ -172,6 +174,29 @@ function GraduationPlansPage({ user, token, onSessionExpired }) {
       fail(error, (message) => setNotice({ tone: 'error', message }))
     } finally {
       setSubmitting(false)
+    }
+  }
+
+  // Req 113. Errors are rethrown for the decision form to show; a 401 still logs out.
+  const decide = async (decision, note) => {
+    try {
+      const { plan: decided } = await decideGraduationPlan(token, plan.id, { decision, note })
+      setDraftsKey((key) => key + 1)
+      if (decided.status === 'accepted') {
+        setPlan(decided)
+        setNotice({ tone: 'success', message: `The plan for ${decided.student.fullName} was accepted.` })
+      } else {
+        // A rejected plan is the Advisor's private draft again, so the Coordinator can no longer open it.
+        setPlan(null)
+        setNotice({
+          tone: 'success',
+          message: `The plan for ${decided.student.fullName} was rejected and returned to ${decided.advisor.fullName}.`,
+        })
+        headingRef.current?.focus()
+      }
+    } catch (error) {
+      if (error.status === 401) onSessionExpired(error.message)
+      else throw error
     }
   }
 
@@ -339,6 +364,7 @@ function GraduationPlansPage({ user, token, onSessionExpired }) {
                     )}
                   </div>
                 )}
+                {!isAdvisor && plan.status === 'submitted' && <PlanDecisionForm key={plan.id} onDecide={decide} />}
                 {isMyDraft && plan.unassignedCourses.length > 0 && (
                   <p className="field-hint" id="submit-hint">
                     Assign every remaining course before submitting.
