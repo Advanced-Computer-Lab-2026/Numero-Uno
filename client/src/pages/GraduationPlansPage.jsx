@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { getAdvisingStudents } from '../api/advisingStudentApi'
 import {
   createGraduationPlan,
+  deleteGraduationPlan,
   getGraduationPlan,
   getMyDraftPlans,
   getPlanningOptions,
@@ -28,6 +29,8 @@ function GraduationPlansPage({ user, token, onSessionExpired }) {
   const [plan, setPlan] = useState(null)
   // Req 104: the planning options while the open draft is being edited.
   const [editing, setEditing] = useState(null)
+  // Req 105: the inline delete confirmation: null, or { deleting, error }.
+  const [removal, setRemoval] = useState(null)
   const [save, setSave] = useState({ saving: false, error: null })
   const [notice, setNotice] = useState(null)
   const headingRef = useRef(null)
@@ -87,6 +90,7 @@ function GraduationPlansPage({ user, token, onSessionExpired }) {
   const openPlan = async (id) => {
     setNotice(null)
     setEditing(null)
+    setRemoval(null)
     setStudentId('')
     setPlanning(null)
     try {
@@ -132,6 +136,20 @@ function GraduationPlansPage({ user, token, onSessionExpired }) {
       setDraftsKey((key) => key + 1)
     } catch (error) {
       fail(error, (message) => setSave({ saving: false, error: message }))
+    }
+  }
+
+  const remove = async () => {
+    setRemoval({ deleting: true, error: null })
+    try {
+      await deleteGraduationPlan(token, plan.id)
+      setRemoval(null)
+      setPlan(null)
+      setNotice({ tone: 'success', message: `The draft for ${plan.student.fullName} was deleted.` })
+      setDraftsKey((key) => key + 1)
+      headingRef.current?.focus()
+    } catch (error) {
+      fail(error, (message) => setRemoval({ deleting: false, error: message }))
     }
   }
 
@@ -269,6 +287,25 @@ function GraduationPlansPage({ user, token, onSessionExpired }) {
                     <Button variant="secondary" onClick={startEditing}>
                       Edit draft
                     </Button>
+                    {!removal && (
+                      <Button variant="destructive" onClick={() => setRemoval({ deleting: false, error: null })}>
+                        Delete draft
+                      </Button>
+                    )}
+                  </div>
+                )}
+                {isMyDraft && removal && (
+                  <div className="plan-confirm" role="group" aria-label="Confirm deleting the draft">
+                    <p>Delete this draft? This cannot be undone.</p>
+                    {removal.error && <Alert tone="error">{removal.error}</Alert>}
+                    <div className="form-actions">
+                      <Button variant="destructive" onClick={remove} loading={removal.deleting} loadingText="Deleting...">
+                        Yes, delete draft
+                      </Button>
+                      <Button variant="secondary" onClick={() => setRemoval(null)}>
+                        Keep draft
+                      </Button>
+                    </div>
                   </div>
                 )}
               </>

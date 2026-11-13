@@ -18,3 +18,7 @@ export const getGraduationPlan = (token, id) => request(`/graduation-plans/${enc
 // Req 104: replace a draft's placements (same shape as creating). Resolves with { plan }.
 export const updateGraduationPlan = (token, id, terms) =>
   request(`/graduation-plans/${encodeURIComponent(id)}`, { method: 'PATCH', token, body: { terms } })
+
+// Req 105: delete a draft. Resolves with { deleted: true }.
+export const deleteGraduationPlan = (token, id) =>
+  request(`/graduation-plans/${encodeURIComponent(id)}`, { method: 'DELETE', token })
