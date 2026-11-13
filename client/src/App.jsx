@@ -120,8 +120,8 @@ function App() {
       {page === 'schedule-activity' && ['coordinator', 'administrator'].includes(session.user.role) && (
         <ScheduleActivityPage token={session.token} onSessionExpired={handleSessionExpired} />
       )}
-      {/* Req 103 */}
-      {page === 'graduation-plans' && session.user.role === 'advisor' && (
+      {/* Req 103-107, 110 */}
+      {page === 'graduation-plans' && ['advisor', 'coordinator'].includes(session.user.role) && (
         <GraduationPlansPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
       )}
       {page === 'home' && <HomePage user={session.user} />}

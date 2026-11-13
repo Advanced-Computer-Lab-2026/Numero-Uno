@@ -10,7 +10,7 @@ const NAV_ITEMS = [
   { page: 'account-management', label: 'Account management', roles: ['administrator'] },
   { page: 'advisor-management', label: 'Advisor management', roles: ['coordinator'] },
   { page: 'advising-students', label: 'Advising students', roles: ['advisor'] },
-  { page: 'graduation-plans', label: 'Graduation plans', roles: ['advisor'] },
+  { page: 'graduation-plans', label: 'Graduation plans', roles: ['advisor', 'coordinator'] },
   { page: 'academic-records', label: 'Academic records', roles: ['advising_student', 'advisor', 'coordinator'] },
   { page: 'scheduling-preferences', label: 'Scheduling preferences', roles: ['advising_student'] },
   { page: 'transcript', label: 'Academic transcript', roles: ['advising_student', 'advisor', 'coordinator'] },

@@ -11,6 +11,7 @@ import {
 } from '../api/graduationPlanApi'
 import GraduationPlanEditor from '../components/GraduationPlanEditor'
 import GraduationPlanView from '../components/GraduationPlanView'
+import SubmittedPlansList from '../components/SubmittedPlansList'
 import Alert from '../components/ui/Alert'
 import { assignmentFromPlan } from '../utils/graduationPlanRules'
 import Button from '../components/ui/Button'
@@ -21,7 +22,9 @@ const formatTime = (value) => (value ? new Date(value).toLocaleString() : '—')
 
 // Req 103 (Advisor): pick one of my assigned advising students and plan their remaining courses over the next
 // Winter, Spring and Summer terms. Req 106: plans are saved as private drafts, which may still be unfinished.
+// Req 110 (Advisor and Coordinator): submitted plans and their statuses.
 function GraduationPlansPage({ user, token, onSessionExpired }) {
+  const isAdvisor = user.role === 'advisor'
   const [drafts, setDrafts] = useState({ status: 'loading' })
   const [draftsKey, setDraftsKey] = useState(0)
   const [students, setStudents] = useState({ status: 'loading' })
@@ -47,6 +50,7 @@ function GraduationPlansPage({ user, token, onSessionExpired }) {
   }, [])
 
   useEffect(() => {
+    if (!isAdvisor) return undefined
     let cancelled = false
     getAdvisingStudents(token, { advisor: user.id })
       .then(({ students: list }) => !cancelled && setStudents({ status: 'loaded', list }))
@@ -58,9 +62,10 @@ function GraduationPlansPage({ user, token, onSessionExpired }) {
     return () => {
       cancelled = true
     }
-  }, [token, user.id, onSessionExpired])
+  }, [token, user.id, isAdvisor, onSessionExpired])
 
   useEffect(() => {
+    if (!isAdvisor) return undefined
     let cancelled = false
     getMyDraftPlans(token)
       .then(({ plans }) => !cancelled && setDrafts({ status: 'loaded', plans }))
@@ -72,7 +77,7 @@ function GraduationPlansPage({ user, token, onSessionExpired }) {
     return () => {
       cancelled = true
     }
-  }, [token, draftsKey, onSessionExpired])
+  }, [token, draftsKey, isAdvisor, onSessionExpired])
 
   const chooseStudent = async (event) => {
     const id = event.target.value
@@ -185,96 +190,104 @@ function GraduationPlansPage({ user, token, onSessionExpired }) {
           Graduation plans
         </h1>
         <p className="subtitle">
-          Assign every remaining course of an advising student to the next Winter, Spring or Summer term.
+          {isAdvisor
+            ? 'Assign every remaining course of an advising student to the next Winter, Spring or Summer term.'
+            : 'Graduation plans submitted by Advisors, and their statuses.'}
         </p>
-
-        <section aria-labelledby="drafts-heading">
-          <h2 id="drafts-heading">My drafts</h2>
-          <p className="details-meta">Drafts are private: only you can see them until you submit them.</p>
-          {drafts.status === 'loading' && <p>Loading your drafts...</p>}
-          {drafts.status === 'error' && <Alert tone="error">{drafts.message}</Alert>}
-          {drafts.status === 'loaded' && drafts.plans.length === 0 && <p className="details-meta">You have no drafts.</p>}
-          {drafts.status === 'loaded' && drafts.plans.length > 0 && (
-            <div className="account-table-wrap">
-              <table className="account-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Student</th>
-                    <th scope="col">Credit hours</th>
-                    <th scope="col">Last updated</th>
-                    <th scope="col">
-                      <span className="visually-hidden">Actions</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {drafts.plans.map((draft) => (
-                    <tr key={draft.id}>
-                      <td>
-                        {draft.student.fullName} <span className="details-meta">{draft.student.studentId}</span>
-                      </td>
-                      <td>{draft.totalCreditHours}</td>
-                      <td>{formatTime(draft.updatedAt)}</td>
-                      <td className="account-table-action">
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => openPlan(draft.id)}
-                          aria-label={`Open the draft for ${draft.student.fullName}`}
-                        >
-                          Open
-                        </Button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-
-        <h2>New plan</h2>
-        {students.status === 'loading' && <p>Loading your advising students...</p>}
-        {students.status === 'error' && <Alert tone="error">{students.message}</Alert>}
-        {students.status === 'loaded' && students.list.length === 0 && (
-          <Alert tone="info">You have no assigned advising students.</Alert>
-        )}
-        {students.status === 'loaded' && students.list.length > 0 && (
-          <SelectField
-            id="plan-student"
-            label="Advising student"
-            value={studentId}
-            onChange={chooseStudent}
-            options={studentOptions}
-            placeholder="Choose a student"
-          />
-        )}
-
         {notice && <Alert tone={notice.tone}>{notice.message}</Alert>}
-        {planning?.status === 'loading' && <p>Loading the student's remaining courses...</p>}
-        {planning?.status === 'error' && <Alert tone="error">{planning.message}</Alert>}
 
-        {options && options.hasPlan && (
-          <Alert tone="info">
-            {options.student.fullName} already has a graduation plan.{' '}
-            {options.existingPlanId && (
-              <Button variant="link" onClick={() => openPlan(options.existingPlanId)}>
-                Open it
-              </Button>
+        {isAdvisor && (
+          <>
+            <section aria-labelledby="drafts-heading">
+              <h2 id="drafts-heading">My drafts</h2>
+              <p className="details-meta">Drafts are private: only you can see them until you submit them.</p>
+              {drafts.status === 'loading' && <p>Loading your drafts...</p>}
+              {drafts.status === 'error' && <Alert tone="error">{drafts.message}</Alert>}
+              {drafts.status === 'loaded' && drafts.plans.length === 0 && <p className="details-meta">You have no drafts.</p>}
+              {drafts.status === 'loaded' && drafts.plans.length > 0 && (
+                <div className="account-table-wrap">
+                  <table className="account-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Student</th>
+                        <th scope="col">Credit hours</th>
+                        <th scope="col">Last updated</th>
+                        <th scope="col">
+                          <span className="visually-hidden">Actions</span>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {drafts.plans.map((draft) => (
+                        <tr key={draft.id}>
+                          <td>
+                            {draft.student.fullName} <span className="details-meta">{draft.student.studentId}</span>
+                          </td>
+                          <td>{draft.totalCreditHours}</td>
+                          <td>{formatTime(draft.updatedAt)}</td>
+                          <td className="account-table-action">
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => openPlan(draft.id)}
+                              aria-label={`Open the draft for ${draft.student.fullName}`}
+                            >
+                              Open
+                            </Button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+
+            <h2>New plan</h2>
+            {students.status === 'loading' && <p>Loading your advising students...</p>}
+            {students.status === 'error' && <Alert tone="error">{students.message}</Alert>}
+            {students.status === 'loaded' && students.list.length === 0 && (
+              <Alert tone="info">You have no assigned advising students.</Alert>
             )}
-          </Alert>
+            {students.status === 'loaded' && students.list.length > 0 && (
+              <SelectField
+                id="plan-student"
+                label="Advising student"
+                value={studentId}
+                onChange={chooseStudent}
+                options={studentOptions}
+                placeholder="Choose a student"
+              />
+            )}
+
+            {planning?.status === 'loading' && <p>Loading the student's remaining courses...</p>}
+            {planning?.status === 'error' && <Alert tone="error">{planning.message}</Alert>}
+
+            {options && options.hasPlan && (
+              <Alert tone="info">
+                {options.student.fullName} already has a graduation plan.{' '}
+                {options.existingPlanId && (
+                  <Button variant="link" onClick={() => openPlan(options.existingPlanId)}>
+                    Open it
+                  </Button>
+                )}
+              </Alert>
+            )}
+            {options && !options.hasPlan && !plan && (
+              <GraduationPlanEditor
+                key={studentId}
+                options={options}
+                onSave={create}
+                saving={save.saving}
+                error={save.error}
+                saveLabel="Save draft"
+                allowIncomplete
+              />
+            )}
+          </>
         )}
-        {options && !options.hasPlan && !plan && (
-          <GraduationPlanEditor
-            key={studentId}
-            options={options}
-            onSave={create}
-            saving={save.saving}
-            error={save.error}
-            saveLabel="Save draft"
-            allowIncomplete
-          />
-        )}
+
+        <SubmittedPlansList token={token} onSessionExpired={onSessionExpired} onOpen={openPlan} reloadKey={draftsKey} />
 
         {plan && (
           <section aria-label="Graduation plan">
