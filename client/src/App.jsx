@@ -17,6 +17,7 @@ import StudentsDirectoryPage from './pages/StudentsDirectoryPage'
 import TermsPage from './pages/TermsPage'
 import WalletPage from './pages/WalletPage'
 import GraduationPlansPage from './pages/GraduationPlansPage'
+import MyGraduationPlanPage from './pages/MyGraduationPlanPage'
 import CourseOfferingsPage from './pages/CourseOfferingsPage'
 import TranscriptPage from './pages/TranscriptPage'
 import AcademicRecordsPage from './pages/AcademicRecordsPage'
@@ -123,6 +124,10 @@ function App() {
       {/* Req 103-107, 110 */}
       {page === 'graduation-plans' && ['advisor', 'coordinator'].includes(session.user.role) && (
         <GraduationPlansPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {/* Req 114 */}
+      {page === 'my-graduation-plan' && session.user.role === 'advising_student' && (
+        <MyGraduationPlanPage token={session.token} onSessionExpired={handleSessionExpired} />
       )}
       {page === 'home' && <HomePage user={session.user} />}
     </>

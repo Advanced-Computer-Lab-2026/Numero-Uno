@@ -43,3 +43,6 @@ export const submitGraduationPlan = (token, id) =>
 // Req 113: a Coordinator's decision ('accept' or 'reject') with a response note. Resolves with { plan }.
 export const decideGraduationPlan = (token, id, { decision, note }) =>
   request(`/graduation-plans/${encodeURIComponent(id)}/decision`, { method: 'POST', token, body: { decision, note } })
+
+// Req 114: the signed-in advising student's accepted plan. Resolves with { plan } (null until it is accepted).
+export const getMyGraduationPlan = (token) => request('/graduation-plans/mine', { token })

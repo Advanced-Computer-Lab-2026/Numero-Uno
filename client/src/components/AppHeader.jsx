@@ -20,6 +20,7 @@ const NAV_ITEMS = [
   { page: 'schedule-activity', label: 'Schedule activity', roles: ['coordinator', 'administrator'] },
   { page: 'my-schedule', label: 'My schedule', roles: ['normal_student', 'advising_student'] },
   { page: 'wallet', label: 'My wallet', roles: ['advising_student'] },
+  { page: 'my-graduation-plan', label: 'My graduation plan', roles: ['advising_student'] },
   { page: 'notifications', label: 'Notifications' },
   { page: 'profile', label: 'My profile' },
   { page: 'course-offerings', label: 'Course offerings', roles: ['administrator'] },

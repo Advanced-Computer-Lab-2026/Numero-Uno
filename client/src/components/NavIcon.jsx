@@ -115,6 +115,12 @@ const ICONS = {
       <path d="M6 12v5c3 2 9 2 12 0v-5" />
     </>
   ),
+  'my-graduation-plan': (
+    <>
+      <path d="M22 10 12 5 2 10l10 5 10-5z" />
+      <path d="M6 12v5c3 2 9 2 12 0v-5" />
+    </>
+  ),
   'course-offerings': (
     <>
       <path d="m12 3 9 5-9 5-9-5z" />
