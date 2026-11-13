@@ -361,3 +361,140 @@ describe('Req 123 GET /api/schedule-activity/students/:studentId (one student\'s
     expect((await get(`/api/schedule-activity/students/${student.id}`)).status).toBe(401);
   });
 });
+
+describe('Req 124 filter the schedule activity history by action type and date range', () => {
+  // Five entries over five days: processed on the 1st, 3rd and 5th, reopened on the 2nd and 4th.
+  const seedFive = async () => {
+    const ahmed = await createStudent({ studentId: '58-1001' });
+    const mariam = await createStudent({ studentId: '58-1002' });
+    const advisor = await createStaff(ROLES.ADVISOR);
+    const coordinator = await createStaff(ROLES.COORDINATOR);
+    const record = async (student, action, version, iso) =>
+      at(
+        await scheduleActivityService.record({ student, action, scheduleVersion: version, staff: advisor, reason: 'Reason.' }),
+        iso,
+      );
+    await record(ahmed, 'processed', 1, '2026-11-01T10:00:00Z');
+    await record(ahmed, 'reopened', 1, '2026-11-02T10:00:00Z');
+    await record(mariam, 'processed', 1, '2026-11-03T10:00:00Z');
+    await record(mariam, 'reopened', 1, '2026-11-04T10:00:00Z');
+    await record(ahmed, 'processed', 2, '2026-11-05T10:00:00Z');
+    return { ahmed, mariam, coordinator };
+  };
+
+  const days = (res) => res.body.data.entries.map((e) => e.createdAt.slice(8, 10));
+
+  it.each([
+    ['processed', ['05', '03', '01']],
+    ['reopened', ['04', '02']],
+  ])('shows only %s entries', async (action, expected) => {
+    const { coordinator } = await seedFive();
+
+    const res = await get(`/api/schedule-activity?action=${action}`, coordinator);
+
+    expect(res.status).toBe(200);
+    expect(days(res)).toEqual(expected);
+    expect(res.body.data.total).toBe(expected.length);
+    expect(res.body.data.entries.every((e) => e.action === action)).toBe(true);
+  });
+
+  it('shows entries inside a date range, including both of its ends', async () => {
+    const { coordinator } = await seedFive();
+
+    const res = await get('/api/schedule-activity?from=2026-11-02T10:00:00.000Z&to=2026-11-04T10:00:00.000Z', coordinator);
+
+    expect(days(res)).toEqual(['04', '03', '02']);
+    expect(res.body.data.total).toBe(3);
+  });
+
+  it('accepts only a start date or only an end date', async () => {
+    const { coordinator } = await seedFive();
+
+    expect(days(await get('/api/schedule-activity?from=2026-11-04T00:00:00.000Z', coordinator))).toEqual(['05', '04']);
+    expect(days(await get('/api/schedule-activity?to=2026-11-02T23:59:59.999Z', coordinator))).toEqual(['02', '01']);
+  });
+
+  it('reads a plain day as the whole day: "to" includes entries made during that day', async () => {
+    const { coordinator } = await seedFive();
+
+    const res = await get('/api/schedule-activity?from=2026-11-02&to=2026-11-03', coordinator);
+
+    expect(days(res)).toEqual(['03', '02']);
+  });
+
+  it('shows a single day when both dates are that day', async () => {
+    const { coordinator } = await seedFive();
+
+    expect(days(await get('/api/schedule-activity?from=2026-11-03&to=2026-11-03', coordinator))).toEqual(['03']);
+  });
+
+  it('combines the action type with the date range', async () => {
+    const { coordinator } = await seedFive();
+
+    const res = await get('/api/schedule-activity?action=processed&from=2026-11-02&to=2026-11-05', coordinator);
+
+    expect(days(res)).toEqual(['05', '03']);
+    expect(res.body.data.total).toBe(2);
+  });
+
+  it('returns an empty list when nothing matches', async () => {
+    const { coordinator } = await seedFive();
+
+    const res = await get('/api/schedule-activity?action=reopened&from=2026-11-05&to=2026-11-06', coordinator);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual({ entries: [], total: 0 });
+  });
+
+  it('treats empty filter values as "no filter"', async () => {
+    const { coordinator } = await seedFive();
+
+    const res = await get('/api/schedule-activity?action=&from=&to=', coordinator);
+
+    expect(res.body.data.total).toBe(5);
+  });
+
+  it('filters one student\'s history the same way', async () => {
+    const { ahmed, coordinator } = await seedFive();
+
+    const res = await get(`/api/schedule-activity/students/${ahmed.id}?action=processed&from=2026-11-02`, coordinator);
+
+    expect(res.status).toBe(200);
+    expect(days(res)).toEqual(['05']);
+    expect(res.body.data.entries.every((e) => e.student.studentId === '58-1001')).toBe(true);
+  });
+
+  it.each([
+    ['action=deleted', /action type must be/i],
+    ['action=processed&action=reopened', /action type must be/i],
+    ['from=yesterday', /"from" date is not a valid date/i],
+    ['to=2026-13-45', /"to" date is not a valid date/i],
+    ['from=2026-11-05&to=2026-11-01', /must not be after/i],
+  ])('refuses the filter %s instead of ignoring it', async (query, message) => {
+    const { ahmed, coordinator } = await seedFive();
+
+    for (const path of ['/api/schedule-activity', `/api/schedule-activity/students/${ahmed.id}`]) {
+      const res = await get(`${path}?${query}`, coordinator);
+      expect(res.status).toBe(400);
+      expect(res.body.error).toMatch(message);
+      expect(res.body.data).toBeUndefined();
+    }
+  });
+
+  it('never reads a query value as a database operator', async () => {
+    const { coordinator } = await seedFive();
+
+    // Bracket keys are not parsed into objects, so these are unknown parameters and filter nothing.
+    const res = await get('/api/schedule-activity?action[$ne]=processed&from[$gt]=2026-11-04', coordinator);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.total).toBe(5);
+  });
+
+  it('still refuses roles that may not view the history, with or without filters', async () => {
+    const advisor = await createStaff(ROLES.ADVISOR);
+
+    expect((await get('/api/schedule-activity?action=processed', advisor)).status).toBe(403);
+    expect((await get('/api/schedule-activity?action=processed')).status).toBe(401);
+  });
+});
