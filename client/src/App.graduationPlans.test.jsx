@@ -342,7 +342,7 @@ describe('graduation plans (Req 103)', () => {
 
     expect(await inMain().findByText('Mariam Mine')).toBeInTheDocument()
     await userEvent.selectOptions(inMain().getByLabelText('Status'), 'accepted')
-    expect(await inMain().findByText('No submitted plans match these filters.')).toBeInTheDocument()
+    expect(await inMain().findByText('No submitted plans match this search and filters.')).toBeInTheDocument()
 
     await userEvent.selectOptions(inMain().getByLabelText('Advisor'), 'a1')
     await userEvent.type(inMain().getByLabelText('Submitted from'), '2026-11-01')
@@ -355,7 +355,7 @@ describe('graduation plans (Req 103)', () => {
       submittedTo: '2026-11-30',
     })
 
-    await userEvent.click(inMain().getByRole('button', { name: 'Clear filters' }))
+    await userEvent.click(inMain().getByRole('button', { name: 'Clear search and filters' }))
     expect(await inMain().findByText('Mariam Mine')).toBeInTheDocument()
     expect(queries.at(-1)).toBe('')
   })
@@ -367,5 +367,36 @@ describe('graduation plans (Req 103)', () => {
     await openPage()
     expect(await inMain().findByText('There are no submitted plans.')).toBeInTheDocument()
     expect(inMain().queryByLabelText('Submitted from')).not.toBeInTheDocument()
+  })
+
+  it("lets a Coordinator search submitted plans by student ID or Advisor's name or email (Req 112)", async () => {
+    const queries = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url) => {
+        const parsed = new URL(url)
+        queries.push(Object.fromEntries(parsed.searchParams))
+        const plans = parsed.searchParams.get('search') === 'nobody' ? [] : [{ ...savedPlan, status: 'submitted' }]
+        return ok({ plans, filterOptions: { statuses: ['submitted', 'accepted'], advisors: [] } })
+      }),
+    )
+    seedSession({ user: coordinatorUser })
+    render(<App />)
+    await openPage()
+    expect(await inMain().findByText('Mariam Mine')).toBeInTheDocument()
+
+    await userEvent.type(inMain().getByRole('searchbox', { name: 'Search' }), 'adam@guc')
+    expect(queries).toHaveLength(1)
+    await userEvent.click(inMain().getByRole('button', { name: 'Search' }))
+    expect(await inMain().findByText('Mariam Mine')).toBeInTheDocument()
+    expect(queries.at(-1)).toEqual({ search: 'adam@guc' })
+
+    await userEvent.clear(inMain().getByRole('searchbox', { name: 'Search' }))
+    await userEvent.type(inMain().getByRole('searchbox', { name: 'Search' }), 'nobody{Enter}')
+    expect(await inMain().findByText('No submitted plans match this search and filters.')).toBeInTheDocument()
+
+    await userEvent.click(inMain().getByRole('button', { name: 'Clear search and filters' }))
+    expect(await inMain().findByText('Mariam Mine')).toBeInTheDocument()
+    expect(inMain().getByRole('searchbox', { name: 'Search' })).toHaveValue('')
   })
 })
