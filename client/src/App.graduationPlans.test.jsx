@@ -54,7 +54,10 @@ function mockApi(routes) {
   return fetchMock
 }
 
-const studentsRoute = { 'GET /advising-students': ok({ students: [student], filterOptions: {} }) }
+const studentsRoute = {
+  'GET /advising-students': ok({ students: [student], filterOptions: {} }),
+  'GET /graduation-plans/drafts': ok({ plans: [] }),
+}
 const inMain = () => within(screen.getByRole('main'))
 const openPage = () => userEvent.click(screen.getByRole('button', { name: 'Graduation plans' }))
 
@@ -76,11 +79,13 @@ describe('graduation plans (Req 103)', () => {
     await userEvent.selectOptions(await inMain().findByLabelText('Advising student'), 's1')
     expect(fetchMock.mock.calls[0][0]).toContain(`advisor=${advisorUser.id}`)
 
-    const create = await inMain().findByRole('button', { name: 'Create plan' })
-    expect(create).toBeDisabled()
+    // Req 106: an unfinished plan may be saved as a draft.
+    const save = await inMain().findByRole('button', { name: 'Save draft' })
+    expect(save).toBeEnabled()
     expect(inMain().getByText(/Not yet assigned: CSEN 901, CSEN 902\./)).toBeInTheDocument()
 
     await userEvent.selectOptions(inMain().getByLabelText('Term for CSEN 902'), 'Summer 2026/2027')
+    expect(save).toBeDisabled()
     expect(inMain().getByText('CSEN 902 needs CSEN 901 completed or placed in an earlier term.')).toBeInTheDocument()
 
     await userEvent.selectOptions(inMain().getByLabelText('Term for CSEN 951'), 'Summer 2026/2027')
@@ -109,7 +114,7 @@ describe('graduation plans (Req 103)', () => {
     await userEvent.selectOptions(await inMain().findByLabelText('Term for CSEN 901'), 'Spring 2026/2027')
     await userEvent.selectOptions(inMain().getByLabelText('Term for CSEN 902'), 'Winter 2027/2028')
     expect(inMain().getByText('6 / 36 credit hours', { selector: 'span' })).toBeInTheDocument()
-    await userEvent.click(inMain().getByRole('button', { name: 'Create plan' }))
+    await userEvent.click(inMain().getByRole('button', { name: 'Save draft' }))
 
     expect(sent).toEqual({
       studentId: 's1',
@@ -119,7 +124,7 @@ describe('graduation plans (Req 103)', () => {
         { season: 'Winter', academicYear: '2027/2028', courses: ['c2'] },
       ],
     })
-    expect(await inMain().findByText('Graduation plan saved as a draft.')).toBeInTheDocument()
+    expect(await inMain().findByText('Graduation plan saved as a private draft.')).toBeInTheDocument()
     const winter = inMain().getByRole('region', { name: 'Winter 2027/2028' })
     expect(within(winter).getByText('CSEN 902')).toBeInTheDocument()
   })
@@ -135,7 +140,25 @@ describe('graduation plans (Req 103)', () => {
     await openPage()
     await userEvent.selectOptions(await inMain().findByLabelText('Advising student'), 's1')
     await userEvent.selectOptions(await inMain().findByLabelText('Term for CSEN 901'), 'Spring 2026/2027')
-    await userEvent.click(inMain().getByRole('button', { name: 'Create plan' }))
+    await userEvent.click(inMain().getByRole('button', { name: 'Save draft' }))
     expect(await inMain().findByText('This student already has a graduation plan.')).toBeInTheDocument()
+  })
+
+  it('lists my private drafts and opens one (Req 106)', async () => {
+    mockApi({
+      ...studentsRoute,
+      'GET /graduation-plans/drafts': ok({
+        plans: [{ id: 'p1', status: 'draft', student, advisor: savedPlan.advisor, totalCreditHours: 14, updatedAt: '2026-11-01T10:00:00Z' }],
+      }),
+      'GET /graduation-plans/p1': ok({ plan: { ...savedPlan, unassignedCourses: [csen902] } }),
+    })
+    seedSession({ user: advisorUser })
+    render(<App />)
+    await openPage()
+
+    expect(await inMain().findByText(/only you can see them/)).toBeInTheDocument()
+    await userEvent.click(await inMain().findByRole('button', { name: 'Open the draft for Mariam Mine' }))
+    expect(await inMain().findByRole('heading', { name: 'Plan for Mariam Mine' })).toBeInTheDocument()
+    expect(inMain().getByText('Not yet assigned: CSEN 902.')).toBeInTheDocument()
   })
 })
