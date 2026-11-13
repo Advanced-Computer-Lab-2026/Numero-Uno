@@ -12,7 +12,8 @@ router.get('/planning/:studentId', authorize(ROLES.ADVISOR), controller.planning
 router.post('/', authorize(ROLES.ADVISOR), controller.create);
 // Req 106: an Advisor's private drafts.
 router.get('/drafts', authorize(ROLES.ADVISOR), controller.listMyDrafts);
-// Req 110: submitted plans and their statuses (an Advisor's own, or all of them for a Coordinator).
+// Req 110, 111: submitted plans and their statuses (an Advisor's own, or all of them for a Coordinator),
+// filtered by status, Advisor and submission date.
 router.get('/', authorize(ROLES.ADVISOR, ROLES.COORDINATOR), controller.listSubmitted);
 router.get('/:id', authorize(ROLES.ADVISOR, ROLES.COORDINATOR), controller.get);
 // Req 104: the creating Advisor updates a plan while it is a draft.

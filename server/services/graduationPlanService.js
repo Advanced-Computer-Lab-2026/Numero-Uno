@@ -7,6 +7,7 @@ const AppError = require('../utils/AppError');
 const { createNotification } = require('./notificationService');
 const { ROLES } = require('../constants/roles');
 const { PLAN_STATUSES, nextPlanTerms, termKey, creditLimitFor } = require('../utils/graduationPlanRules');
+const { parseCalendarDay } = require('../utils/termRules');
 
 const isId = (value) => typeof value === 'string' && mongoose.isObjectIdOrHexString(value);
 const idOf = (value) => String(value?._id ?? value);
@@ -246,9 +247,53 @@ function submittedPlansQuery(user) {
   return query;
 }
 
-async function listSubmittedPlans(user) {
-  const plans = await GraduationPlan.find(submittedPlansQuery(user)).populate(PLAN_POPULATE).sort({ submittedAt: -1 });
+const SUBMITTED_STATUSES = Object.values(PLAN_STATUSES).filter((status) => status !== PLAN_STATUSES.DRAFT);
+const DAY_MS = 24 * 60 * 60 * 1000;
+const asText = (value) => (typeof value === 'string' ? value.trim() : '');
+
+// Req 111: narrow submitted plans by status, Advisor and submission date (calendar days, both ends included).
+// Drafts can never be asked for: they are private to their creating Advisor.
+function applyFilters(query, { status, advisor, submittedFrom, submittedTo } = {}) {
+  if (asText(status)) {
+    if (!SUBMITTED_STATUSES.includes(asText(status))) {
+      throw new AppError(400, `Status must be one of: ${SUBMITTED_STATUSES.join(', ')}.`);
+    }
+    query.status = asText(status);
+  }
+  if (asText(advisor)) {
+    if (!isId(asText(advisor))) throw new AppError(400, 'Invalid advisor id.');
+    if (query.createdBy && idOf(query.createdBy) !== asText(advisor)) query.createdBy = null;
+    else query.createdBy = asText(advisor);
+  }
+  const range = {};
+  if (asText(submittedFrom)) {
+    const from = parseCalendarDay(asText(submittedFrom));
+    if (!from) throw new AppError(400, 'Submitted from must be a date like 2026-11-01.');
+    range.$gte = from;
+  }
+  if (asText(submittedTo)) {
+    const to = parseCalendarDay(asText(submittedTo));
+    if (!to) throw new AppError(400, 'Submitted to must be a date like 2026-11-30.');
+    range.$lt = new Date(to.getTime() + DAY_MS);
+  }
+  if (range.$gte && range.$lt && range.$gte >= range.$lt) {
+    throw new AppError(400, 'Submitted from must be on or before submitted to.');
+  }
+  if (Object.keys(range).length > 0) query.submittedAt = range;
+  return query;
+}
+
+async function listSubmittedPlans(user, filters = {}) {
+  const query = applyFilters(submittedPlansQuery(user), filters);
+  const plans = await GraduationPlan.find(query).populate(PLAN_POPULATE).sort({ submittedAt: -1 });
   return plans.map(toListItem);
+}
+
+// The values offered by the Coordinator's filters: the statuses, and the Advisors who have submitted a plan.
+async function getSubmittedFilterOptions(user) {
+  const advisorIds = await GraduationPlan.distinct('createdBy', submittedPlansQuery(user));
+  const advisors = await User.find({ _id: { $in: advisorIds } }).select('fullName email').sort({ fullName: 1 });
+  return { statuses: SUBMITTED_STATUSES, advisors: advisors.map(personDto) };
 }
 
 // A plan the user may open: its creating Advisor always, and a Coordinator once it is submitted (Req 110). A draft
@@ -325,4 +370,4 @@ async function getPlan(user, id) {
   return describePlan(await findVisiblePlan(user, id));
 }
 
-module.exports = { getPlanningOptions, createPlan, listMyDrafts, listSubmittedPlans, getPlan, updatePlan, deletePlan, submitPlan, findOwnDraft, findVisiblePlan, toListItem, PLAN_POPULATE, checkedTerms, describePlan, findOwnStudent };
+module.exports = { getPlanningOptions, createPlan, listMyDrafts, listSubmittedPlans, getSubmittedFilterOptions, getPlan, updatePlan, deletePlan, submitPlan, findOwnDraft, findVisiblePlan, toListItem, PLAN_POPULATE, checkedTerms, describePlan, findOwnStudent };

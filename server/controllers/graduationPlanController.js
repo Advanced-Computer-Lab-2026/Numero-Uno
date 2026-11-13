@@ -18,9 +18,13 @@ async function listMyDrafts(req, res) {
   return ok(res, { plans: await service.listMyDrafts(req.user) });
 }
 
-// Req 110
+// Req 110, 111
 async function listSubmitted(req, res) {
-  return ok(res, { plans: await service.listSubmittedPlans(req.user) });
+  const [plans, filterOptions] = await Promise.all([
+    service.listSubmittedPlans(req.user, req.query),
+    service.getSubmittedFilterOptions(req.user),
+  ]);
+  return ok(res, { plans, filterOptions });
 }
 
 async function get(req, res) {
