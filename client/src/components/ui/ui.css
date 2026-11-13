@@ -4,19 +4,10 @@
    doubled (.button.button-x) so they win over App.css regardless of CSS load order. */
 
 :root {
-  --success: #067647;
-  --success-bg: #ecfdf3;
-  --success-border: #75e0a7;
-  --link: #7e22ce; /* darker shade of the accent: the accent itself is too light for small link text on white */
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --success: #75e0a7;
-    --success-bg: rgba(6, 118, 71, 0.2);
-    --success-border: rgba(117, 224, 167, 0.5);
-    --link: var(--accent);
-  }
+  --success: #166534;
+  --success-bg: #dcfce7;
+  --success-border: #86efac;
+  --link: #1d4ed8;
 }
 
 /* --- Button --- */
@@ -30,12 +21,15 @@
   border-color: var(--input-border);
 }
 
+/* Outlined, so a destructive action never competes with the area's one primary (filled) button. */
 .button.button-destructive {
-  color: #fff;
-  background: #b42318; /* solid in both themes: --error turns pale in dark mode, which white text can't sit on */
+  color: var(--error);
+  background: var(--bg);
+  border-color: var(--error-border);
 }
 .button.button-destructive:hover:not(:disabled) {
-  border-color: var(--error-border);
+  background: var(--error-bg);
+  border-color: var(--error);
 }
 
 .button.button-link {
@@ -102,11 +96,11 @@
 /* --- Input (used inside FormField) --- */
 .input {
   font: inherit;
-  padding: 10px 12px;
+  padding: 8px 12px;
   color: var(--text-h);
   background: var(--bg);
   border: 1px solid var(--input-border);
-  border-radius: 8px;
+  border-radius: 6px;
 }
 .input:focus-visible {
   outline: 2px solid var(--accent);
@@ -185,16 +179,9 @@
 
 /* --- Warning colours (Badge, Alert) --- */
 :root {
-  --warning: #93370d;
-  --warning-bg: #fffaeb;
-  --warning-border: #fec84b;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --warning: #fec84b;
-    --warning-bg: rgba(220, 104, 3, 0.2);
-    --warning-border: rgba(254, 200, 75, 0.5);
-  }
+  --warning: #92400e;
+  --warning-bg: #fef3c7;
+  --warning-border: #fcd34d;
 }
 
 /* --- Badge --- */
@@ -204,51 +191,43 @@
   padding: 2px 10px;
   border: 1px solid transparent;
   border-radius: 999px;
-  font-size: 14px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 1.5;
 }
+/* Status pills: a soft background with dark text of the same colour, no outline. */
 .badge-neutral {
-  color: var(--text-h);
+  color: #374151;
   background: var(--code-bg);
-  border-color: var(--border);
 }
 .badge-accent {
-  color: var(--link);
-  background: var(--accent-bg);
-  border-color: var(--accent-border);
+  color: #1e40af;
+  background: #dbeafe;
 }
 .badge-success {
   color: var(--success);
   background: var(--success-bg);
-  border-color: var(--success-border);
 }
 .badge-warning {
   color: var(--warning);
   background: var(--warning-bg);
-  border-color: var(--warning-border);
 }
 .badge-error {
-  color: var(--error);
-  background: var(--error-bg);
-  border-color: var(--error-border);
+  color: #991b1b;
+  background: #fee2e2;
 }
 
 /* --- Skeleton --- */
 .skeleton {
   display: block;
   max-width: 100%;
-  background: linear-gradient(90deg, var(--code-bg) 25%, var(--border) 50%, var(--code-bg) 75%);
-  background-size: 200% 100%;
+  background: var(--code-bg); /* flat grey that gently pulses: the theme uses no gradients */
   border-radius: 6px;
-  animation: skeleton-shimmer 1.4s ease-in-out infinite;
+  animation: skeleton-pulse 1.4s ease-in-out infinite;
 }
-@keyframes skeleton-shimmer {
-  from {
-    background-position: 200% 0;
-  }
-  to {
-    background-position: -200% 0;
+@keyframes skeleton-pulse {
+  50% {
+    opacity: 0.5;
   }
 }
 @media (prefers-reduced-motion: reduce) {
