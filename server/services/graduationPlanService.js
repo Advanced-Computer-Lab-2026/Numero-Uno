@@ -243,8 +243,30 @@ async function findVisiblePlan(user, id) {
   return plan;
 }
 
+// The Advisor's own plan, which must still be a draft to change it (Req 104, 105).
+async function findOwnDraft(advisor, id, action) {
+  const plan = await findVisiblePlan(advisor, id);
+  if (plan.status !== PLAN_STATUSES.DRAFT) throw new AppError(409, `A submitted plan cannot be ${action}.`);
+  return plan;
+}
+
+// Req 104: replace a draft's placements. The same rules as creating apply; courses may stay unassigned.
+async function updatePlan(advisor, id, { terms } = {}) {
+  const plan = await findOwnDraft(advisor, id, 'updated');
+  const student = await User.findById(plan.student).select(`${PERSON_FIELDS} advisor approvedCreditHourLimit`);
+  const checked = await checkedTerms(terms, student, { requireComplete: false });
+  // Conditional on still being a draft, so a submission racing this update cannot be overwritten.
+  const updated = await GraduationPlan.findOneAndUpdate(
+    { _id: plan._id, status: PLAN_STATUSES.DRAFT },
+    { $set: { terms: checked } },
+    { new: true, runValidators: true },
+  );
+  if (!updated) throw new AppError(409, 'A submitted plan cannot be updated.');
+  return describePlan(updated);
+}
+
 async function getPlan(user, id) {
   return describePlan(await findVisiblePlan(user, id));
 }
 
-module.exports = { getPlanningOptions, createPlan, listMyDrafts, getPlan, toListItem, PLAN_POPULATE, checkedTerms, describePlan, findOwnStudent };
+module.exports = { getPlanningOptions, createPlan, listMyDrafts, getPlan, updatePlan, findOwnDraft, findVisiblePlan, toListItem, PLAN_POPULATE, checkedTerms, describePlan, findOwnStudent };

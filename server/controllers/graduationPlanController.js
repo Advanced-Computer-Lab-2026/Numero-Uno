@@ -22,4 +22,9 @@ async function get(req, res) {
   return ok(res, { plan: await service.getPlan(req.user, req.params.id) });
 }
 
-module.exports = { planningOptions, create, listMyDrafts, get };
+// Req 104
+async function update(req, res) {
+  return ok(res, { plan: await service.updatePlan(req.user, req.params.id, req.body) });
+}
+
+module.exports = { planningOptions, create, listMyDrafts, get, update };
