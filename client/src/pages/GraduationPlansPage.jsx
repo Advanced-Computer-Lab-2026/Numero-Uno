@@ -1,9 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { getAdvisingStudents } from '../api/advisingStudentApi'
-import { createGraduationPlan, getGraduationPlan, getMyDraftPlans, getPlanningOptions } from '../api/graduationPlanApi'
+import {
+  createGraduationPlan,
+  getGraduationPlan,
+  getMyDraftPlans,
+  getPlanningOptions,
+  updateGraduationPlan,
+} from '../api/graduationPlanApi'
 import GraduationPlanEditor from '../components/GraduationPlanEditor'
 import GraduationPlanView from '../components/GraduationPlanView'
 import Alert from '../components/ui/Alert'
+import { assignmentFromPlan } from '../utils/graduationPlanRules'
 import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
 import SelectField from '../components/ui/SelectField'
@@ -19,6 +26,8 @@ function GraduationPlansPage({ user, token, onSessionExpired }) {
   const [studentId, setStudentId] = useState('')
   const [planning, setPlanning] = useState(null)
   const [plan, setPlan] = useState(null)
+  // Req 104: the planning options while the open draft is being edited.
+  const [editing, setEditing] = useState(null)
   const [save, setSave] = useState({ saving: false, error: null })
   const [notice, setNotice] = useState(null)
   const headingRef = useRef(null)
@@ -77,6 +86,7 @@ function GraduationPlansPage({ user, token, onSessionExpired }) {
 
   const openPlan = async (id) => {
     setNotice(null)
+    setEditing(null)
     setStudentId('')
     setPlanning(null)
     try {
@@ -99,6 +109,33 @@ function GraduationPlansPage({ user, token, onSessionExpired }) {
       fail(error, (message) => setSave({ saving: false, error: message }))
     }
   }
+
+  const startEditing = async () => {
+    setNotice(null)
+    setSave({ saving: false, error: null })
+    setEditing({ status: 'loading' })
+    try {
+      setEditing({ status: 'loaded', options: await getPlanningOptions(token, plan.student.id) })
+    } catch (error) {
+      fail(error, (message) => setEditing({ status: 'error', message }))
+    }
+  }
+
+  const update = async (terms) => {
+    setSave({ saving: true, error: null })
+    try {
+      const { plan: updated } = await updateGraduationPlan(token, plan.id, terms)
+      setSave({ saving: false, error: null })
+      setPlan(updated)
+      setEditing(null)
+      setNotice({ tone: 'success', message: 'Draft updated.' })
+      setDraftsKey((key) => key + 1)
+    } catch (error) {
+      fail(error, (message) => setSave({ saving: false, error: message }))
+    }
+  }
+
+  const isMyDraft = plan?.status === 'draft' && plan.advisor.id === user.id
 
   const studentOptions =
     students.status === 'loaded'
@@ -207,7 +244,35 @@ function GraduationPlansPage({ user, token, onSessionExpired }) {
         {plan && (
           <section aria-label="Graduation plan">
             <h2>Plan for {plan.student.fullName}</h2>
-            <GraduationPlanView plan={plan} />
+            {editing?.status === 'loaded' ? (
+              <GraduationPlanEditor
+                key={plan.id}
+                options={editing.options}
+                initialAssignment={assignmentFromPlan(plan)}
+                onSave={update}
+                saving={save.saving}
+                error={save.error}
+                saveLabel="Save changes"
+                allowIncomplete
+              >
+                <Button variant="secondary" onClick={() => setEditing(null)}>
+                  Cancel
+                </Button>
+              </GraduationPlanEditor>
+            ) : (
+              <>
+                <GraduationPlanView plan={plan} />
+                {editing?.status === 'loading' && <p>Loading the student's remaining courses...</p>}
+                {editing?.status === 'error' && <Alert tone="error">{editing.message}</Alert>}
+                {isMyDraft && (
+                  <div className="form-actions">
+                    <Button variant="secondary" onClick={startEditing}>
+                      Edit draft
+                    </Button>
+                  </div>
+                )}
+              </>
+            )}
           </section>
         )}
       </Card>

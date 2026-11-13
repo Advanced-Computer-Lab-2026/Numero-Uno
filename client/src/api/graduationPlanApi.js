@@ -14,3 +14,7 @@ export const getMyDraftPlans = (token) => request('/graduation-plans/drafts', { 
 
 // Resolves with { plan }.
 export const getGraduationPlan = (token, id) => request(`/graduation-plans/${encodeURIComponent(id)}`, { token })
+
+// Req 104: replace a draft's placements (same shape as creating). Resolves with { plan }.
+export const updateGraduationPlan = (token, id, terms) =>
+  request(`/graduation-plans/${encodeURIComponent(id)}`, { method: 'PATCH', token, body: { terms } })
