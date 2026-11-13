@@ -287,7 +287,13 @@ function GraduationPlansPage({ user, token, onSessionExpired }) {
           </>
         )}
 
-        <SubmittedPlansList token={token} onSessionExpired={onSessionExpired} onOpen={openPlan} reloadKey={draftsKey} />
+        <SubmittedPlansList
+          token={token}
+          onSessionExpired={onSessionExpired}
+          onOpen={openPlan}
+          reloadKey={draftsKey}
+          filterable={!isAdvisor}
+        />
 
         {plan && (
           <section aria-label="Graduation plan">

@@ -4,18 +4,29 @@ import { planStatus } from '../utils/graduationPlanDisplay'
 import Alert from './ui/Alert'
 import Badge from './ui/Badge'
 import Button from './ui/Button'
+import FormField from './ui/FormField'
+import SelectField from './ui/SelectField'
+
+const EMPTY_FILTERS = { status: '', advisor: '', submittedFrom: '', submittedTo: '' }
 
 const formatTime = (value) => (value ? new Date(value).toLocaleString() : '—')
 
 // Req 110: submitted graduation plans and their statuses. The server decides which: an Advisor's own, or every
 // submitted plan for a Coordinator. Private drafts never appear here.
-function SubmittedPlansList({ token, onSessionExpired, onOpen, reloadKey }) {
+// Req 111: a Coordinator (`filterable`) narrows them by status, Advisor and submission date.
+function SubmittedPlansList({ token, onSessionExpired, onOpen, reloadKey, filterable = false }) {
   const [state, setState] = useState({ status: 'loading' })
+  const [filters, setFilters] = useState(EMPTY_FILTERS)
+  const [options, setOptions] = useState({ statuses: [], advisors: [] })
 
   useEffect(() => {
     let cancelled = false
-    getSubmittedPlans(token)
-      .then(({ plans }) => !cancelled && setState({ status: 'loaded', plans }))
+    getSubmittedPlans(token, filters)
+      .then(({ plans, filterOptions }) => {
+        if (cancelled) return
+        if (filterOptions) setOptions(filterOptions)
+        setState({ status: 'loaded', plans })
+      })
       .catch((error) => {
         if (cancelled) return
         if (error.status === 401) onSessionExpired(error.message)
@@ -24,15 +35,66 @@ function SubmittedPlansList({ token, onSessionExpired, onOpen, reloadKey }) {
     return () => {
       cancelled = true
     }
-  }, [token, reloadKey, onSessionExpired])
+  }, [token, reloadKey, filters, onSessionExpired])
+
+  const setFilter = (name) => (event) => {
+    setState({ status: 'loading' })
+    setFilters((current) => ({ ...current, [name]: event.target.value }))
+  }
+  const filtersActive = Object.values(filters).some(Boolean)
 
   return (
     <section aria-labelledby="submitted-heading">
       <h2 id="submitted-heading">Submitted plans</h2>
+      {filterable && (
+        <div className="advising-filters plan-filters">
+          <SelectField
+            id="plan-filter-status"
+            label="Status"
+            value={filters.status}
+            onChange={setFilter('status')}
+            options={options.statuses.map((value) => ({ value, label: planStatus(value).label }))}
+            placeholder="All statuses"
+          />
+          <SelectField
+            id="plan-filter-advisor"
+            label="Advisor"
+            value={filters.advisor}
+            onChange={setFilter('advisor')}
+            options={options.advisors.map((advisor) => ({ value: advisor.id, label: advisor.fullName }))}
+            placeholder="All advisors"
+          />
+          <FormField
+            id="plan-filter-from"
+            label="Submitted from"
+            type="date"
+            value={filters.submittedFrom}
+            onChange={setFilter('submittedFrom')}
+          />
+          <FormField
+            id="plan-filter-to"
+            label="Submitted to"
+            type="date"
+            value={filters.submittedTo}
+            onChange={setFilter('submittedTo')}
+          />
+        </div>
+      )}
+      {filtersActive && (
+        <Button
+          variant="link"
+          onClick={() => {
+            setState({ status: 'loading' })
+            setFilters(EMPTY_FILTERS)
+          }}
+        >
+          Clear filters
+        </Button>
+      )}
       {state.status === 'loading' && <p>Loading submitted plans...</p>}
       {state.status === 'error' && <Alert tone="error">{state.message}</Alert>}
       {state.status === 'loaded' && state.plans.length === 0 && (
-        <p className="details-meta">There are no submitted plans.</p>
+        <p className="details-meta">{filtersActive ? 'No submitted plans match these filters.' : 'There are no submitted plans.'}</p>
       )}
       {state.status === 'loaded' && state.plans.length > 0 && (
         <div className="account-table-wrap">
