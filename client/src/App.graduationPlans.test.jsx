@@ -1,0 +1,141 @@
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import App from './App'
+import { advisorUser, seedSession, studentUser } from './test/helpers'
+
+const terms = [
+  { season: 'Spring', academicYear: '2026/2027', label: 'Spring 2026/2027', creditLimit: 36 },
+  { season: 'Summer', academicYear: '2026/2027', label: 'Summer 2026/2027', creditLimit: 12 },
+  { season: 'Winter', academicYear: '2027/2028', label: 'Winter 2027/2028', creditLimit: 36 },
+]
+const csen901 = { id: 'c1', code: 'CSEN 901', name: 'Compilers', creditHours: 6, type: 'core', seasons: ['Spring'], prerequisites: [] }
+const csen902 = {
+  id: 'c2',
+  code: 'CSEN 902',
+  name: 'Distributed Systems',
+  creditHours: 8,
+  type: 'core',
+  seasons: ['Summer', 'Winter'],
+  prerequisites: [{ id: 'c1', code: 'CSEN 901' }],
+}
+const elective = { id: 'c3', code: 'CSEN 951', name: 'Machine Learning', creditHours: 4, type: 'elective', seasons: ['Spring'], prerequisites: [] }
+
+const student = { id: 's1', fullName: 'Mariam Mine', studentId: '61-1001', email: 'mariam@student.guc.edu.eg', major: 'CS' }
+const options = { student, terms, remainingCourses: [csen901, csen902], electives: [elective], existingPlanId: null, hasPlan: false }
+
+const savedPlan = {
+  id: 'p1',
+  status: 'draft',
+  student,
+  advisor: { id: advisorUser.id, fullName: advisorUser.fullName, email: advisorUser.email },
+  terms: [
+    { ...terms[0], creditHours: 6, courses: [csen901] },
+    { ...terms[1], creditHours: 0, courses: [] },
+    { ...terms[2], creditHours: 8, courses: [csen902] },
+  ],
+  totalCreditHours: 14,
+  unassignedCourses: [],
+}
+
+const ok = (data, status = 200) => ({ ok: status < 400, status, json: async () => ({ success: true, data }) })
+const failure = (error, status) => ({ ok: false, status, json: async () => ({ success: false, error }) })
+
+// Routes each request by method and path to a response (or a function of the parsed body).
+function mockApi(routes) {
+  const fetchMock = vi.fn(async (url, init = {}) => {
+    const path = new URL(url).pathname.replace(/^\/api/, '')
+    const key = `${init.method ?? 'GET'} ${path}`
+    const handler = routes[key]
+    if (!handler) throw new Error(`Unexpected request: ${key}`)
+    return typeof handler === 'function' ? handler(init.body ? JSON.parse(init.body) : undefined) : handler
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
+}
+
+const studentsRoute = { 'GET /advising-students': ok({ students: [student], filterOptions: {} }) }
+const inMain = () => within(screen.getByRole('main'))
+const openPage = () => userEvent.click(screen.getByRole('button', { name: 'Graduation plans' }))
+
+afterEach(() => vi.unstubAllGlobals())
+
+describe('graduation plans (Req 103)', () => {
+  it('is linked only for Advisors', () => {
+    seedSession({ user: studentUser })
+    render(<App />)
+    expect(screen.queryByRole('button', { name: 'Graduation plans' })).not.toBeInTheDocument()
+  })
+
+  it("lists only the Advisor's assigned students and explains placement problems before saving", async () => {
+    const fetchMock = mockApi({ ...studentsRoute, 'GET /graduation-plans/planning/s1': ok(options) })
+    seedSession({ user: advisorUser })
+    render(<App />)
+    await openPage()
+
+    await userEvent.selectOptions(await inMain().findByLabelText('Advising student'), 's1')
+    expect(fetchMock.mock.calls[0][0]).toContain(`advisor=${advisorUser.id}`)
+
+    const create = await inMain().findByRole('button', { name: 'Create plan' })
+    expect(create).toBeDisabled()
+    expect(inMain().getByText(/Not yet assigned: CSEN 901, CSEN 902\./)).toBeInTheDocument()
+
+    await userEvent.selectOptions(inMain().getByLabelText('Term for CSEN 902'), 'Summer 2026/2027')
+    expect(inMain().getByText('CSEN 902 needs CSEN 901 completed or placed in an earlier term.')).toBeInTheDocument()
+
+    await userEvent.selectOptions(inMain().getByLabelText('Term for CSEN 951'), 'Summer 2026/2027')
+    expect(inMain().getByText('CSEN 951 is not offered in Summer.')).toBeInTheDocument()
+    // 8 + 4 = 12 hours is exactly the Summer limit, so it is allowed.
+    expect(inMain().queryByText(/above its 12-hour limit/)).not.toBeInTheDocument()
+    await userEvent.selectOptions(inMain().getByLabelText('Term for CSEN 901'), 'Summer 2026/2027')
+    expect(inMain().getByText('Summer 2026/2027 has 18 credit hours, above its 12-hour limit.')).toBeInTheDocument()
+  })
+
+  it('creates the plan with every remaining course placed and shows it', async () => {
+    let sent
+    mockApi({
+      ...studentsRoute,
+      'GET /graduation-plans/planning/s1': ok(options),
+      'POST /graduation-plans': (body) => {
+        sent = body
+        return ok({ plan: savedPlan }, 201)
+      },
+    })
+    seedSession({ user: advisorUser })
+    render(<App />)
+    await openPage()
+    await userEvent.selectOptions(await inMain().findByLabelText('Advising student'), 's1')
+
+    await userEvent.selectOptions(await inMain().findByLabelText('Term for CSEN 901'), 'Spring 2026/2027')
+    await userEvent.selectOptions(inMain().getByLabelText('Term for CSEN 902'), 'Winter 2027/2028')
+    expect(inMain().getByText('6 / 36 credit hours', { selector: 'span' })).toBeInTheDocument()
+    await userEvent.click(inMain().getByRole('button', { name: 'Create plan' }))
+
+    expect(sent).toEqual({
+      studentId: 's1',
+      terms: [
+        { season: 'Spring', academicYear: '2026/2027', courses: ['c1'] },
+        { season: 'Summer', academicYear: '2026/2027', courses: [] },
+        { season: 'Winter', academicYear: '2027/2028', courses: ['c2'] },
+      ],
+    })
+    expect(await inMain().findByText('Graduation plan saved as a draft.')).toBeInTheDocument()
+    const winter = inMain().getByRole('region', { name: 'Winter 2027/2028' })
+    expect(within(winter).getByText('CSEN 902')).toBeInTheDocument()
+  })
+
+  it("shows the server's reason when saving fails", async () => {
+    mockApi({
+      ...studentsRoute,
+      'GET /graduation-plans/planning/s1': ok({ ...options, remainingCourses: [csen901], electives: [] }),
+      'POST /graduation-plans': failure('This student already has a graduation plan.', 409),
+    })
+    seedSession({ user: advisorUser })
+    render(<App />)
+    await openPage()
+    await userEvent.selectOptions(await inMain().findByLabelText('Advising student'), 's1')
+    await userEvent.selectOptions(await inMain().findByLabelText('Term for CSEN 901'), 'Spring 2026/2027')
+    await userEvent.click(inMain().getByRole('button', { name: 'Create plan' }))
+    expect(await inMain().findByText('This student already has a graduation plan.')).toBeInTheDocument()
+  })
+})
