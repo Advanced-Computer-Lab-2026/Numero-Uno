@@ -12,6 +12,8 @@ router.get('/planning/:studentId', authorize(ROLES.ADVISOR), controller.planning
 router.post('/', authorize(ROLES.ADVISOR), controller.create);
 // Req 106: an Advisor's private drafts.
 router.get('/drafts', authorize(ROLES.ADVISOR), controller.listMyDrafts);
+// Req 114: an advising student's own plan, once accepted. The student is taken from the token, never the request.
+router.get('/mine', authorize(ROLES.ADVISING_STUDENT), controller.getMine);
 // Req 110, 111: submitted plans and their statuses (an Advisor's own, or all of them for a Coordinator),
 // filtered by status, Advisor and submission date (Req 111) and searched by student ID or Advisor name/email (Req 112).
 router.get('/', authorize(ROLES.ADVISOR, ROLES.COORDINATOR), controller.listSubmitted);

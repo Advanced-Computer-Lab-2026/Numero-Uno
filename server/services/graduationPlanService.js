@@ -417,6 +417,14 @@ async function decidePlan(coordinator, id, { decision, note } = {}) {
   if (!decided) throw new AppError(409, 'This plan has already been decided.');
 
   const student = await User.findById(decided.student).select('fullName studentId');
+  // Req 114: the student can see the plan from now on, so tell them.
+  if (outcome === 'accepted') {
+    await createNotification({
+      recipient: decided.student,
+      type: 'graduation_plan',
+      message: 'Your graduation plan was accepted. You can now view it under My graduation plan.',
+    });
+  }
   await createNotification({
     recipient: decided.createdBy,
     type: 'graduation_plan',
@@ -428,8 +436,15 @@ async function decidePlan(coordinator, id, { decision, note } = {}) {
   return describePlan(decided);
 }
 
+// Req 114: the signed-in advising student's graduation plan, only once the Coordinator has accepted it. Before
+// that it is the Advisor's draft or awaiting a decision, and the student sees nothing.
+async function getMyAcceptedPlan(student) {
+  const plan = await GraduationPlan.findOne({ student: student._id, status: PLAN_STATUSES.ACCEPTED });
+  return plan ? describePlan(plan) : null;
+}
+
 async function getPlan(user, id) {
   return describePlan(await findVisiblePlan(user, id));
 }
 
-module.exports = { getPlanningOptions, createPlan, listMyDrafts, listSubmittedPlans, getSubmittedFilterOptions, getPlan, updatePlan, deletePlan, submitPlan, decidePlan, findOwnDraft, findVisiblePlan, toListItem, PLAN_POPULATE, checkedTerms, describePlan, findOwnStudent };
+module.exports = { getPlanningOptions, createPlan, listMyDrafts, listSubmittedPlans, getSubmittedFilterOptions, getPlan, getMyAcceptedPlan, updatePlan, deletePlan, submitPlan, decidePlan, findOwnDraft, findVisiblePlan, toListItem, PLAN_POPULATE, checkedTerms, describePlan, findOwnStudent };

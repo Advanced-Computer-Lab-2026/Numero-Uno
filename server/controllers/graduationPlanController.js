@@ -27,6 +27,11 @@ async function listSubmitted(req, res) {
   return ok(res, { plans, filterOptions });
 }
 
+// Req 114
+async function getMine(req, res) {
+  return ok(res, { plan: await service.getMyAcceptedPlan(req.user) });
+}
+
 async function get(req, res) {
   return ok(res, { plan: await service.getPlan(req.user, req.params.id) });
 }
@@ -52,4 +57,4 @@ async function decide(req, res) {
   return ok(res, { plan: await service.decidePlan(req.user, req.params.id, req.body) });
 }
 
-module.exports = { planningOptions, create, listMyDrafts, listSubmitted, get, update, remove, submit, decide };
+module.exports = { planningOptions, create, listMyDrafts, listSubmitted, getMine, get, update, remove, submit, decide };
