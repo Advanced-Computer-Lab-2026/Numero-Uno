@@ -399,4 +399,82 @@ describe('graduation plans (Req 103)', () => {
     expect(await inMain().findByText('Mariam Mine')).toBeInTheDocument()
     expect(inMain().getByRole('searchbox', { name: 'Search' })).toHaveValue('')
   })
+
+  describe('Coordinator decisions (Req 113)', () => {
+    const submitted = { ...savedPlan, status: 'submitted', submittedAt: '2026-11-02T10:00:00Z', reviewHistory: [] }
+    const openSubmitted = async (routes) => {
+      let listed = [submitted]
+      let sent
+      mockApi({
+        'GET /graduation-plans': () => ok({ plans: listed, filterOptions: { statuses: [], advisors: [] } }),
+        'GET /graduation-plans/p1': ok({ plan: submitted }),
+        'POST /graduation-plans/p1/decision': (body) => {
+          sent = body
+          listed = body.decision === 'accept' ? [{ ...submitted, status: 'accepted' }] : []
+          return routes(body)
+        },
+      })
+      seedSession({ user: coordinatorUser })
+      render(<App />)
+      await openPage()
+      await userEvent.click(await inMain().findByRole('button', { name: 'Open the plan for Mariam Mine' }))
+      return () => sent
+    }
+
+    it('requires a response note', async () => {
+      const sent = await openSubmitted(() => ok({ plan: submitted }))
+      await userEvent.click(await inMain().findByRole('button', { name: 'Accept plan' }))
+      expect(inMain().getByText('Write a response note for the Advisor.')).toBeInTheDocument()
+      expect(sent()).toBeUndefined()
+    })
+
+    it('accepts a plan with a note and shows the response', async () => {
+      const review = { decision: 'accepted', note: 'Feasible.', decidedBy: { fullName: 'Cora Coordinator' }, decidedAt: '2026-11-03T10:00:00Z' }
+      const sent = await openSubmitted(() => ok({ plan: { ...submitted, status: 'accepted', reviewHistory: [review] } }))
+      await userEvent.type(await inMain().findByLabelText('Response note'), 'Feasible.')
+      await userEvent.click(inMain().getByRole('button', { name: 'Accept plan' }))
+
+      expect(await inMain().findByText('The plan for Mariam Mine was accepted.')).toBeInTheDocument()
+      expect(sent()).toEqual({ decision: 'accept', note: 'Feasible.' })
+      const responses = within(inMain().getByRole('region', { name: 'Coordinator responses' }))
+      expect(responses.getByText('Feasible.')).toBeInTheDocument()
+      expect(inMain().queryByRole('button', { name: 'Accept plan' })).not.toBeInTheDocument()
+    })
+
+    it('rejects a plan, which returns it to the Advisor and closes it', async () => {
+      await openSubmitted(() => ok({ plan: { ...submitted, status: 'draft', submittedAt: null } }))
+      await userEvent.type(await inMain().findByLabelText('Response note'), 'Too heavy in Summer.')
+      await userEvent.click(inMain().getByRole('button', { name: 'Reject plan' }))
+
+      expect(await inMain().findByText('The plan for Mariam Mine was rejected and returned to Adam Advisor.')).toBeInTheDocument()
+      expect(inMain().queryByRole('heading', { name: 'Plan for Mariam Mine' })).not.toBeInTheDocument()
+      expect(await inMain().findByText('There are no submitted plans.')).toBeInTheDocument()
+    })
+
+    it("shows the server's reason when the decision fails", async () => {
+      await openSubmitted(() => failure('This plan has already been decided.', 409))
+      await userEvent.type(await inMain().findByLabelText('Response note'), 'Yes.')
+      await userEvent.click(inMain().getByRole('button', { name: 'Accept plan' }))
+      expect(await inMain().findByText('This plan has already been decided.')).toBeInTheDocument()
+    })
+  })
+
+  it('shows the Advisor why their plan was rejected (Req 113)', async () => {
+    const review = { decision: 'rejected', note: 'Too heavy in Summer.', decidedBy: { fullName: 'Cora Coordinator' }, decidedAt: '2026-11-03T10:00:00Z' }
+    mockApi({
+      ...studentsRoute,
+      'GET /graduation-plans/drafts': ok({
+        plans: [{ id: 'p1', status: 'draft', student, advisor: savedPlan.advisor, totalCreditHours: 14, updatedAt: '2026-11-03T10:00:00Z' }],
+      }),
+      'GET /graduation-plans/p1': ok({ plan: { ...savedPlan, reviewHistory: [review] } }),
+    })
+    seedSession({ user: advisorUser })
+    render(<App />)
+    await openPage()
+    await userEvent.click(await inMain().findByRole('button', { name: 'Open the draft for Mariam Mine' }))
+    const responses = within(await inMain().findByRole('region', { name: 'Coordinator responses' }))
+    expect(responses.getByText('Rejected')).toBeInTheDocument()
+    expect(responses.getByText('Too heavy in Summer.')).toBeInTheDocument()
+    expect(inMain().queryByRole('button', { name: 'Accept plan' })).not.toBeInTheDocument()
+  })
 })
