@@ -5,6 +5,7 @@ const Course = require('../models/Course');
 const StudentCourseRecord = require('../models/StudentCourseRecord');
 const AppError = require('../utils/AppError');
 const { createNotification } = require('./notificationService');
+const { getApprovedExitExam } = require('./exitExamService');
 const { ROLES } = require('../constants/roles');
 const { PLAN_STATUSES, nextPlanTerms, termKey, creditLimitFor } = require('../utils/graduationPlanRules');
 const { parseCalendarDay } = require('../utils/termRules');
@@ -21,10 +22,10 @@ const PLAN_POPULATE = [
   { path: 'reviewHistory.decidedBy', select: 'fullName email' },
 ];
 
-// Req 108-109 (exit exams) are not built yet. Once they are, this returns the course an approved exit-exam
-// request covers for the student, and that course no longer has to be placed in a term (Req 103, 107).
-async function approvedExitExamCourseIds() {
-  return new Set();
+// Req 103, 107: the course an approved exit exam covers (Req 108-109) no longer has to be placed in a term.
+async function approvedExitExamCourseIds(studentId) {
+  const approved = await getApprovedExitExam(String(studentId));
+  return new Set(approved?.course ? [approved.course.id] : []);
 }
 
 const courseDto = (course) => ({
