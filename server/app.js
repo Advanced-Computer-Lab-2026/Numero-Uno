@@ -34,6 +34,7 @@ app.use('/api/schedule-templates', scheduleTemplateRoutes);
 app.use('/api/advising-students', advisingStudentRoutes);
 app.use('/api/scheduling-preferences', schedulingPreferenceRoutes);
 app.use('/api/wallet', walletRoutes);
+app.use('/api/extra-hours', require('./routes/extraHoursRoutes'));
 
 app.use(notFound);
 app.use(errorHandler);

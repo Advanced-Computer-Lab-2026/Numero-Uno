@@ -1,0 +1,15 @@
+const router = require('express').Router();
+const { authenticate, authorize } = require('../middleware/auth');
+const { ROLES } = require('../constants/roles');
+const controller = require('../controllers/extraHoursController');
+router.use(authenticate, authorize(ROLES.COORDINATOR, ROLES.ADVISOR, ROLES.ADVISING_STUDENT));
+router.get('/', controller.list);
+router.get('/installments/next', authorize(ROLES.ADVISING_STUDENT), controller.nextInstallment);
+router.get('/:id', controller.get);
+router.post('/:id/decision', authorize(ROLES.COORDINATOR), controller.decide);
+router.post('/:id/withdraw', authorize(ROLES.ADVISOR), controller.withdraw);
+router.post('/:id/choice', authorize(ROLES.ADVISING_STUDENT), controller.choose);
+router.post('/:id/pay-wallet', authorize(ROLES.ADVISING_STUDENT), controller.payWallet);
+router.post('/:id/checkout', authorize(ROLES.ADVISING_STUDENT), controller.checkout);
+router.post('/:id/confirm-gateway', authorize(ROLES.ADVISING_STUDENT), controller.confirmGateway);
+module.exports = router;
