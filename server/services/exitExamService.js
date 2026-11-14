@@ -5,7 +5,7 @@ const AppError = require('../utils/AppError');
 const { ROLES } = require('../constants/roles');
 const { getMandatoryCandidates } = require('./advisingStudentService');
 
-const { EXIT_EXAM_STATUSES, OPEN_STATUSES, REASON_MAX_LENGTH } = ExitExamRequest;
+const { EXIT_EXAM_STATUSES, OPEN_STATUSES, REASON_MAX_LENGTH, NOTE_MAX_LENGTH } = ExitExamRequest;
 
 const DUPLICATE_KEY = 11000;
 
@@ -28,6 +28,16 @@ const toDto = (request) => ({
   requestedBy: request.requestedBy?._id
     ? { id: request.requestedBy.id, fullName: request.requestedBy.fullName, email: request.requestedBy.email }
     : null,
+  // Req 109: the Coordinator's decision, or null while pending.
+  response: request.response?.decidedAt
+    ? {
+        note: request.response.note ?? '',
+        decidedBy: request.response.decidedBy?._id
+          ? { id: request.response.decidedBy.id, fullName: request.response.decidedBy.fullName, email: request.response.decidedBy.email }
+          : null,
+        decidedAt: request.response.decidedAt,
+      }
+    : null,
   createdAt: request.createdAt,
   updatedAt: request.updatedAt,
 });
@@ -36,7 +46,8 @@ const populateRequest = (query) =>
   query
     .populate('student', 'studentId fullName')
     .populate('course', 'code name creditHours')
-    .populate('requestedBy', 'fullName email');
+    .populate('requestedBy', 'fullName email')
+    .populate('response.decidedBy', 'fullName email');
 
 async function findAdvisingStudent(studentId) {
   const student = mongoose.isObjectIdOrHexString(studentId)
@@ -146,6 +157,77 @@ async function createRequest(studentId, { courseId, reason } = {}, advisor) {
   return toDto(await populateRequest(ExitExamRequest.findById(created._id)));
 }
 
+// ---- Coordinator decision (Req 109) -----------------------------------------------------------------
+
+const DECISIONS = Object.freeze({ approve: EXIT_EXAM_STATUSES.APPROVED, reject: EXIT_EXAM_STATUSES.REJECTED });
+
+// Pending requests first (they need action), then the decided ones; newest first within each.
+const STATUS_ORDER = { [EXIT_EXAM_STATUSES.PENDING]: 0, [EXIT_EXAM_STATUSES.APPROVED]: 1, [EXIT_EXAM_STATUSES.REJECTED]: 2 };
+
+// Req 109: every exit-exam request, optionally only one status (?status=pending|approved|rejected).
+async function listAll({ status } = {}) {
+  const filter = {};
+  if (status !== undefined && status !== '') {
+    if (!Object.values(EXIT_EXAM_STATUSES).includes(status)) {
+      throw new AppError(400, 'Status must be pending, approved or rejected.');
+    }
+    filter.status = status;
+  }
+  const requests = await populateRequest(ExitExamRequest.find(filter)).sort({ createdAt: -1, _id: -1 });
+  const sorted = requests.sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status]);
+  return { requests: sorted.map(toDto) };
+}
+
+// Req 109: a Coordinator approves or rejects a pending request with a response note. Approval lets the course be
+// represented by an exit exam in the graduation plan; after a rejection the Advisor must place the course in a
+// valid term (and may ask again). A decided request cannot be decided again.
+async function decide(requestId, { decision, note } = {}, coordinator) {
+  const status = DECISIONS[decision];
+  if (!status) throw new AppError(400, 'Decision must be approve or reject.');
+
+  const text = typeof note === 'string' ? note.trim() : '';
+  if (!text) throw new AppError(400, 'Write a response note for the Advisor and the student.');
+  if (text.length > NOTE_MAX_LENGTH) throw new AppError(400, `The response note must be ${NOTE_MAX_LENGTH} characters or fewer.`);
+
+  const request = mongoose.isObjectIdOrHexString(requestId)
+    ? await ExitExamRequest.findById(requestId).populate('course', 'code')
+    : null;
+  if (!request) throw new AppError(404, 'Exit-exam request not found.');
+  if (request.status !== EXIT_EXAM_STATUSES.PENDING) {
+    throw new AppError(409, `This request has already been ${request.status}.`);
+  }
+
+  // Approval is checked against the student's records now: if the course was passed or retaken since the request,
+  // or another course was failed, an exit exam no longer fits and the request can only be rejected.
+  if (status === EXIT_EXAM_STATUSES.APPROVED) {
+    const failedCourses = await getMandatoryCandidates(String(request.student));
+    if (failedCourses.length !== 1 || failedCourses[0].id !== request.course.id) {
+      throw new AppError(
+        409,
+        `${request.course.code} is no longer the student's only remaining failed course, so it cannot be approved. Reject it instead.`,
+      );
+    }
+  }
+
+  // Conditional on still being pending, so two Coordinators deciding at once cannot both win.
+  const decided = await ExitExamRequest.findOneAndUpdate(
+    { _id: request._id, status: EXIT_EXAM_STATUSES.PENDING },
+    {
+      $set: {
+        status,
+        open: OPEN_STATUSES.includes(status),
+        response: { note: text, decidedBy: coordinator._id, decidedAt: new Date() },
+      },
+    },
+    { returnDocument: 'after', runValidators: true },
+  );
+  if (!decided) throw new AppError(409, 'This request has already been decided.');
+
+  // Req 117 (Mina): notify the student of the decision here. Req 119/120 (Ahmed ehab) may notify the Advisor.
+
+  return toDto(await populateRequest(ExitExamRequest.findById(decided._id)));
+}
+
 // For the graduation plan (Req 103 and 107, mohannad): the student's approved exit exam, or null.
 // Resolves with { id, course: { id, code, name, creditHours }, ... } — the course it replaces in the plan.
 async function getApprovedExitExam(studentId) {
@@ -156,4 +238,4 @@ async function getApprovedExitExam(studentId) {
   return approved ? toDto(approved) : null;
 }
 
-module.exports = { getEligibility, getForStudent, createRequest, getApprovedExitExam, EXIT_EXAM_STATUSES };
+module.exports = { getEligibility, getForStudent, createRequest, listAll, decide, getApprovedExitExam, EXIT_EXAM_STATUSES };

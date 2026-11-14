@@ -3,14 +3,9 @@ import { createExitExamRequest, getExitExamRequests } from '../api/exitExamApi'
 import Alert from './ui/Alert'
 import Badge from './ui/Badge'
 import Button from './ui/Button'
+import { exitExamStatus } from '../utils/exitExamStatus'
 
 const REASON_MAX = 1000
-
-const EXIT_EXAM_STATUS = {
-  pending: { label: 'Pending', tone: 'warning' },
-  approved: { label: 'Approved', tone: 'success' },
-  rejected: { label: 'Rejected', tone: 'error' },
-}
 
 const courseText = (course) => (course ? `${course.code} – ${course.name}` : '—')
 const formatTime = (value) => (value ? new Date(value).toLocaleString() : '—')
@@ -156,11 +151,12 @@ function ExitExamRequests({ token, studentId, onSessionExpired }) {
                 <th>Reason</th>
                 <th>Requested by</th>
                 <th>Status</th>
+                <th>Coordinator response</th>
               </tr>
             </thead>
             <tbody>
               {data.requests.map((item) => {
-                const status = EXIT_EXAM_STATUS[item.status] ?? { label: item.status, tone: 'neutral' }
+                const status = exitExamStatus(item.status)
                 return (
                   <tr key={item.id}>
                     <td>{formatTime(item.createdAt)}</td>
@@ -169,6 +165,20 @@ function ExitExamRequests({ token, studentId, onSessionExpired }) {
                     <td>{item.requestedBy?.fullName ?? '—'}</td>
                     <td>
                       <Badge tone={status.tone}>{status.label}</Badge>
+                    </td>
+                    {/* Req 109: the Coordinator's note; a rejected course must be placed in a valid term. */}
+                    <td>
+                      {item.response ? (
+                        <>
+                          {item.response.note}
+                          <br />
+                          <small>
+                            {item.response.decidedBy?.fullName ?? '—'} · {formatTime(item.response.decidedAt)}
+                          </small>
+                        </>
+                      ) : (
+                        'Awaiting decision'
+                      )}
                     </td>
                   </tr>
                 )

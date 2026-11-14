@@ -7,6 +7,10 @@ const router = express.Router();
 
 router.use(authenticate);
 
+// Req 109: a Coordinator sees every exit-exam request and approves or rejects a pending one with a response note.
+router.get('/', authorize(ROLES.COORDINATOR), exitExamController.listAll);
+router.patch('/:id/decision', authorize(ROLES.COORDINATOR), exitExamController.decide);
+
 // Req 108: an Advisor sees an advising student's exit-exam requests and asks for a new one.
 // Any Advisor may, like opening the student's details (Req 53).
 router.get('/students/:studentId', authorize(ROLES.ADVISOR), exitExamController.listForStudent);

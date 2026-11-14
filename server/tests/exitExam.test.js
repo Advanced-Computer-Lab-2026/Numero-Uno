@@ -248,3 +248,104 @@ describe('getApprovedExitExam (for the graduation plan, Req 103 and 107)', () =>
     expect(await exitExamService.getApprovedExitExam('nope')).toBeNull();
   });
 });
+
+describe('Req 109 Coordinator decision', () => {
+  const listAll = (user, query = '') => auth(request(app).get(`/api/exit-exam-requests${query}`), user);
+  const decide = (user, id, body) => auth(request(app).patch(`/api/exit-exam-requests/${id}/decision`), user).send(body);
+
+  let pending;
+  beforeEach(async () => {
+    const res = await postRequest(scene.advisor, scene.student.id, { courseId: scene.failed.id, reason: REASON });
+    pending = res.body.data.request;
+  });
+
+  it.each(['advisor', 'admin', 'student'])('refuses a %s', async (who) => {
+    expect((await listAll(scene[who])).status).toBe(403);
+    expect((await decide(scene[who], pending.id, { decision: 'approve', note: 'ok' })).status).toBe(403);
+  });
+
+  it('lists every request for the Coordinator, pending first, and filters by status', async () => {
+    // A decided request for another student, made earlier.
+    const other = await createUser({
+      fullName: 'Karim Other', email: 'karim@student.guc.edu.eg', role: ROLES.ADVISING_STUDENT, studentId: '64-22222', major: 'CS',
+    });
+    await ExitExamRequest.create({
+      student: other._id, course: scene.passed._id, reason: 'Old.', requestedBy: scene.advisor._id,
+      status: EXIT_EXAM_STATUSES.REJECTED, response: { note: 'No.', decidedBy: scene.coordinator._id, decidedAt: new Date() },
+    });
+
+    const all = await listAll(scene.coordinator);
+    expect(all.status).toBe(200);
+    expect(all.body.data.requests.map((item) => item.status)).toEqual([EXIT_EXAM_STATUSES.PENDING, EXIT_EXAM_STATUSES.REJECTED]);
+    expect(all.body.data.requests[1].response).toMatchObject({ note: 'No.', decidedBy: { fullName: 'Coord' } });
+    expect(all.body.data.requests[0].response).toBeNull();
+
+    const onlyPending = await listAll(scene.coordinator, '?status=pending');
+    expect(onlyPending.body.data.requests.map((item) => item.id)).toEqual([pending.id]);
+
+    expect((await listAll(scene.coordinator, '?status=maybe')).status).toBe(400);
+  });
+
+  it('approves with a note, recording who decided and when', async () => {
+    const res = await decide(scene.coordinator, pending.id, { decision: 'approve', note: '  Approved: not offered before graduation.  ' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.request).toMatchObject({
+      status: EXIT_EXAM_STATUSES.APPROVED,
+      response: { note: 'Approved: not offered before graduation.', decidedBy: { id: scene.coordinator.id, fullName: 'Coord' } },
+    });
+    expect(new Date(res.body.data.request.response.decidedAt).getTime()).not.toBeNaN();
+
+    // The graduation plan now sees it, and the Advisor cannot ask again.
+    expect((await exitExamService.getApprovedExitExam(scene.student.id)).course.code).toBe('CSEN 801');
+    const advisorView = await getRequests(scene.advisor, scene.student.id);
+    expect(advisorView.body.data.requests[0].response.note).toBe('Approved: not offered before graduation.');
+    expect(advisorView.body.data.eligibility.message).toMatch(/already been approved/);
+  });
+
+  it('rejects with a note and lets the Advisor ask again', async () => {
+    const res = await decide(scene.coordinator, pending.id, { decision: 'reject', note: 'It is offered next Winter; place it there.' });
+    expect(res.status).toBe(200);
+    expect(res.body.data.request.status).toBe(EXIT_EXAM_STATUSES.REJECTED);
+    expect((await ExitExamRequest.findById(pending.id)).open).toBe(false);
+    expect(await exitExamService.getApprovedExitExam(scene.student.id)).toBeNull();
+
+    const advisorView = await getRequests(scene.advisor, scene.student.id);
+    expect(advisorView.body.data.eligibility.eligible).toBe(true);
+  });
+
+  it('requires a decision and a note', async () => {
+    expect((await decide(scene.coordinator, pending.id, { note: 'x' })).body.error).toMatch(/approve or reject/);
+    expect((await decide(scene.coordinator, pending.id, { decision: 'maybe', note: 'x' })).status).toBe(400);
+    for (const note of [undefined, '', '   ']) {
+      const res = await decide(scene.coordinator, pending.id, { decision: 'approve', note });
+      expect(res.status).toBe(400);
+      expect(res.body.error).toMatch(/response note/);
+    }
+    expect((await decide(scene.coordinator, pending.id, { decision: 'reject', note: 'x'.repeat(1001) })).status).toBe(400);
+    expect((await ExitExamRequest.findById(pending.id)).status).toBe(EXIT_EXAM_STATUSES.PENDING);
+  });
+
+  it('cannot decide a request twice', async () => {
+    await decide(scene.coordinator, pending.id, { decision: 'reject', note: 'No.' });
+    const again = await decide(scene.coordinator, pending.id, { decision: 'approve', note: 'Yes.' });
+    expect(again.status).toBe(409);
+    expect(again.body.error).toMatch(/already been rejected/);
+  });
+
+  it('answers 404 for an unknown request', async () => {
+    expect((await decide(scene.coordinator, 'nope', { decision: 'approve', note: 'x' })).status).toBe(404);
+    expect((await decide(scene.coordinator, scene.student.id, { decision: 'approve', note: 'x' })).status).toBe(404);
+  });
+
+  it('refuses approval once the course is no longer the only remaining failed course, but allows rejection', async () => {
+    await StudentCourseRecord.create(scene.rec(scene.failed, scene.later, 'completed'));
+
+    const approve = await decide(scene.coordinator, pending.id, { decision: 'approve', note: 'ok' });
+    expect(approve.status).toBe(409);
+    expect(approve.body.error).toMatch(/no longer the student's only remaining failed course/);
+
+    const reject = await decide(scene.coordinator, pending.id, { decision: 'reject', note: 'Passed it since.' });
+    expect(reject.status).toBe(200);
+  });
+});

@@ -17,6 +17,7 @@ const NAV_ITEMS = [
   { page: 'advisor-assignments', label: 'Advisor assignments', roles: ['coordinator'] },
   { page: 'schedule-templates', label: 'Schedule templates', roles: ['coordinator'] },
   { page: 'schedule-activity', label: 'Schedule activity', roles: ['coordinator', 'administrator'] },
+  { page: 'exit-exam-requests', label: 'Exit-exam requests', roles: ['coordinator'] },
   { page: 'my-schedule', label: 'My schedule', roles: ['normal_student', 'advising_student'] },
   { page: 'wallet', label: 'My wallet', roles: ['advising_student'] },
   { page: 'notifications', label: 'Notifications' },

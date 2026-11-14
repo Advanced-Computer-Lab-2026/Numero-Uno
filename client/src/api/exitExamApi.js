@@ -14,3 +14,13 @@ export const createExitExamRequest = (token, studentId, { courseId, reason }) =>
     token,
     body: { courseId, reason },
   })
+
+// Req 109 (Coordinator). A decided request also has response: { note, decidedBy: { id, fullName, email }, decidedAt }.
+
+// Every request, pending first. `status` ('pending' | 'approved' | 'rejected') narrows it. Resolves with { requests }.
+export const getAllExitExamRequests = (token, status = '') =>
+  request(`/exit-exam-requests${status ? `?${new URLSearchParams({ status })}` : ''}`, { token })
+
+// `decision` is 'approve' or 'reject'; `note` is required. Resolves with { request }.
+export const decideExitExamRequest = (token, id, { decision, note }) =>
+  request(`/exit-exam-requests/${encodeURIComponent(id)}/decision`, { method: 'PATCH', token, body: { decision, note } })
