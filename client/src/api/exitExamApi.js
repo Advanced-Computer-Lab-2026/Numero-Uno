@@ -24,3 +24,7 @@ export const getAllExitExamRequests = (token, status = '') =>
 // `decision` is 'approve' or 'reject'; `note` is required. Resolves with { request }.
 export const decideExitExamRequest = (token, id, { decision, note }) =>
   request(`/exit-exam-requests/${encodeURIComponent(id)}/decision`, { method: 'PATCH', token, body: { decision, note } })
+
+// Req 115 (Advising Student): the exit-exam requests submitted for the logged-in student, newest first,
+// each with its status and the Coordinator's response (null while pending). Resolves with { requests }.
+export const getMyExitExamRequests = (token) => request('/exit-exam-requests/mine', { token })

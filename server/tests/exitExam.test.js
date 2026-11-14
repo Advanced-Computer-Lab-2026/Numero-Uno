@@ -349,3 +349,54 @@ describe('Req 109 Coordinator decision', () => {
     expect(reject.status).toBe(200);
   });
 });
+
+describe('Req 115 Advising Student views their exit-exam requests', () => {
+  const mine = (user) => auth(request(app).get('/api/exit-exam-requests/mine'), user);
+
+  it('requires a login', async () => {
+    expect((await request(app).get('/api/exit-exam-requests/mine')).status).toBe(401);
+  });
+
+  it.each(['advisor', 'coordinator', 'admin', 'normalStudent'])('refuses a %s', async (who) => {
+    expect((await mine(scene[who])).status).toBe(403);
+  });
+
+  it('shows an empty list before any request', async () => {
+    const res = await mine(scene.student);
+    expect(res.status).toBe(200);
+    expect(res.body.data.requests).toEqual([]);
+  });
+
+  it('shows a pending request, then the Coordinator response once decided, newest first', async () => {
+    await postRequest(scene.advisor, scene.student.id, { courseId: scene.failed.id, reason: REASON });
+
+    const pending = await mine(scene.student);
+    expect(pending.body.data.requests).toHaveLength(1);
+    expect(pending.body.data.requests[0]).toMatchObject({
+      course: { code: 'CSEN 801' },
+      reason: REASON,
+      status: EXIT_EXAM_STATUSES.PENDING,
+      requestedBy: { fullName: 'Dr. Advisor' },
+      response: null,
+    });
+
+    const [first] = pending.body.data.requests;
+    await auth(request(app).patch(`/api/exit-exam-requests/${first.id}/decision`), scene.coordinator)
+      .send({ decision: 'reject', note: 'Place it in Winter.' });
+    await postRequest(scene.advisor, scene.student.id, { courseId: scene.failed.id, reason: 'Second try.' });
+
+    const res = await mine(scene.student);
+    expect(res.body.data.requests.map((item) => item.status)).toEqual([EXIT_EXAM_STATUSES.PENDING, EXIT_EXAM_STATUSES.REJECTED]);
+    expect(res.body.data.requests[1].response).toMatchObject({ note: 'Place it in Winter.', decidedBy: { fullName: 'Coord' } });
+  });
+
+  it("never shows another student's requests", async () => {
+    const other = await createUser({
+      fullName: 'Karim Other', email: 'karim@student.guc.edu.eg', role: ROLES.ADVISING_STUDENT, studentId: '64-22222', major: 'CS',
+    });
+    await ExitExamRequest.create({ student: other._id, course: scene.failed._id, reason: 'Not mine.', requestedBy: scene.advisor._id });
+
+    expect((await mine(scene.student)).body.data.requests).toEqual([]);
+    expect((await mine(other)).body.data.requests).toHaveLength(1);
+  });
+});
