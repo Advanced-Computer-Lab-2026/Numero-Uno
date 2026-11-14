@@ -1758,3 +1758,102 @@
     padding: 0;
   }
 }
+
+/* Req 103-114: graduation plans. */
+.card.card-wide.card-plans {
+  max-width: 1100px;
+}
+
+.plan-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.plan-course-table caption {
+  text-align: left;
+  font-weight: 600;
+  padding: 8px 0;
+}
+
+.plan-course-table select {
+  min-width: 170px;
+}
+
+.plan-term-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plan-term-summary li,
+.plan-term {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 16px;
+  border: 1px solid var(--border, #d0d5dd);
+  border-radius: 8px;
+}
+
+.plan-problems {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.plan-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+  margin: 0 0 16px;
+}
+
+.plan-facts dt {
+  font-weight: 600;
+}
+
+.plan-facts dd {
+  margin: 0;
+}
+
+.plan-terms {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+.plan-term h3 {
+  margin: 0;
+}
+
+.plan-term ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.plan-confirm {
+  margin-top: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.plan-reviews ol {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding-left: 18px;
+}
+
+.plan-reviews li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+}
