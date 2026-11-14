@@ -6,6 +6,20 @@ import Card from '../components/ui/Card'
 
 const formatTime = (value) => (value ? new Date(value).toLocaleString() : 'Never')
 
+// Only ever leave the app for Google's own sign-in page over HTTPS, whatever the response contains.
+function googleSignInUrl(value) {
+  let url
+  try {
+    url = new URL(value)
+  } catch {
+    url = null
+  }
+  if (!url || url.protocol !== 'https:' || url.hostname !== 'accounts.google.com') {
+    throw new Error('Could not start Google sign-in. Please try again.')
+  }
+  return url.toString()
+}
+
 // What Google's redirect back to the app (?calendar=connected|failed) means, shown once.
 const RETURN_NOTICES = {
   connected: { tone: 'success', message: 'Google Calendar connected. Synchronize to add your schedule.' },
@@ -55,7 +69,7 @@ function CalendarSyncPage({ token, onSessionExpired, returnStatus, navigate = (u
   const connect = () =>
     run('connect', async () => {
       const { authUrl } = await startGoogleConnection(token)
-      navigate(authUrl)
+      navigate(googleSignInUrl(authUrl))
     })
 
   const sync = () =>

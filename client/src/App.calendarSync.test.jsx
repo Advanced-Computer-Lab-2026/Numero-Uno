@@ -56,6 +56,18 @@ describe('calendar sync (Req 116)', () => {
     expect(document.querySelector('input[type="password"]')).toBeNull()
   })
 
+  it('refuses to leave the app for anything but Google sign-in over HTTPS', async () => {
+    for (const authUrl of ['javascript:alert(1)', 'https://evil.example/o/oauth2', 'http://accounts.google.com/x']) {
+      mockApi({ 'GET /calendar': ok(status()), 'POST /calendar/google/connect': ok({ authUrl }) })
+      const navigate = vi.fn()
+      const { unmount } = renderPage({ navigate })
+      await userEvent.click(await inMain().findByRole('button', { name: 'Connect Google Calendar' }))
+      expect(await inMain().findByText('Could not start Google sign-in. Please try again.')).toBeInTheDocument()
+      expect(navigate).not.toHaveBeenCalled()
+      unmount()
+    }
+  })
+
   it('synchronizes the schedule and shows how many weekly events were added', async () => {
     mockApi({
       'GET /calendar': ok(status({ connected: true })),
