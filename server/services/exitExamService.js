@@ -1,0 +1,159 @@
+const mongoose = require('mongoose');
+const ExitExamRequest = require('../models/ExitExamRequest');
+const User = require('../models/User');
+const AppError = require('../utils/AppError');
+const { ROLES } = require('../constants/roles');
+const { getMandatoryCandidates } = require('./advisingStudentService');
+
+const { EXIT_EXAM_STATUSES, OPEN_STATUSES, REASON_MAX_LENGTH } = ExitExamRequest;
+
+const DUPLICATE_KEY = 11000;
+
+// The shape sent to the client.
+const toDto = (request) => ({
+  id: request.id,
+  student: request.student?._id
+    ? { id: request.student.id, studentId: request.student.studentId ?? null, fullName: request.student.fullName }
+    : { id: String(request.student) },
+  course: request.course?._id
+    ? {
+        id: request.course.id,
+        code: request.course.code,
+        name: request.course.name,
+        creditHours: request.course.creditHours,
+      }
+    : null,
+  reason: request.reason,
+  status: request.status,
+  requestedBy: request.requestedBy?._id
+    ? { id: request.requestedBy.id, fullName: request.requestedBy.fullName, email: request.requestedBy.email }
+    : null,
+  createdAt: request.createdAt,
+  updatedAt: request.updatedAt,
+});
+
+const populateRequest = (query) =>
+  query
+    .populate('student', 'studentId fullName')
+    .populate('course', 'code name creditHours')
+    .populate('requestedBy', 'fullName email');
+
+async function findAdvisingStudent(studentId) {
+  const student = mongoose.isObjectIdOrHexString(studentId)
+    ? await User.findOne({ _id: studentId, role: ROLES.ADVISING_STUDENT }).select('studentId fullName major')
+    : null;
+  if (!student) throw new AppError(404, 'Advising student not found.');
+  return student;
+}
+
+// Req 108: an exit exam can only be asked for when the student has exactly one remaining failed course,
+// i.e. one course whose latest result is failed (or unattended) and that has not been passed or taken
+// again since. This is the same list as the mandatory-course candidates of Req 61.
+async function getEligibility(studentId) {
+  const failedCourses = await getMandatoryCandidates(studentId);
+
+  if (failedCourses.length === 0) {
+    return {
+      eligible: false,
+      course: null,
+      failedCourseCount: 0,
+      message: 'This student has no remaining failed course, so an exit exam is not needed.',
+    };
+  }
+  if (failedCourses.length > 1) {
+    return {
+      eligible: false,
+      course: null,
+      failedCourseCount: failedCourses.length,
+      message: `An exit exam needs exactly one remaining failed course. This student has ${failedCourses.length}.`,
+    };
+  }
+
+  const [course] = failedCourses;
+  const open = await ExitExamRequest.findOne({ student: studentId, course: course.id, status: { $in: OPEN_STATUSES } });
+  if (open) {
+    return {
+      eligible: false,
+      course,
+      failedCourseCount: 1,
+      message:
+        open.status === EXIT_EXAM_STATUSES.APPROVED
+          ? `An exit exam for ${course.code} has already been approved.`
+          : `An exit-exam request for ${course.code} is already waiting for the Coordinator's decision.`,
+    };
+  }
+
+  return { eligible: true, course, failedCourseCount: 1, message: null };
+}
+
+// The student's exit-exam requests, newest first, and whether a new one can be made now.
+async function getForStudent(studentId) {
+  const student = await findAdvisingStudent(studentId);
+  const [eligibility, requests] = await Promise.all([
+    getEligibility(student.id),
+    populateRequest(ExitExamRequest.find({ student: student._id })).sort({ createdAt: -1, _id: -1 }),
+  ]);
+
+  return {
+    student: { id: student.id, studentId: student.studentId ?? null, fullName: student.fullName },
+    eligibility,
+    requests: requests.map(toDto),
+  };
+}
+
+// Req 108: an Advisor requests an exit exam. `courseId` must be the student's single remaining failed course
+// and `reason` explains why it cannot be placed in the next Winter, Spring or Summer term.
+async function createRequest(studentId, { courseId, reason } = {}, advisor) {
+  const student = await findAdvisingStudent(studentId);
+
+  const text = typeof reason === 'string' ? reason.trim() : '';
+  if (!text) {
+    throw new AppError(400, 'Explain why the course cannot be placed in the next Winter, Spring or Summer term.');
+  }
+  if (text.length > REASON_MAX_LENGTH) {
+    throw new AppError(400, `The reason must be ${REASON_MAX_LENGTH} characters or fewer.`);
+  }
+  if (typeof courseId !== 'string' || !mongoose.isObjectIdOrHexString(courseId)) {
+    throw new AppError(400, 'Select the course the exit exam is for.');
+  }
+
+  const eligibility = await getEligibility(student.id);
+  if (!eligibility.eligible) {
+    throw new AppError(eligibility.course ? 409 : 400, eligibility.message);
+  }
+  if (eligibility.course.id !== courseId) {
+    throw new AppError(400, `The exit exam must be for the student's remaining failed course, ${eligibility.course.code}.`);
+  }
+
+  let created;
+  try {
+    created = await ExitExamRequest.create({
+      student: student._id,
+      course: courseId,
+      reason: text,
+      requestedBy: advisor._id,
+    });
+  } catch (error) {
+    // Two Advisors submitting at the same moment: the database lets only one through.
+    if (error.code === DUPLICATE_KEY) {
+      throw new AppError(409, `An exit-exam request for ${eligibility.course.code} already exists.`);
+    }
+    throw error;
+  }
+
+  // Req 120 (Ahmed ehab): notify the Coordinators here that an exit-exam request needs action.
+
+  return toDto(await populateRequest(ExitExamRequest.findById(created._id)));
+}
+
+// For the graduation plan (Req 103 and 107, mohannad): the student's approved exit exam, or null.
+// Resolves with { id, course: { id, code, name, creditHours }, ... } — the course it replaces in the plan.
+async function getApprovedExitExam(studentId) {
+  if (!mongoose.isObjectIdOrHexString(studentId)) return null;
+  const approved = await populateRequest(
+    ExitExamRequest.findOne({ student: studentId, status: EXIT_EXAM_STATUSES.APPROVED }).sort({ updatedAt: -1 }),
+  );
+  return approved ? toDto(approved) : null;
+}
+
+module.exports = { getEligibility, getForStudent, createRequest, getApprovedExitExam, EXIT_EXAM_STATUSES };
