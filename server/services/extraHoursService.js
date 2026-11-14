@@ -48,11 +48,12 @@ async function dto(row) {
     ExtraHoursEntitlement.find({ student: row.student, academicTerm: row.academicTerm, active: true, request: { $ne: row._id } }),
   ]);
   return { id: row.id, student: person(student), advisor: person(advisor), academicTerm: String(row.academicTerm),
-    ...eligibility(row, student, active), decision: row.decision, responseNote: row.responseNote,
+    ...await require('./advisingDraftService').requestEligibility(row, student, active), decision: row.decision, responseNote: row.responseNote,
     settlementOption: row.settlementOption, settlementStatus: row.settlementStatus,
     submittedAt: row.createdAt, history: row.history, activated: !!activation, gatewayStarted: !!row.gatewaySession,
     charge: charge && { amount: charge.amount, method: charge.method, status: charge.status,
       reference: charge.reference, confirmedAt: charge.createdAt,
+      reversedAt: charge.reversedAt, reversalReason: charge.reversalReason,
       installment: charge.installment && await installmentService.describe(charge.installment, row.student) } };
 }
 async function view(user, row) {
@@ -140,7 +141,7 @@ async function settle(user, id, method, verifiedGateway) {
     const row = await Request.findOne({ _id: id, student: user._id, decision: 'Approved', settlementStatus: expected }).select('+gatewaySession').session(session);
     if (!row) throw new AppError(409, 'This request is not awaiting this settlement. Reload the request.');
     const active = await ExtraHoursEntitlement.find({ student: user._id, academicTerm: row.academicTerm, active: true }).session(session);
-    const check = eligibility(row, await User.findById(user._id).session(session), active);
+    const check = await require('./advisingDraftService').requestEligibility(row, await User.findById(user._id).session(session), active, session);
     if (!check.eligible) throw new AppError(409, check.issues.join(' '));
     const amount = check.totalCost;
     const gatewayReference = typeof verifiedGateway?.payment_intent === 'string' ? verifiedGateway.payment_intent : verifiedGateway?.payment_intent?.id;
@@ -170,6 +171,7 @@ async function settle(user, id, method, verifiedGateway) {
       status: method !== 'Next Installment' ? 'Paid' : 'Outstanding', reference, installment: installment?._id }], { session });
     await ExtraHoursEntitlement.create([{ request: row._id, student: user._id, academicTerm: row.academicTerm,
       hours: check.requestedHours, courses: row.courses.map((c) => c.course) }], { session });
+    await require('./advisingDraftService').activate(row, session);
     row.settlementOption = method !== 'Next Installment' ? 'Pay Now' : 'Next Installment';
     row.settlementStatus = method !== 'Next Installment' ? 'Paid' : 'Deferred to Next Installment';
     row.history.push(event(user, row.settlementStatus, reference, row));

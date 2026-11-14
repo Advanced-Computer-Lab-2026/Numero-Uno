@@ -685,6 +685,10 @@ async function getStudentSchedule(studentId) {
     : null;
   if (!student) throw new AppError(404, 'Student not found.');
 
+  if (student.role === 'advising_student') {
+    const schedule = await require('./advisingDraftService').studentSchedule(studentId);
+    if (schedule) return schedule;
+  }
   const template = await currentTemplateOf(student._id);
   const studentDto = { id: student.id, fullName: student.fullName, studentId: student.studentId ?? null };
   if (!template) {
@@ -696,6 +700,11 @@ async function getStudentSchedule(studentId) {
 
 // Req 32 & 33: the registered courses, each with its credit hours and assigned lecture, tutorial and lab.
 async function getRegisteredCourses(studentId) {
+  const student = await User.findById(studentId).select('role');
+  if (student?.role === 'advising_student') {
+    const courses = await require('./advisingDraftService').studentSchedule(studentId, true);
+    if (courses) return courses;
+  }
   const template = await currentTemplateOf(studentId);
   if (!template) return { term: null, totalCreditHours: 0, courses: [] };
   const { term, totalCreditHours, courses } = describeTemplate(template);

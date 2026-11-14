@@ -41,6 +41,8 @@ app.use('/api/advising-students', advisingStudentRoutes);
 app.use('/api/scheduling-preferences', schedulingPreferenceRoutes);
 app.use('/api/wallet', walletRoutes);
 app.use('/api/extra-hours', require('./routes/extraHoursRoutes'));
+app.use('/api/advising-drafts', require('./routes/advisingDraftRoutes'));
+app.use('/api/extra-hours-finance', require('./routes/extraHoursFinanceRoutes'));
 app.use('/api/schedule-activity', scheduleActivityRoutes);
 app.use('/api/exit-exam-requests', exitExamRoutes);
 app.use('/api/graduation-plans', graduationPlanRoutes);

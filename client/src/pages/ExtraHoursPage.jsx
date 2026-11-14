@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { listExtraHours, extraHoursAction } from '../api/extraHoursApi'
+import { listExtraHours, extraHoursAction, reverseExtraHours } from '../api/extraHoursApi'
 import Alert from '../components/ui/Alert'
 import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
@@ -38,7 +38,7 @@ export default function ExtraHoursPage({ user, token, onSessionExpired }) {
   const act = async (action, body, message) => {
     setBusy(true); setError(''); setNotice('')
     try {
-      const result = await extraHoursAction(token, selected.id, action, body)
+      const result = action === 'reverse' ? await reverseExtraHours(token, selected.id, body) : await extraHoursAction(token, selected.id, action, body)
       if (result.url) { setCheckoutUrl(result.url); setSelected((current) => ({ ...current, gatewayStarted: true })) }
       else { setSelected(result.request); setLoading(true); setVersion((n) => n + 1) }
       setNotice(action === 'confirm-gateway' && result.request?.settlementStatus !== 'Paid'
@@ -104,6 +104,12 @@ export default function ExtraHoursPage({ user, token, onSessionExpired }) {
       </form>}
       {user.role === 'advisor' && selected.decision === 'Pending' && <Button disabled={busy}
         onClick={() => act('withdraw', {}, 'Request withdrawn before Coordinator approval.')}>Withdraw request</Button>}
+      {coordinator && ['Paid', 'Deferred to Next Installment'].includes(selected.settlementStatus) && <section>
+        <h3>Cancel settled extra courses</h3>
+        <p>The schedule must be a draft. Reopen a processed schedule first. Paid charges are refunded to the wallet; deferred charges are removed from the installment.</p>
+        <FormField id="extra-reversal-reason" label="Cancellation reason" value={note} maxLength={2000} onChange={(e) => setNote(e.target.value)} />
+        <Button variant="secondary" disabled={busy || !note.trim()} onClick={() => act('reverse', { reason: note }, 'Charge reversed and extra courses removed. History has been retained.')}>Confirm cancellation and reversal</Button>
+      </section>}
       {user.role === 'advising_student' && selected.settlementStatus === 'Awaiting Payment Choice' && <section>
         <h3>Choose how to settle this request</h3>
         <Button disabled={busy} onClick={() => act('choice', { option: 'Pay Now' }, 'Pay Now confirmed. Choose a payment method.')}>Confirm Pay Now</Button>
@@ -117,11 +123,13 @@ export default function ExtraHoursPage({ user, token, onSessionExpired }) {
         {checkoutUrl && <p><a href={checkoutUrl} target="_blank" rel="noreferrer">Open secure sandbox checkout</a></p>}
         <Button disabled={busy} variant="secondary" onClick={() => act('confirm-gateway', {}, 'Gateway payment verified. Approved hours are active.')}>Check gateway payment</Button>
       </section>}
-      {selected.charge && <section><h3>{selected.charge.status === 'Outstanding' ? 'Deferred-payment confirmation' : 'Payment confirmation'}</h3>
+      {selected.charge && <section><h3>{({ Outstanding: 'Deferred-payment confirmation', Refunded: 'Refund confirmation', Cancelled: 'Deferred-charge cancellation' })[selected.charge.status] || 'Payment confirmation'}</h3>
         <p>{selected.charge.method} · {money(selected.charge.amount)} · {selected.charge.reference}</p>
-        {selected.charge.installment && <p>Outstanding charge for installment {selected.charge.installment.reference}, due {date(selected.charge.installment.dueDate)}. This is not a paid receipt.</p>}
+        <p>Charge status: {selected.charge.status}</p>
+        {selected.charge.installment && <p>{selected.charge.status === 'Cancelled' ? 'Cancelled charge for' : 'Outstanding charge for'} installment {selected.charge.installment.reference}, due {date(selected.charge.installment.dueDate)}. This is not a paid receipt.</p>}
         {selected.charge.installment?.extraHoursAmount !== undefined && <p>Outstanding extra-hours charges on this installment: {money(selected.charge.installment.extraHoursAmount)}</p>}
         <p>Confirmed: {date(selected.charge.confirmedAt)}</p>
+        {selected.charge.reversedAt && <p>Reversed: {date(selected.charge.reversedAt)} · {selected.charge.reversalReason}</p>}
       </section>}
       <h3>Status and decision history</h3>
       {selected.history.length ? <ol>{selected.history.map((item, i) => <li key={`${item.at}-${i}`}>

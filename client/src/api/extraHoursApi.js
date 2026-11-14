@@ -5,3 +5,7 @@ export const listExtraHours = (token, filters = {}) => {
 }
 export const extraHoursAction = (token, id, action, body = {}) =>
   request(`/extra-hours/${id}/${action}`, { token, method: 'POST', body })
+export const reverseExtraHours = async (token, id, body) => {
+  await request(`/extra-hours-finance/${id}/reverse`, { token, method: 'POST', body })
+  return request(`/extra-hours/${id}`, { token })
+}

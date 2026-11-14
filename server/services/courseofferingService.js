@@ -119,6 +119,7 @@ async function assertRoomsFree(termId, slots, ignoreOfferingId) {
 
 // Req 25: changing an offering must not invalidate schedules that already reference its groups.
 async function assertTemplatesRemainValid(changed) {
+  await require('./advisingDraftService').assertOfferingChange(changed);
   const templates = await ScheduleTemplate.find({ 'entries.offering': changed._id });
   if (!templates.length) return;
   const ids = templates.flatMap((template) => template.entries.map((entry) => entry.offering));
@@ -388,6 +389,7 @@ const updateSlot = async (id, slotId, data) => {
 // Req 26: an offering can't be deleted while students are assigned to it or a schedule template uses it.
 const deleteCourseOffering = async (id) => {
   const offering = await findOffering(id);
+  if (await require('../models/AdvisingDraft').exists({ 'courses.offering': offering._id })) throw new AppError(409, 'Remove this offering from advising drafts before deleting it.');
 
   const hasAssignedStudents = offering.slots.some(
     (slot) => slot.assignedStudentCount > 0,
@@ -470,6 +472,9 @@ const setPublication = async (data) => {
       throw new AppError(409, 'Cannot unpublish offerings with assigned students. Move or remove their schedules first.');
     }
     const ids = offerings.map((o) => o._id);
+    if (await require('../models/AdvisingDraft').exists({ 'courses.offering': { $in: ids } })) {
+      throw new AppError(409, 'Cannot unpublish offerings used by an active advising schedule.');
+    }
     const templates = await ScheduleTemplate.find({ published: true, 'entries.offering': { $in: ids } })
       .select('major semester studyGroup entries.offering')
       .sort({ major: 1, semester: 1, studyGroup: 1 });
