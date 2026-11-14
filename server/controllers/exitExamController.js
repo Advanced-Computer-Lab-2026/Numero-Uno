@@ -24,4 +24,9 @@ async function decide(req, res) {
   return ok(res, { request });
 }
 
-module.exports = { listForStudent, create, listAll, decide };
+// Req 115: the logged-in Advising Student's own requests. Resolves with { requests }.
+async function listMine(req, res) {
+  return ok(res, await exitExamService.listMine(req.user));
+}
+
+module.exports = { listForStudent, create, listAll, decide, listMine };

@@ -116,6 +116,14 @@ const ICONS = {
       <path d="m9 15 2 2 4-4" />
     </>
   ),
+  'my-exit-exam': (
+    <>
+      <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
+      <path d="M14 3v6h6" />
+      <path d="M12 12v4" />
+      <path d="M12 18h.01" />
+    </>
+  ),
   'graduation-plans': (
     <>
       <path d="M22 10 12 5 2 10l10 5 10-5z" />

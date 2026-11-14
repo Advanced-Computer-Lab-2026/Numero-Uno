@@ -157,6 +157,13 @@ async function createRequest(studentId, { courseId, reason } = {}, advisor) {
   return toDto(await populateRequest(ExitExamRequest.findById(created._id)));
 }
 
+// Req 115: an Advising Student sees the exit-exam requests submitted for them, newest first, with each one's status
+// and the Coordinator's response. Only their own: the student comes from the login, never from the request.
+async function listMine(student) {
+  const requests = await populateRequest(ExitExamRequest.find({ student: student._id })).sort({ createdAt: -1, _id: -1 });
+  return { requests: requests.map(toDto) };
+}
+
 // ---- Coordinator decision (Req 109) -----------------------------------------------------------------
 
 const DECISIONS = Object.freeze({ approve: EXIT_EXAM_STATUSES.APPROVED, reject: EXIT_EXAM_STATUSES.REJECTED });
@@ -238,4 +245,4 @@ async function getApprovedExitExam(studentId) {
   return approved ? toDto(approved) : null;
 }
 
-module.exports = { getEligibility, getForStudent, createRequest, listAll, decide, getApprovedExitExam, EXIT_EXAM_STATUSES };
+module.exports = { getEligibility, getForStudent, createRequest, listMine, listAll, decide, getApprovedExitExam, EXIT_EXAM_STATUSES };

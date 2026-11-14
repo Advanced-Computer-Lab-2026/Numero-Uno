@@ -19,6 +19,7 @@ import TermsPage from './pages/TermsPage'
 import WalletPage from './pages/WalletPage'
 import GraduationPlansPage from './pages/GraduationPlansPage'
 import MyGraduationPlanPage from './pages/MyGraduationPlanPage'
+import MyExitExamPage from './pages/MyExitExamPage'
 import CalendarSyncPage from './pages/CalendarSyncPage'
 import CourseOfferingsPage from './pages/CourseOfferingsPage'
 import TranscriptPage from './pages/TranscriptPage'
@@ -144,6 +145,10 @@ function App() {
       {/* Req 114 */}
       {page === 'my-graduation-plan' && session.user.role === 'advising_student' && (
         <MyGraduationPlanPage token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {/* Req 115 */}
+      {page === 'my-exit-exam' && session.user.role === 'advising_student' && (
+        <MyExitExamPage token={session.token} onSessionExpired={handleSessionExpired} />
       )}
       {/* Req 116 */}
       {page === 'calendar-sync' && ['normal_student', 'advising_student'].includes(session.user.role) && (
