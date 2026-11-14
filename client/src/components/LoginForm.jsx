@@ -5,7 +5,9 @@ import { isGucEmail, normalizeEmail } from '../utils/emailRules'
 const EMAIL_HINT = 'Use your GUC email (name@guc.edu.eg, or name@student.guc.edu.eg for students).'
 
 // Calls onLoggedIn({ token, user }) after a successful login; everything else stays in here.
-function LoginForm({ onLoggedIn }) {
+// `afterPassword` is optional content shown between the password field and the button (the login page puts its
+// "Forgot password?" link there).
+function LoginForm({ onLoggedIn, afterPassword = null }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [fieldErrors, setFieldErrors] = useState({})
@@ -57,7 +59,7 @@ function LoginForm({ onLoggedIn }) {
           id="email"
           type="email"
           autoComplete="username"
-          placeholder="name@guc.edu.eg"
+          placeholder="GUC email"
           value={email}
           onChange={clearErrorsOnEdit('email', setEmail)}
           disabled={submitting}
@@ -77,6 +79,7 @@ function LoginForm({ onLoggedIn }) {
           id="password"
           type="password"
           autoComplete="current-password"
+          placeholder="Password"
           value={password}
           onChange={clearErrorsOnEdit('password', setPassword)}
           disabled={submitting}
@@ -89,6 +92,8 @@ function LoginForm({ onLoggedIn }) {
           </p>
         )}
       </div>
+
+      {afterPassword}
 
       <button type="submit" className="button" disabled={submitting}>
         {submitting ? 'Signing in…' : 'Log in'}

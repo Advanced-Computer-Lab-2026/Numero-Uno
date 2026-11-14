@@ -11,6 +11,10 @@ const scheduleTemplateRoutes = require('./routes/scheduleTemplateRoutes');
 const advisingStudentRoutes = require('./routes/advisingStudentRoutes');
 const schedulingPreferenceRoutes = require('./routes/schedulingPreferenceRoutes');
 const walletRoutes = require('./routes/walletRoutes');
+const scheduleActivityRoutes = require('./routes/scheduleActivityRoutes');
+const exitExamRoutes = require('./routes/exitExamRoutes');
+const graduationPlanRoutes = require('./routes/graduationPlanRoutes');
+const calendarRoutes = require('./routes/calendarRoutes');
 const { notFound, errorHandler } = require('./middleware/errorHandler');
 
 
@@ -21,6 +25,8 @@ app.use(cors({ origin: process.env.CLIENT_ORIGIN || 'http://localhost:5173' }));
 // Req 128: a whole CSV file (up to 500 courses) is sent as JSON, so this one route gets a larger limit. It runs
 // first; the general parser below then leaves the already-parsed body alone.
 app.use('/api/courses/import', express.json({ limit: '1mb' }));
+// Req 30 permits up to 500 student IDs (over 10kb); leave other endpoints at their normal limit.
+app.use('/api/schedule-templates/:id/students', express.json({ limit: '32kb' }));
 app.use(express.json({ limit: '10kb' }));
 
 app.use('/api/auth', authRoutes);
@@ -35,6 +41,10 @@ app.use('/api/advising-students', advisingStudentRoutes);
 app.use('/api/scheduling-preferences', schedulingPreferenceRoutes);
 app.use('/api/wallet', walletRoutes);
 app.use('/api/extra-hours', require('./routes/extraHoursRoutes'));
+app.use('/api/schedule-activity', scheduleActivityRoutes);
+app.use('/api/exit-exam-requests', exitExamRoutes);
+app.use('/api/graduation-plans', graduationPlanRoutes);
+app.use('/api/calendar', calendarRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

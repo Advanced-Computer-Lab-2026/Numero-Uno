@@ -8,6 +8,8 @@ const router = express.Router();
 // 1. Static Coordinator Routes
 router.get('/', authenticate, authorize(ROLES.COORDINATOR), controller.list);
 router.post('/', authenticate, authorize(ROLES.COORDINATOR), controller.create);
+// Published offerings are inputs to Coordinator templates, not access to Administrator management.
+router.get('/available-offerings', authenticate, authorize(ROLES.COORDINATOR), controller.availableOfferings);
 
 // 2. Student Routes (MUST BE BEFORE /:id)
 // Req 31 & 49: a student's own schedule; staff open a student's by id (the controller enforces "own only").

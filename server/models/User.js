@@ -43,6 +43,16 @@ const userSchema = new mongoose.Schema(
     studyGroup: { type: String, trim: true },
     enrollmentStatus: { type: String, trim: true },
     advisor: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    // Req 14: append assignment transitions; never replace prior Advisor history on reassignment.
+    advisorHistory: {
+      type: [new mongoose.Schema({
+        previousAdvisor: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+        advisor: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+        changedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+        changedAt: { type: Date, required: true },
+      }, { _id: false })],
+      default: [],
+    },
     // Whether an Advisor account currently participates in the advising system. This is intentionally
     // separate from isActive: removing an advisor must preserve their account and history, not block
     // their GUC-platform login altogether (Req 11–13).
@@ -52,6 +62,9 @@ const userSchema = new mongoose.Schema(
     // Advising students only (Req 50-52): why the student is being advised, and the type of request
     // (e.g. slot change) currently waiting on an Advisor. Both are empty when not applicable.
     advisingReason: { type: String, trim: true },
+    // Req 103: a credit-hour limit approved for this student that replaces the standard per-term limit in
+    // their graduation plan. Empty when the standard limit applies.
+    approvedCreditHourLimit: { type: Number, min: 1, default: null },
     pendingRequestType: { type: String, trim: true },
   },
   { timestamps: true },

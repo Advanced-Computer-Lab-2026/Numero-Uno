@@ -1,5 +1,8 @@
 import { request } from './apiClient'
 
+export const getTemplateOfferings = (token, termId) =>
+  request(`/schedule-templates/available-offerings?term=${encodeURIComponent(termId)}`, { token })
+
 // Coordinators only (Req 28-30). A template is { id, academicTerm: { id, label }, major, semester,
 // published, entries: [{ offering, course: { id, code, name, creditHours }, lecture, tutorial, lab }],
 // totalCreditHours, assignedStudentCount }, where each slot is { id, type, groupNumber, day, startTime, endTime,
@@ -25,7 +28,7 @@ export const setScheduleTemplatePublication = (token, id, published) =>
 export const getScheduleTemplateStudents = (token, id) =>
   request(`/schedule-templates/${encodeURIComponent(id)}/students`, { token })
 
-// Req 30. Resolves with { assigned, unchanged, students }.
+// Req 30. Resolves with { assigned, unchanged, students, template } (fresh group details/count).
 export const assignScheduleTemplateStudents = (token, id, studentIds) =>
   request(`/schedule-templates/${encodeURIComponent(id)}/students`, { method: 'POST', body: { studentIds }, token })
 

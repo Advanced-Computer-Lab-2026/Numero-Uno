@@ -3,6 +3,7 @@ const CourseOffering = require('../models/CourseOffering');
 const Course = require('../models/Course');
 const AcademicTerm = require('../models/AcademicTerm');
 const ScheduleTemplate = require('../models/ScheduleTemplate');
+const ScheduleAssignment = require('../models/ScheduleAssignment');
 const User = require('../models/User');
 const AppError = require('../utils/AppError');
 
@@ -10,6 +11,10 @@ const { ROLES } = require('../constants/roles');
 const {
   SLOT_TYPES,
   DAYS,
+  MAX_ROOM_LENGTH,
+  MAX_CAPACITY,
+  MAX_GROUP_NUMBER,
+  MAX_INSTRUCTORS,
   isValidTime,
   toMinutes,
 } = require('../utils/offeringRules');
@@ -27,6 +32,9 @@ const OFFERING_NOT_FOUND = 'Course offering not found.';
 const SLOT_NOT_FOUND = 'Slot not found.';
 
 const isId = (value) => mongoose.isObjectIdOrHexString(value);
+const assertObject = (value) => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new AppError(400, 'Request body must be an object.');
+};
 
 // "CSEN 202", "CSEN 202 and CSEN 301", "CSEN 202, CSEN 301 and DMET 502"
 const listInWords = (items) =>
@@ -109,7 +117,48 @@ async function assertRoomsFree(termId, slots, ignoreOfferingId) {
   }
 }
 
+// Req 25: changing an offering must not invalidate schedules that already reference its groups.
+async function assertTemplatesRemainValid(changed) {
+  const templates = await ScheduleTemplate.find({ 'entries.offering': changed._id });
+  if (!templates.length) return;
+  const ids = templates.flatMap((template) => template.entries.map((entry) => entry.offering));
+  const offerings = await CourseOffering.find({ _id: { $in: ids } }).populate('course', 'code');
+  const byId = new Map(offerings.map((item) => [item.id, item]));
+  const candidate = byId.get(changed.id);
+  candidate.slots = changed.slots;
+  candidate.eligibleGroups = changed.eligibleGroups;
+  const fields = { lecture: 'lectureSlot', tutorial: 'tutorialSlot', lab: 'labSlot' };
+  for (const template of templates) {
+    const selected = [];
+    for (const entry of template.entries) {
+      const offering = byId.get(String(entry.offering));
+      if (!offering) throw new AppError(409, 'A referenced course offering is missing. Repair the template first.');
+      if (offering.id === changed.id && !offering.eligibleGroups.some((group) => group.major === template.major && group.semester === template.semester)) {
+        throw new AppError(409, `This change would exclude ${templateName(template)}. Reassign or update that template first.`);
+      }
+      for (const [type, field] of Object.entries(fields)) {
+        const hasType = offering.slots.some((slot) => slot.type === type);
+        const slot = entry[field] ? offering.slots.id(entry[field]) : null;
+        if ((hasType && !slot) || (entry[field] && (!slot || slot.type !== type))) {
+          throw new AppError(409, `This change would invalidate the ${type} selection in ${templateName(template)}. Update that template first.`);
+        }
+        if (slot) selected.push({ slot, code: offering.course?.code ?? 'A course' });
+      }
+    }
+    for (let i = 0; i < selected.length; i += 1) {
+      for (let j = i + 1; j < selected.length; j += 1) {
+        const a = selected[i];
+        const b = selected[j];
+        if (a.slot.day === b.slot.day && toMinutes(a.slot.startTime) < toMinutes(b.slot.endTime) && toMinutes(b.slot.startTime) < toMinutes(a.slot.endTime)) {
+          throw new AppError(409, `This change would clash ${a.code} with ${b.code} in ${templateName(template)}.`);
+        }
+      }
+    }
+  }
+}
+
 const createCourseOffering = async (data, user) => {
+  assertObject(data);
   const {
     course,
     academicTerm,
@@ -154,7 +203,8 @@ const createCourseOffering = async (data, user) => {
       instructors,
       eligibleGroups,
       published: false,
-      slots,
+      slots: slots.map(({ type, groupNumber, day, startTime, endTime, room, maxCapacity }) =>
+        ({ type, groupNumber, day, startTime, endTime, room: room.trim(), maxCapacity, assignedStudentCount: 0 })),
       createdBy: user.id,
     });
   } catch (err) {
@@ -201,6 +251,7 @@ const getOffering = async (id, user) => {
 
 
 const updateCourseOffering = async (id, data) => {
+  assertObject(data);
   const offering = await findOffering(id);
 
   const courseChanges = data.course && String(data.course) !== String(offering.course);
@@ -235,6 +286,8 @@ const updateCourseOffering = async (id, data) => {
     offering.eligibleGroups = data.eligibleGroups;
   }
 
+  await assertTemplatesRemainValid(offering);
+
   try {
     await offering.save();
   } catch (err) {
@@ -267,6 +320,8 @@ const addSlot = async (id, data) => {
 
   offering.slots.push(slot);
 
+  await assertTemplatesRemainValid(offering);
+
   await offering.save();
 
   return offering;
@@ -274,12 +329,14 @@ const addSlot = async (id, data) => {
 
 
 const updateSlot = async (id, slotId, data) => {
+  assertObject(data);
   const offering = await findOffering(id);
   const slot = findSlot(offering, slotId);
 
   if (data.assignedStudentCount !== undefined) {
     throw new AppError(400, 'The assigned-student count is updated by the system and cannot be changed here.');
   }
+  if (data.remainingCapacity !== undefined) throw new AppError(400, 'Remaining capacity is calculated by the system.');
 
   const updatedSlot = {
     type: data.type ?? slot.type,
@@ -319,6 +376,8 @@ const updateSlot = async (id, slotId, data) => {
     room: updatedSlot.room,
     maxCapacity: updatedSlot.maxCapacity,
   });
+
+  await assertTemplatesRemainValid(offering);
 
   await offering.save();
 
@@ -376,6 +435,7 @@ const deleteSlot = async (id, slotId) => {
 // published schedule template uses the offering, because that would invalidate the schedules built from it
 // (Req 30); when the whole term is unpublished, nothing changes if any offering is blocked.
 const setPublication = async (data) => {
+  assertObject(data);
   const {
     academicTerm,
     published,
@@ -406,6 +466,9 @@ const setPublication = async (data) => {
   }
 
   if (!published) {
+    if (offerings.some((item) => item.slots.some((slot) => slot.assignedStudentCount > 0))) {
+      throw new AppError(409, 'Cannot unpublish offerings with assigned students. Move or remove their schedules first.');
+    }
     const ids = offerings.map((o) => o._id);
     const templates = await ScheduleTemplate.find({ published: true, 'entries.offering': { $in: ids } })
       .select('major semester studyGroup entries.offering')
@@ -422,10 +485,14 @@ const setPublication = async (data) => {
         } ${listInWords(templates.map(templateName))}. Unpublish ${oneTemplate ? 'that template' : 'those templates'} first.`,
       );
     }
+    const draftTemplates = await ScheduleTemplate.find({ 'entries.offering': { $in: ids } }).distinct('_id');
+    if (await ScheduleAssignment.exists({ template: { $in: draftTemplates } })) {
+      throw new AppError(409, 'Cannot unpublish offerings used by assigned schedules. Reassign the students first.');
+    }
   }
 
   await CourseOffering.updateMany(
-    filter,
+    { _id: { $in: offerings.map((item) => item._id) }, academicTerm },
     { $set: { published } },
   );
 
@@ -451,6 +518,7 @@ async function validateInstructors(instructors) {
   if (instructors.length === 0) {
     return;
   }
+  if (instructors.length > MAX_INSTRUCTORS) throw new AppError(400, `Choose no more than ${MAX_INSTRUCTORS} instructors.`);
 
   if (!instructors.every(isId)) {
     throw new AppError(400, 'One or more instructors were not found or are not valid instructors.');
@@ -477,6 +545,7 @@ function getInstructorRoles() {
 
 
 function validateEligibleGroups(groups) {
+  const seen = new Set();
   for (const group of groups) {
     if (!group || !MAJORS.includes(group.major)) {
       throw new AppError(400, 'Each eligible group needs a major: CS or DMET.');
@@ -489,6 +558,9 @@ function validateEligibleGroups(groups) {
     ) {
       throw new AppError(400, `Semester must be a whole number from ${MIN_SEMESTER} to ${MAX_SEMESTER}.`);
     }
+    const key = `${group.major}:${group.semester}`;
+    if (seen.has(key)) throw new AppError(400, 'Each eligible major and semester group must appear only once.');
+    seen.add(key);
   }
 }
 
@@ -515,9 +587,9 @@ function validateSlot(slot) {
 
   if (
     !Number.isInteger(slot.groupNumber) ||
-    slot.groupNumber < 1
+    slot.groupNumber < 1 || slot.groupNumber > MAX_GROUP_NUMBER
   ) {
-    throw new AppError(400, 'Group number must be a whole number of at least 1.');
+    throw new AppError(400, `Group number must be a whole number from 1 to ${MAX_GROUP_NUMBER}.`);
   }
 
   if (!DAYS.includes(slot.day)) {
@@ -535,19 +607,17 @@ function validateSlot(slot) {
   if (typeof slot.room !== 'string' || !slot.room.trim()) {
     throw new AppError(400, 'Room is required.');
   }
+  if (slot.room.trim().length > MAX_ROOM_LENGTH) throw new AppError(400, `Room must be ${MAX_ROOM_LENGTH} characters or fewer.`);
 
   if (
     !Number.isInteger(slot.maxCapacity) ||
-    slot.maxCapacity < 1
+    slot.maxCapacity < 1 || slot.maxCapacity > MAX_CAPACITY
   ) {
-    throw new AppError(400, 'Slot capacity must be a whole number of at least 1.');
+    throw new AppError(400, `Slot capacity must be a whole number from 1 to ${MAX_CAPACITY}.`);
   }
 
-  if (
-    slot.assignedStudentCount !== undefined &&
-    slot.assignedStudentCount > slot.maxCapacity
-  ) {
-    throw new AppError(400, 'Assigned student count cannot exceed slot capacity.');
+  if (slot.assignedStudentCount !== undefined || slot.remainingCapacity !== undefined) {
+    throw new AppError(400, 'Student counts and remaining capacity are calculated by the system.');
   }
 }
 

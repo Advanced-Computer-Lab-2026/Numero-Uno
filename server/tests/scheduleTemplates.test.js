@@ -165,6 +165,17 @@ describe('access', () => {
     expect((await as(student).post(URL, templateBody(scene))).status).toBe(403);
     expect(await ScheduleTemplate.countDocuments()).toBe(0);
   });
+
+  it('gives Coordinators published scheduling inputs without granting Administrator access', async () => {
+    const scene = await makeScene();
+    await CourseOffering.updateOne({ _id: scene.second._id }, { published: false });
+    const res = await as(scene.coordinator).get(`${URL}/available-offerings?term=${scene.term.id}`);
+    expect(res.status).toBe(200);
+    expect(res.body.data.offerings.map((offering) => offering._id)).toEqual([scene.first.id]);
+    expect(res.body.data.offerings[0].course.code).toBe('CSEN 401');
+    expect(res.body.data.offerings[0]).not.toHaveProperty('instructors');
+    expect((await as(scene.coordinator).get('/api/course-offerings')).status).toBe(403);
+  });
 });
 
 describe('Req 28 create a standard schedule template', () => {
@@ -396,6 +407,16 @@ describe('publishing a template', () => {
 });
 
 describe('Req 30 assign or reassign normal students to a standard schedule group', () => {
+  it('accepts a full batch of 500 IDs for validation instead of failing at the JSON size limit', async () => {
+    const scene = await makeScene();
+    const template = await publishedTemplate(scene);
+    const studentIds = Array.from({ length: 500 }, () => new mongoose.Types.ObjectId().toString());
+    const res = await as(scene.coordinator).post(`${URL}/${template.id}/students`, { studentIds });
+    expect(res.status).toBe(404);
+    expect(res.body.error).toMatch(/not found or are not active normal students/);
+    expect(await ScheduleAssignment.countDocuments()).toBe(0);
+  });
+
   it('only assigns to a published template', async () => {
     const scene = await makeScene();
     const template = await createTemplate(scene);
@@ -419,7 +440,7 @@ describe('Req 30 assign or reassign normal students to a standard schedule group
     expect(await seats(scene.first, 'tutorial', 1)).toBe(2);
     expect(await seats(scene.second, 'tutorial', 2)).toBe(2);
     expect(await seats(scene.second, 'tutorial', 1)).toBe(0);
-    expect(await User.findById(a.id)).toMatchObject({ studyGroup: 'G1', scheduleStatus: 'Processed' });
+    expect(await User.findById(a.id)).toMatchObject({ studyGroup: 'G1', scheduleStatus: 'Schedule Assigned' });
     expect(await Notification.countDocuments({ recipient: a._id, type: 'schedule' })).toBe(1);
     expect((await as(scene.coordinator).get(`${URL}/${template.id}`)).body.data.template.assignedStudentCount).toBe(2);
   });
@@ -439,6 +460,11 @@ describe('Req 30 assign or reassign normal students to a standard schedule group
     expect(await seats(scene.first, 'tutorial', 2)).toBe(1);
     expect(await seats(scene.first, 'lecture', 1)).toBe(1); // shared by both groups: still one seat
     expect((await User.findById(student.id)).studyGroup).toBe('G2');
+    expect(res.body.data.template.assignedStudentCount).toBe(1);
+    const weekly = await as(student).get(`${URL}/weekly`);
+    expect(weekly.status).toBe(200);
+    expect(weekly.body.data.group.studyGroup).toBe('G2');
+    expect(weekly.body.data.schedule.slots.find((s) => s.courseCode === 'CSEN 401' && s.type === 'tutorial').groupNumber).toBe(2);
   });
 
   it('leaves students who are already in the group as they are', async () => {
@@ -464,6 +490,35 @@ describe('Req 30 assign or reassign normal students to a standard schedule group
     expect(await ScheduleAssignment.countDocuments()).toBe(0);
     expect(await seats(scene.first, 'lecture', 1)).toBe(0);
     expect(await seats(scene.first, 'tutorial', 1)).toBe(0);
+  });
+
+  it('rolls back seats and assignments if updating the student profile fails', async () => {
+    const scene = await makeScene();
+    const template = await publishedTemplate(scene);
+    const student = await createStudent();
+    const failure = jest.spyOn(User, 'updateMany').mockRejectedValueOnce(new Error('Injected profile write failure'));
+    try {
+      const res = await as(scene.coordinator).post(`${URL}/${template.id}/students`, { studentIds: [student.id] });
+      expect(res.status).toBe(500);
+      expect(await ScheduleAssignment.countDocuments()).toBe(0);
+      expect(await seats(scene.first, 'lecture', 1)).toBe(0);
+      expect(await seats(scene.first, 'tutorial', 1)).toBe(0);
+      expect((await User.findById(student.id)).scheduleStatus).toBe('Not submitted');
+    } finally {
+      failure.mockRestore();
+    }
+  });
+
+  it('does not double-count seats when the same student is assigned concurrently', async () => {
+    const scene = await makeScene();
+    const template = await publishedTemplate(scene);
+    const student = await createStudent();
+    const responses = await Promise.all([1, 2].map(() =>
+      as(scene.coordinator).post(`${URL}/${template.id}/students`, { studentIds: [student.id] })));
+    expect(responses.map((res) => res.status)).toEqual([200, 200]);
+    expect(await ScheduleAssignment.countDocuments()).toBe(1);
+    expect(await seats(scene.first, 'lecture', 1)).toBe(1);
+    expect(await seats(scene.first, 'tutorial', 1)).toBe(1);
   });
 
   it('only takes active normal students of the same major and semester', async () => {

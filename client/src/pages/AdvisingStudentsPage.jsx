@@ -8,6 +8,7 @@ import Card from '../components/ui/Card'
 import FormField from '../components/ui/FormField'
 import SelectField from '../components/ui/SelectField'
 import StudentWeeklySchedule from '../components/StudentWeeklySchedule'
+import ExitExamRequests from '../components/ExitExamRequests'
 
 const EMPTY_FILTERS = {
   search: '',
@@ -299,6 +300,14 @@ function AdvisingStudentsPage({ user, token, onSessionExpired }) {
               {/* Req 31: the selected student's weekly schedule */}
               <StudentWeeklySchedule
                 key={`schedule-${detail.student.id}`}
+                token={token}
+                studentId={detail.student.id}
+                onSessionExpired={onSessionExpired}
+              />
+
+              {/* Req 108: request an exit exam for the single remaining failed course */}
+              <ExitExamRequests
+                key={`exit-exam-${detail.student.id}`}
                 token={token}
                 studentId={detail.student.id}
                 onSessionExpired={onSessionExpired}

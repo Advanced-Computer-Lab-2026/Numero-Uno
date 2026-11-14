@@ -81,7 +81,7 @@ function mockApi(routes = {}) {
   const table = {
     'GET /terms': () => response({ terms: [term] }),
     'GET /schedule-templates': () => response({ templates: [] }),
-    'GET /course-offerings': () => response({ offerings }),
+    'GET /schedule-templates/available-offerings': () => response({ offerings }),
     ...routes,
   }
   const fetchMock = vi.fn(async (url, options = {}) => {
@@ -182,6 +182,7 @@ describe('Req 28-30 schedule templates', () => {
         response({
           assigned: 2,
           unchanged: 0,
+          template: template({ published: true, assignedStudentCount: 2 }),
           students: students.map((s) => ({ ...s, assignedTemplate: { id: 'tp1', studyGroup: 'G1' } })),
         }),
     })
@@ -222,10 +223,76 @@ describe('Req 28-30 schedule templates', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('has 2 seats left, but 3 are needed')
   })
 
-  it('is only offered to Coordinators', () => {
-    seedSession({ user: { ...coordinator, role: 'administrator' } })
+  it.each(['administrator', 'advisor', 'normal_student', 'advising_student'])('hides Coordinator actions from %s', (role) => {
+    seedSession({ user: { ...coordinator, role } })
     mockApi()
     render(<App />)
     expect(screen.queryByRole('button', { name: 'Schedule templates' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Advisor management' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Advisor assignments' })).not.toBeInTheDocument()
+  })
+
+  it.each(['coordinator', 'advisor', 'normal_student', 'advising_student'])('hides Administrator management from %s', (role) => {
+    seedSession({ user: { ...coordinator, role } })
+    mockApi()
+    render(<App />)
+    for (const name of ['Course offerings', 'Course catalogue', 'Academic terms', 'Account management']) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
+    }
+  })
+
+  it('cannot save while offerings load or after loading fails', async () => {
+    const user = userEvent.setup()
+    let finish
+    const fetchMock = mockApi({
+      'GET /schedule-templates': () => response({ templates: [template()] }),
+      'GET /schedule-templates/available-offerings': () => new Promise((resolve) => { finish = resolve }),
+    })
+    await openPage(user)
+    await user.click(await screen.findByRole('button', { name: 'Open CS · Semester 4 · Group G1' }))
+    await user.click(screen.getByRole('button', { name: 'Edit', exact: true }))
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled()
+    finish(response('Offerings could not be loaded.', 503))
+    expect(await screen.findByText('Offerings could not be loaded.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled()
+    expect(callsTo(fetchMock, 'PATCH', '/schedule-templates')).toHaveLength(0)
+  })
+
+  it('edits existing slots without dropping other courses', async () => {
+    const user = userEvent.setup()
+    const fetchMock = mockApi({
+      'GET /schedule-templates': () => response({ templates: [template()] }),
+      'PATCH /schedule-templates/tp1': () => response({ template: template({ studyGroup: 'G3' }) }),
+    })
+    await openPage(user)
+    await user.click(await screen.findByRole('button', { name: 'Open CS · Semester 4 · Group G1' }))
+    await user.click(screen.getByRole('button', { name: 'Edit', exact: true }))
+    expect(await screen.findByLabelText('CSEN 401 tutorial group')).toHaveValue('o1-t1')
+    await user.clear(screen.getByLabelText('Study group'))
+    await user.type(screen.getByLabelText('Study group'), 'G3')
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(await screen.findByText('Template saved.')).toBeInTheDocument()
+    expect(JSON.parse(callsTo(fetchMock, 'PATCH', '/schedule-templates')[0][1].body)).toMatchObject({
+      studyGroup: 'G3', entries: [{ offering: 'o1', lecture: 'o1-l1', tutorial: 'o1-t1', lab: null }],
+    })
+  })
+
+  it('requires explicit removal of a course that became unavailable', async () => {
+    const user = userEvent.setup()
+    const fetchMock = mockApi({
+      'GET /schedule-templates': () => response({ templates: [template()] }),
+      'GET /schedule-templates/available-offerings': () => response({ offerings: [] }),
+      'PATCH /schedule-templates/tp1': () => response({ template: template({ entries: [] }) }),
+    })
+    await openPage(user)
+    await user.click(await screen.findByRole('button', { name: 'Open CS · Semester 4 · Group G1' }))
+    await user.click(screen.getByRole('button', { name: 'Edit', exact: true }))
+    await screen.findByRole('button', { name: 'Remove unavailable courses' })
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(await screen.findByText(/Remove them explicitly before saving/)).toBeInTheDocument()
+    expect(callsTo(fetchMock, 'PATCH', '/schedule-templates')).toHaveLength(0)
+    await user.click(screen.getByRole('button', { name: 'Remove unavailable courses' }))
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(await screen.findByText('Template saved.')).toBeInTheDocument()
   })
 })

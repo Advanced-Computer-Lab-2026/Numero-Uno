@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useSession } from './auth/useSession'
 import AppHeader from './components/AppHeader'
 import AccountManagementPage from './pages/AccountManagementPage'
@@ -11,11 +11,17 @@ import LoginPage from './pages/LoginPage'
 import MySchedulePage from './pages/MySchedulePage'
 import NotificationsPage from './pages/NotificationsPage'
 import ProfilePage from './pages/ProfilePage'
+import ScheduleActivityPage from './pages/ScheduleActivityPage'
+import ExitExamRequestsPage from './pages/ExitExamRequestsPage'
 import ScheduleTemplatesPage from './pages/ScheduleTemplatesPage'
 import StudentsDirectoryPage from './pages/StudentsDirectoryPage'
 import TermsPage from './pages/TermsPage'
 import WalletPage from './pages/WalletPage'
 import ExtraHoursPage from './pages/ExtraHoursPage'
+import GraduationPlansPage from './pages/GraduationPlansPage'
+import MyGraduationPlanPage from './pages/MyGraduationPlanPage'
+import MyExitExamPage from './pages/MyExitExamPage'
+import CalendarSyncPage from './pages/CalendarSyncPage'
 import CourseOfferingsPage from './pages/CourseOfferingsPage'
 import TranscriptPage from './pages/TranscriptPage'
 import AcademicRecordsPage from './pages/AcademicRecordsPage'
@@ -25,11 +31,21 @@ import './App.css'
 // The auth gate: signed-out users only ever get the login page, signed-in users get the header
 // (with its links and Log out) around whichever page is showing. Pages are switched with plain state
 // rather than a router; the header links are the way between them.
+
+// Req 116: Google's OAuth flow ends with a redirect to "/?calendar=connected" (or "failed").
+const readCalendarReturn = () => new URLSearchParams(window.location.search).get('calendar')
+
 function App() {
   const { session, signIn, signOut } = useSession()
   // What the login screen shows above the form after being sent back to it: { tone, message } or null.
   const [loginNotice, setLoginNotice] = useState(null)
-  const [page, setPage] = useState('home')
+  const [calendarReturn] = useState(readCalendarReturn)
+  const [page, setPage] = useState(() => (readCalendarReturn() ? 'calendar-sync' : 'home'))
+
+  // Drop the outcome from the address bar, so a reload or a later visit does not show it again.
+  useEffect(() => {
+    if (calendarReturn) window.history.replaceState(null, '', window.location.pathname)
+  }, [calendarReturn])
 
   const handleLoggedIn = (newSession) => {
     setLoginNotice(null)
@@ -71,7 +87,7 @@ function App() {
       {page === 'courses' && session.user.role === 'administrator' && (
         <CoursesPage token={session.token} onSessionExpired={handleSessionExpired} />
       )}
-      {page === 'course-offerings' && (
+      {page === 'course-offerings' && session.user.role === 'administrator' && (
         <CourseOfferingsPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
       )}
       {page === 'account-management' && session.user.role === 'administrator' && (
@@ -114,6 +130,30 @@ function App() {
       {/* Req 89 */}
       {page === 'wallet' && session.user.role === 'advising_student' && (
         <WalletPage token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {/* Req 123-126 */}
+      {page === 'schedule-activity' && ['coordinator', 'administrator'].includes(session.user.role) && (
+        <ScheduleActivityPage token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {/* Req 109 */}
+      {page === 'exit-exam-requests' && session.user.role === 'coordinator' && (
+        <ExitExamRequestsPage token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {/* Req 103-107, 110 */}
+      {page === 'graduation-plans' && ['advisor', 'coordinator'].includes(session.user.role) && (
+        <GraduationPlansPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {/* Req 114 */}
+      {page === 'my-graduation-plan' && session.user.role === 'advising_student' && (
+        <MyGraduationPlanPage token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {/* Req 115 */}
+      {page === 'my-exit-exam' && session.user.role === 'advising_student' && (
+        <MyExitExamPage token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {/* Req 116 */}
+      {page === 'calendar-sync' && ['normal_student', 'advising_student'].includes(session.user.role) && (
+        <CalendarSyncPage token={session.token} onSessionExpired={handleSessionExpired} returnStatus={calendarReturn} />
       )}
       {page === 'home' && <HomePage user={session.user} />}
       {page === 'extra-hours' && ['advisor', 'coordinator', 'advising_student'].includes(session.user.role) && (

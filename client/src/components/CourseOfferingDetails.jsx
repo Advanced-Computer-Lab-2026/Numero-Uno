@@ -44,7 +44,7 @@ function CourseOfferingDetails({ token, offering, isAdmin, onBack, onEdit, onCha
 
       <h2 className="section-heading">Slots</h2>
       {offering.slots?.length ? <ul className="offering-slot-list">{offering.slots.map((slot) => <li key={slot.id ?? slot._id}>
-        <div className="offering-slot-summary"><strong>{slot.type} group {slot.groupNumber}</strong><span>{slot.day}, {slot.startTime}–{slot.endTime} · Room {slot.room}</span><span>{slot.maxCapacity - slot.assignedStudentCount} of {slot.maxCapacity} seats remaining</span></div>
+        <div className="offering-slot-summary"><strong>{slot.type} group {slot.groupNumber}</strong><span>{slot.day}, {slot.startTime}–{slot.endTime} · Room {slot.room}</span><span>{slot.assignedStudentCount} assigned · {slot.maxCapacity - slot.assignedStudentCount} of {slot.maxCapacity} seats remaining</span></div>
         {isAdmin && <CourseOfferingSlotForm token={token} offering={offering} slot={slot} onChanged={onChanged} onSessionExpired={onSessionExpired} />}
       </li>)}</ul> : <Alert tone="info">No slots have been added yet.</Alert>}
 

@@ -2,6 +2,7 @@ const User = require('../models/User');
 const { ROLES, STUDENT_ROLES } = require('../constants/roles');
 const AppError = require('../utils/AppError');
 const mongoose = require('mongoose');
+const { studentWorkflowStatus } = require('../utils/workflowRules');
 
 const MIN_SEMESTER = 1;
 const MAX_SEMESTER = 10;
@@ -24,7 +25,7 @@ const toDirectoryItem = (student) => ({
   currentSemester: student.currentSemester ?? null,
   academicStanding: student.academicStanding ?? null,
   advisor: advisorDto(student.advisor),
-  scheduleStatus: student.scheduleStatus ?? null,
+  scheduleStatus: studentWorkflowStatus(student),
   blockingStep: student.blockingStep ?? null,
   isActive: student.isActive,
   updatedAt: student.updatedAt,
@@ -83,10 +84,16 @@ async function getAllStudents(searchQuery = '', filters = {}) {
     }
     query.currentSemester = value;
   }
-  for (const field of ['major', 'academicStanding', 'scheduleStatus', 'blockingStep']) {
+  for (const field of ['major', 'academicStanding', 'blockingStep']) {
     const value = asText(filters[field]);
     if (value) query[field] = value;
   }
+  const status = asText(filters.scheduleStatus);
+  if (status === 'Schedule Assigned') {
+    query.$and = [{ role: ROLES.NORMAL_STUDENT, scheduleStatus: { $in: ['Schedule Assigned', 'Processed'] } }];
+  } else if (status === 'Processed') {
+    query.$and = [{ role: ROLES.ADVISING_STUDENT, scheduleStatus: 'Processed' }];
+  } else if (status) query.scheduleStatus = status;
   const active = asText(filters.isActive);
   if (active) {
     if (!['true', 'false'].includes(active)) throw new AppError(400, 'Account status must be active or inactive.');
@@ -113,7 +120,7 @@ async function getDirectoryFilters() {
   const [advisors, standings, statuses, blockingSteps] = await Promise.all([
     User.find({ role: ROLES.ADVISOR, isAdvisorInSystem: true }).select('fullName email').sort({ fullName: 1 }),
     User.distinct('academicStanding', students),
-    User.distinct('scheduleStatus', students),
+    User.find(students).select('role scheduleStatus').lean(),
     User.distinct('blockingStep', students),
   ]);
   const clean = (values) => values.filter(Boolean).sort();
@@ -122,7 +129,7 @@ async function getDirectoryFilters() {
     advisors: advisors.map(advisorDto),
     majors: User.schema.path('major').enumValues,
     academicStandings: clean(standings),
-    scheduleStatuses: clean(statuses),
+    scheduleStatuses: clean([...new Set(statuses.map(studentWorkflowStatus))]),
     blockingSteps: clean(blockingSteps),
   };
 }

@@ -53,14 +53,31 @@ async function addAdvisor(email) {
   if (advisor.isAdvisorInSystem) throw new AppError(409, 'This advisor is already in the advising system.');
   if (!advisor.isActive) throw new AppError(409, 'This advisor account is inactive and cannot be added.');
 
-  advisor.isAdvisorInSystem = true;
-  await advisor.save();
-  await mailService.sendAdvisorMembershipEmail({
-    to: advisor.email,
-    fullName: advisor.fullName,
-    added: true,
-  });
-  return advisorDto(advisor);
+  return changeMembership(advisor, true);
+}
+
+// Claim the transition once, so duplicate requests cannot send duplicate membership emails.
+// If SMTP fails, undo only our revision; never overwrite a subsequent Coordinator change.
+async function changeMembership(advisor, added) {
+  const changed = await User.findOneAndUpdate(
+    { _id: advisor._id, isAdvisorInSystem: !added, ...(added && { isActive: true }) },
+    { $set: { isAdvisorInSystem: added }, $inc: { __v: 1 } },
+    { returnDocument: 'after' },
+  );
+  if (!changed) throw new AppError(409, 'Advisor membership changed. Reload and try again.');
+  let email;
+  try {
+    email = await mailService.sendAdvisorMembershipEmail({ to: changed.email, fullName: changed.fullName, added });
+  } catch {
+    const rollback = await User.updateOne(
+      { _id: changed._id, __v: changed.__v, isAdvisorInSystem: added },
+      { $set: { isAdvisorInSystem: !added }, $inc: { __v: 1 } },
+    );
+    throw new AppError(503, rollback.modifiedCount === 1
+      ? 'The notification email could not be sent. Advisor membership was restored. Check email settings and retry.'
+      : 'The notification email could not be sent and membership changed again. Reload to check its current state.');
+  }
+  return { ...advisorDto(changed), ...(email?.delivery && { emailNotification: email.delivery }) };
 }
 
 async function removeAdvisor(id) {
@@ -76,17 +93,10 @@ async function removeAdvisor(id) {
     throw new AppError(409, 'Reassign this advisor\'s advising students before removing them.');
   }
 
-  advisor.isAdvisorInSystem = false;
-  await advisor.save();
-  await mailService.sendAdvisorMembershipEmail({
-    to: advisor.email,
-    fullName: advisor.fullName,
-    added: false,
-  });
-  return advisorDto(advisor);
+  return changeMembership(advisor, false);
 }
 
-async function assignAdvisorToStudent(studentId, advisorId) {
+async function assignAdvisorToStudent(studentId, advisorId, coordinator) {
   if (!mongoose.isObjectIdOrHexString(studentId)) throw new AppError(400, 'Invalid student id.');
   if (!mongoose.isObjectIdOrHexString(advisorId)) throw new AppError(400, 'Invalid advisor id.');
 
@@ -97,11 +107,22 @@ async function assignAdvisorToStudent(studentId, advisorId) {
   if (!student) throw new AppError(404, 'Advising student not found.');
   if (!advisor) throw new AppError(404, 'Choose an active advisor in the advising system.');
 
-  // This is deliberately the only changed field, preserving schedule, requests, plans and history.
-  student.advisor = advisor._id;
-  await student.save();
-  await student.populate('advisor', 'fullName email');
-  return studentAssignmentDto(student);
+  if (String(student.advisor) === advisor.id) {
+    await student.populate('advisor', 'fullName email');
+    return studentAssignmentDto(student);
+  }
+  const previousAdvisor = student.advisor ?? null;
+  const updated = await User.findOneAndUpdate(
+    { _id: student._id, advisor: previousAdvisor },
+    {
+      $set: { advisor: advisor._id },
+      $push: { advisorHistory: { previousAdvisor, advisor: advisor._id, changedBy: coordinator?._id ?? null, changedAt: new Date() } },
+    },
+    { returnDocument: 'after' },
+  );
+  if (!updated) throw new AppError(409, 'The assigned Advisor changed. Reload the student and try again.');
+  await updated.populate('advisor', 'fullName email');
+  return studentAssignmentDto(updated);
 }
 
 module.exports = {
