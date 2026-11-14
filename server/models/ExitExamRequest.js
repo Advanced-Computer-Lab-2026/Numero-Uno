@@ -11,6 +11,7 @@ const EXIT_EXAM_STATUSES = Object.freeze({
 const OPEN_STATUSES = Object.freeze([EXIT_EXAM_STATUSES.PENDING, EXIT_EXAM_STATUSES.APPROVED]);
 
 const REASON_MAX_LENGTH = 1000;
+const NOTE_MAX_LENGTH = 1000;
 
 // One exit-exam request for an advising student's single remaining failed course (Req 108).
 const exitExamRequestSchema = new mongoose.Schema(
@@ -25,6 +26,12 @@ const exitExamRequestSchema = new mongoose.Schema(
       enum: Object.values(EXIT_EXAM_STATUSES),
       default: EXIT_EXAM_STATUSES.PENDING,
       required: true,
+    },
+    // Req 109: the Coordinator's decision. Empty while the request is pending.
+    response: {
+      note: { type: String, trim: true, maxlength: NOTE_MAX_LENGTH },
+      decidedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+      decidedAt: { type: Date },
     },
     // True while the request is pending or approved. Kept as its own field so the database itself can refuse
     // a second open request for the same student and course (see the index below).
@@ -42,6 +49,8 @@ exitExamRequestSchema.index(
   { unique: true, partialFilterExpression: { open: true }, name: 'one_open_request_per_course' },
 );
 exitExamRequestSchema.index({ student: 1, createdAt: -1 });
+// Req 109: the Coordinator's list, usually narrowed to one status, newest first.
+exitExamRequestSchema.index({ status: 1, createdAt: -1 });
 
 const ExitExamRequest = mongoose.models.ExitExamRequest || mongoose.model('ExitExamRequest', exitExamRequestSchema);
 
@@ -49,3 +58,4 @@ module.exports = ExitExamRequest;
 module.exports.EXIT_EXAM_STATUSES = EXIT_EXAM_STATUSES;
 module.exports.OPEN_STATUSES = OPEN_STATUSES;
 module.exports.REASON_MAX_LENGTH = REASON_MAX_LENGTH;
+module.exports.NOTE_MAX_LENGTH = NOTE_MAX_LENGTH;
