@@ -1,0 +1,152 @@
+import { useEffect, useRef, useState } from 'react'
+import {
+  addDraftCourse,
+  createAdvisingScheduleDraft,
+  getAdvisingScheduleContext,
+  getAdvisingScheduleDraft,
+  getEligibleDraftCourses,
+  removeDraftCourse,
+} from '../api/advisingScheduleDraftApi'
+import { getStudentPreferences } from '../api/schedulingPreferenceApi'
+import { labelOf, describePreference } from '../utils/preferenceTypes'
+import Alert from '../components/ui/Alert'
+import Button from '../components/ui/Button'
+import Card from '../components/ui/Card'
+import SelectField from '../components/ui/SelectField'
+
+const dateTime = (value) => value ? new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : ''
+
+function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
+  const [context, setContext] = useState({ status: 'loading' })
+  const [studentId, setStudentId] = useState('')
+  const [termId, setTermId] = useState('')
+  const [draft, setDraft] = useState(null)
+  const [eligible, setEligible] = useState([])
+  const [preferences, setPreferences] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState(null)
+  const headingRef = useRef(null)
+  const noticeRef = useRef(null)
+
+  const loadContext = () => getAdvisingScheduleContext(token)
+    .then((data) => setContext({ status: 'loaded', ...data }))
+    .catch((error) => {
+      if (error.status === 401) onSessionExpired(error.message)
+      else setContext({ status: 'error', message: error.message })
+    })
+
+  useEffect(() => {
+    let cancelled = false
+    getAdvisingScheduleContext(token).then((data) => {
+      if (!cancelled) setContext({ status: 'loaded', ...data })
+    }).catch((error) => {
+      if (cancelled) return
+      if (error.status === 401) onSessionExpired(error.message)
+      else setContext({ status: 'error', message: error.message })
+    })
+    return () => { cancelled = true }
+  }, [token, onSessionExpired])
+
+  useEffect(() => {
+    if (notice) noticeRef.current?.focus()
+    else headingRef.current?.focus()
+  }, [notice])
+
+  const refreshDraft = async (id) => {
+    const [{ draft: nextDraft }, { courses }, preferenceResult] = await Promise.all([
+      getAdvisingScheduleDraft(token, id),
+      getEligibleDraftCourses(token, id),
+      getStudentPreferences(token, studentId),
+    ])
+    setDraft(nextDraft)
+    setEligible(courses)
+    setPreferences(preferenceResult.preferences)
+  }
+
+  const openDraft = async (event) => {
+    event.preventDefault()
+    setBusy(true)
+    setNotice(null)
+    try {
+      const { draft: created } = await createAdvisingScheduleDraft(token, studentId, termId)
+      await refreshDraft(created.id)
+      setNotice('Open draft loaded. You can continue editing and save it at any time.')
+    } catch (error) {
+      if (error.status === 401) onSessionExpired(error.message)
+      else setNotice({ error: error.message })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const mutate = async (action, successMessage) => {
+    setBusy(true)
+    setNotice(null)
+    try {
+      const { draft: updated } = await action()
+      await refreshDraft(updated.id)
+      setNotice(successMessage)
+    } catch (error) {
+      if (error.status === 401) onSessionExpired(error.message)
+      else setNotice({ error: error.message })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const studentOptions = context.status === 'loaded' ? context.students.map((student) => ({ value: student.id, label: `${student.fullName} (${student.studentId || student.email})` })) : []
+  const termOptions = context.status === 'loaded' ? context.terms.map((term) => ({ value: term.id, label: term.label })) : []
+  return <main className="page page-top stacked-page"><Card wide>
+    <h1 ref={headingRef} tabIndex={-1}>Advising schedule draft</h1>
+    <p className="subtitle">Create or reopen an incomplete schedule draft. Scheduling preferences are shown when available and never block draft creation.</p>
+    {notice && <Alert tone={typeof notice === 'string' ? 'success' : 'error'} ref={noticeRef}>{typeof notice === 'string' ? notice : notice.error}</Alert>}
+    {context.status === 'loading' && <p>Loading advising students and terms…</p>}
+    {context.status === 'error' && <><Alert tone="error">{context.message}</Alert><Button onClick={loadContext}>Try again</Button></>}
+    {context.status === 'loaded' && context.terms.length === 0 && <Alert tone="warning">
+      No academic terms are set up yet. Sign in as an Administrator, open <strong>Academic terms</strong>, and create a term first. Then return here and reload the page.
+    </Alert>}
+    {context.status === 'loaded' && context.students.length === 0 && <Alert tone="warning">
+      No active advising students are available. Check that advising student accounts exist and are active.
+    </Alert>}
+    {context.status === 'loaded' && context.terms.length > 0 && context.students.length > 0 && <form className="form draft-open-form" onSubmit={openDraft}>
+      <SelectField id="draft-student" label="Advising student" value={studentId} onChange={(event) => setStudentId(event.target.value)} options={studentOptions} placeholder="Choose a student" required />
+      <SelectField id="draft-term" label="Academic term" value={termId} onChange={(event) => setTermId(event.target.value)} options={termOptions} placeholder="Choose a term" required />
+      <Button type="submit" loading={busy} loadingText="Opening draft…">Create or Open draft</Button>
+    </form>}
+  </Card>
+
+  {draft && <>
+    <Card wide>
+      <div className="page-heading"><h2>{draft.student.fullName} · {draft.term.label}</h2></div>
+      <p className="draft-hours">{draft.entries.length} courses · Draft · Saved automatically · Last saved {dateTime(draft.updatedAt)}</p>
+      <section className="draft-credit-hours" aria-label="Credit hour summary">
+        <div><span>Selected hours</span><strong>{draft.creditHours.selected}</strong></div>
+        <div><span>Allowed hours</span><strong>{draft.creditHours.allowed ?? 'Not defined'}</strong></div>
+        <div><span>Extra hours</span><strong>{draft.creditHours.extra ?? '—'}</strong></div>
+        <div><span>Remaining hours</span><strong>{draft.creditHours.remaining ?? '—'}</strong></div>
+      </section>
+      {draft.creditHours.allowed === null && <p className="field-hint">The standard allowance is defined for students in semester 3 and above.</p>}
+      {draft.creditHours.extra > 0 && <Alert tone="warning">The selected courses exceed the standard allowance by {draft.creditHours.extra} credit hours.</Alert>}
+      <section className="records-section" aria-labelledby="draft-preferences-heading">
+        <h3 id="draft-preferences-heading">Scheduling preferences</h3>
+        {!preferences ? <p>No preferences submitted for this student. A draft can still be created.</p> : <>
+          <p className="field-hint">Last updated {dateTime(preferences.updatedAt)}. Preferences are considered when feasible.</p>
+          {preferences.items.length > 0 ? <ol>{preferences.items.map((item) => <li key={item.priority}><strong>{labelOf(item.type)}:</strong> {describePreference(item)}</li>)}</ol> : <p>No ranked preferences were submitted.</p>}
+          {preferences.note && <p><strong>Student note:</strong> {preferences.note}</p>}
+        </>}
+      </section>
+      <section className="records-section" aria-labelledby="draft-courses-heading">
+        <h3 id="draft-courses-heading">Courses in draft</h3>
+        {draft.entries.length === 0 ? <p>No courses selected yet.</p> : <div className="account-table-wrap"><table className="account-table"><thead><tr><th>Code</th><th>Course</th><th>Hours</th><th>Type</th><th>Action</th></tr></thead><tbody>{draft.entries.map((entry) => <tr key={entry.offering.id}><th scope="row">{entry.offering.course.code}</th><td>{entry.offering.course.name}</td><td>{entry.offering.course.creditHours}</td><td>{entry.mandatory ? 'Mandatory' : 'Elective / other'}</td><td>{entry.mandatory ? 'Required course' : <Button size="sm" variant="destructive" disabled={busy} onClick={() => mutate(() => removeDraftCourse(token, draft.id, entry.offering.id), `${entry.offering.course.code} removed from draft.`)}>Remove</Button>}</td></tr>)}</tbody></table></div>}
+      </section>
+    </Card>
+    <Card wide>
+      <h2>Eligible courses for {draft.term.label}</h2>
+      <p className="field-hint">Only published offerings within the student&apos;s major and semester progression are listed. Completed, current, mandatory, already selected and prerequisite-blocked courses are excluded.</p>
+      {eligible.length === 0 ? <p>No other eligible courses are available for this student and term.</p> : <div className="account-table-wrap"><table className="account-table"><thead><tr><th>Code</th><th>Course</th><th>Credit hours</th><th>Prerequisites</th><th>Action</th></tr></thead><tbody>{eligible.map((offering) => <tr key={offering.id}><th scope="row">{offering.course.code}</th><td>{offering.course.name}</td><td>{offering.course.creditHours}</td><td>{offering.course.prerequisites.length ? offering.course.prerequisites.map((item) => item.code).join(', ') : 'None'}</td><td><Button size="sm" disabled={busy} onClick={() => mutate(() => addDraftCourse(token, draft.id, offering.id), `${offering.course.code} added to draft.`)}>Add course</Button></td></tr>)}</tbody></table></div>}
+    </Card>
+  </>}
+  </main>
+}
+
+export default AdvisingScheduleDraftPage

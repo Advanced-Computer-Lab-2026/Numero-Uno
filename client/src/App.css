@@ -749,6 +749,53 @@
   }
 }
 
+.draft-open-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 16px;
+}
+
+.draft-open-form > button {
+  justify-self: start;
+}
+
+.draft-hours {
+  color: var(--text);
+  font-size: 14px;
+}
+
+.draft-credit-hours {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+
+.draft-credit-hours > div {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.draft-credit-hours span {
+  color: var(--text);
+  font-size: 13px;
+}
+
+.draft-credit-hours strong {
+  font-size: 20px;
+}
+
+@media (max-width: 600px) {
+  .draft-open-form,
+  .draft-credit-hours {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* --- Course catalogue (Req 19) --- */
 
 /* The catalogue table needs more room than the usual data card. (Three classes, so it wins over .card-wide.) */
