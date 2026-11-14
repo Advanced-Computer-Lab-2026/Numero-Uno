@@ -86,6 +86,13 @@ const ICONS = {
       <rect x="14" y="14" width="7" height="7" rx="1" />
     </>
   ),
+  'advising-schedule-draft': (
+    <>
+      <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
+      <path d="M14 3v6h6M8 13h7M8 17h4" />
+      <path d="m15 18 2 2 4-4" />
+    </>
+  ),
   'my-schedule': (
     <>
       <path d="M21 10V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h6" />
