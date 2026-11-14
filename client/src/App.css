@@ -749,6 +749,28 @@
   }
 }
 
+.draft-open-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 16px;
+}
+
+.draft-open-form > button {
+  justify-self: start;
+}
+
+.draft-hours {
+  color: var(--text);
+  font-size: 14px;
+}
+
+@media (max-width: 600px) {
+  .draft-open-form {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* --- Course catalogue (Req 19) --- */
 
 /* The catalogue table needs more room than the usual data card. (Three classes, so it wins over .card-wide.) */

@@ -24,6 +24,7 @@ import CalendarSyncPage from './pages/CalendarSyncPage'
 import CourseOfferingsPage from './pages/CourseOfferingsPage'
 import TranscriptPage from './pages/TranscriptPage'
 import AcademicRecordsPage from './pages/AcademicRecordsPage'
+import AdvisingScheduleDraftPage from './pages/AdvisingScheduleDraftPage'
 import SchedulingPreferencesPage from './pages/SchedulingPreferencesPage'
 import './App.css'
 
@@ -121,6 +122,9 @@ function App() {
       {/* Req 54, 58, 61 */}
       {page === 'academic-records' && ['advising_student', 'advisor', 'coordinator'].includes(session.user.role) && (
         <AcademicRecordsPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {page === 'advising-schedule-draft' && ['advisor', 'coordinator'].includes(session.user.role) && (
+        <AdvisingScheduleDraftPage token={session.token} onSessionExpired={handleSessionExpired} />
       )}
       {/* Req 57 */}
       {page === 'scheduling-preferences' && session.user.role === 'advising_student' && (
