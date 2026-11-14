@@ -10,6 +10,20 @@ const AppError = require('../utils/AppError');
 const { ROLES } = require('../constants/roles');
 const { termLabel } = require('../utils/termRules');
 
+const standardHoursForSemester = (semester) => {
+  if (semester >= 3 && semester <= 4) return 34;
+  if (semester >= 5 && semester <= 6) return 30;
+  if (semester === 7) return 28;
+  if (semester >= 8) return 24;
+  return null;
+};
+
+const allowedHoursForStudent = (student) => {
+  const standardHours = standardHoursForSemester(student.currentSemester);
+  if (standardHours === null) return null;
+  return student.gpa >= 3.7 ? Math.ceil(standardHours * 0.75) : standardHours;
+};
+
 const isId = (value) => mongoose.isObjectIdOrHexString(value);
 
 const preferenceDto = (preference) => preference && ({
@@ -35,7 +49,7 @@ const offeringDto = (offering) => ({
 async function findDraft(id) {
   if (!isId(id)) throw new AppError(404, 'Schedule draft not found.');
   const draft = await AdvisingScheduleDraft.findById(id)
-    .populate('student', 'fullName email studentId major currentSemester')
+    .populate('student', 'fullName email studentId major currentSemester gpa')
     .populate('academicTerm', 'season academicYear')
     .populate({ path: 'entries.offering', populate: { path: 'course', populate: { path: 'prerequisites', select: 'code name' } } });
   if (!draft) throw new AppError(404, 'Schedule draft not found.');
@@ -44,13 +58,23 @@ async function findDraft(id) {
 
 async function draftDto(draft) {
   const preference = await SchedulingPreference.findOne({ student: draft.student._id, academicTerm: draft.academicTerm._id });
+  const entries = draft.entries.filter((entry) => entry.offering?.course);
+  const selectedHours = entries.reduce((total, entry) => total + (entry.offering.course.creditHours || 0), 0);
+  const allowedHours = allowedHoursForStudent(draft.student);
+  const extraHours = allowedHours === null ? null : Math.max(0, selectedHours - allowedHours);
   return {
     id: draft.id,
     status: draft.status,
-    student: { id: draft.student.id, fullName: draft.student.fullName, email: draft.student.email, studentId: draft.student.studentId, major: draft.student.major, currentSemester: draft.student.currentSemester },
+    student: { id: draft.student.id, fullName: draft.student.fullName, email: draft.student.email, studentId: draft.student.studentId, major: draft.student.major, currentSemester: draft.student.currentSemester, gpa: draft.student.gpa ?? null },
+    creditHours: {
+      selected: selectedHours,
+      allowed: allowedHours,
+      extra: extraHours,
+      remaining: allowedHours === null ? null : Math.max(0, allowedHours - selectedHours),
+    },
     term: { id: draft.academicTerm.id, label: termLabel(draft.academicTerm), season: draft.academicTerm.season, academicYear: draft.academicTerm.academicYear },
     preferences: preferenceDto(preference),
-    entries: draft.entries.filter((entry) => entry.offering?.course).map((entry) => ({ offering: offeringDto(entry.offering), mandatory: entry.mandatory })),
+    entries: entries.map((entry) => ({ offering: offeringDto(entry.offering), mandatory: entry.mandatory })),
     updatedAt: draft.updatedAt,
   };
 }

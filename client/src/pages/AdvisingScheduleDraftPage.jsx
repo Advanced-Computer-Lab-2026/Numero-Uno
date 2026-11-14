@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   addDraftCourse,
   createAdvisingScheduleDraft,
@@ -6,7 +6,6 @@ import {
   getAdvisingScheduleDraft,
   getEligibleDraftCourses,
   removeDraftCourse,
-  saveAdvisingScheduleDraft,
 } from '../api/advisingScheduleDraftApi'
 import { getStudentPreferences } from '../api/schedulingPreferenceApi'
 import { labelOf, describePreference } from '../utils/preferenceTypes'
@@ -15,7 +14,6 @@ import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
 import SelectField from '../components/ui/SelectField'
 
-const hoursOf = (entries) => entries.reduce((total, entry) => total + (entry.offering.course.creditHours || 0), 0)
 const dateTime = (value) => value ? new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : ''
 
 function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
@@ -98,25 +96,37 @@ function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
 
   const studentOptions = context.status === 'loaded' ? context.students.map((student) => ({ value: student.id, label: `${student.fullName} (${student.studentId || student.email})` })) : []
   const termOptions = context.status === 'loaded' ? context.terms.map((term) => ({ value: term.id, label: term.label })) : []
-  const selectedHours = useMemo(() => draft ? hoursOf(draft.entries) : 0, [draft])
-
   return <main className="page page-top stacked-page"><Card wide>
     <h1 ref={headingRef} tabIndex={-1}>Advising schedule draft</h1>
     <p className="subtitle">Create or reopen an incomplete schedule draft. Scheduling preferences are shown when available and never block draft creation.</p>
     {notice && <Alert tone={typeof notice === 'string' ? 'success' : 'error'} ref={noticeRef}>{typeof notice === 'string' ? notice : notice.error}</Alert>}
     {context.status === 'loading' && <p>Loading advising students and terms…</p>}
     {context.status === 'error' && <><Alert tone="error">{context.message}</Alert><Button onClick={loadContext}>Try again</Button></>}
-    {context.status === 'loaded' && <form className="form draft-open-form" onSubmit={openDraft}>
+    {context.status === 'loaded' && context.terms.length === 0 && <Alert tone="warning">
+      No academic terms are set up yet. Sign in as an Administrator, open <strong>Academic terms</strong>, and create a term first. Then return here and reload the page.
+    </Alert>}
+    {context.status === 'loaded' && context.students.length === 0 && <Alert tone="warning">
+      No active advising students are available. Check that advising student accounts exist and are active.
+    </Alert>}
+    {context.status === 'loaded' && context.terms.length > 0 && context.students.length > 0 && <form className="form draft-open-form" onSubmit={openDraft}>
       <SelectField id="draft-student" label="Advising student" value={studentId} onChange={(event) => setStudentId(event.target.value)} options={studentOptions} placeholder="Choose a student" required />
       <SelectField id="draft-term" label="Academic term" value={termId} onChange={(event) => setTermId(event.target.value)} options={termOptions} placeholder="Choose a term" required />
-      <Button type="submit" loading={busy} loadingText="Opening draft…">Open or create draft</Button>
+      <Button type="submit" loading={busy} loadingText="Opening draft…">Create or Open draft</Button>
     </form>}
   </Card>
 
   {draft && <>
     <Card wide>
-      <div className="page-heading"><h2>{draft.student.fullName} · {draft.term.label}</h2><Button variant="secondary" disabled={busy} loading={busy} onClick={() => mutate(() => saveAdvisingScheduleDraft(token, draft.id), 'Draft saved. You can reopen it later to continue editing.')}>Save draft</Button></div>
-      <p className="draft-hours">{draft.entries.length} courses · {selectedHours} credit hours · Draft · Last saved {dateTime(draft.updatedAt)}</p>
+      <div className="page-heading"><h2>{draft.student.fullName} · {draft.term.label}</h2></div>
+      <p className="draft-hours">{draft.entries.length} courses · Draft · Saved automatically · Last saved {dateTime(draft.updatedAt)}</p>
+      <section className="draft-credit-hours" aria-label="Credit hour summary">
+        <div><span>Selected hours</span><strong>{draft.creditHours.selected}</strong></div>
+        <div><span>Allowed hours</span><strong>{draft.creditHours.allowed ?? 'Not defined'}</strong></div>
+        <div><span>Extra hours</span><strong>{draft.creditHours.extra ?? '—'}</strong></div>
+        <div><span>Remaining hours</span><strong>{draft.creditHours.remaining ?? '—'}</strong></div>
+      </section>
+      {draft.creditHours.allowed === null && <p className="field-hint">The standard allowance is defined for students in semester 3 and above.</p>}
+      {draft.creditHours.extra > 0 && <Alert tone="warning">The selected courses exceed the standard allowance by {draft.creditHours.extra} credit hours.</Alert>}
       <section className="records-section" aria-labelledby="draft-preferences-heading">
         <h3 id="draft-preferences-heading">Scheduling preferences</h3>
         {!preferences ? <p>No preferences submitted for this student. A draft can still be created.</p> : <>

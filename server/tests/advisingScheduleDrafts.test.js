@@ -20,11 +20,12 @@ const staff = (role = ROLES.COORDINATOR) => User.create({
   password: 'Correct-Horse-1',
   role,
 });
+const tokenFor = (user) => signToken(user);
 const auth = (user) => ({
-  get: (path) => request(app).get(path).set('Authorization', `Bearer ${signToken(user)}`),
-  post: (path) => request(app).post(path).set('Authorization', `Bearer ${signToken(user)}`),
-  patch: (path) => request(app).patch(path).set('Authorization', `Bearer ${signToken(user)}`),
-  delete: (path) => request(app).delete(path).set('Authorization', `Bearer ${signToken(user)}`),
+  get: (path) => request(app).get(path).set('Authorization', `Bearer ${tokenFor(user)}`),
+  post: (path) => request(app).post(path).set('Authorization', `Bearer ${tokenFor(user)}`),
+  patch: (path) => request(app).patch(path).set('Authorization', `Bearer ${tokenFor(user)}`),
+  delete: (path) => request(app).delete(path).set('Authorization', `Bearer ${tokenFor(user)}`),
 });
 
 beforeAll(connect);
@@ -62,6 +63,7 @@ describe('advising schedule draft requirements 62, 70, 71, 72 and 74', () => {
     await SchedulingPreference.create({ student: student._id, academicTerm: term._id, items: [{ type: 'preferred-day', priority: 1, day: 'Monday' }], note: 'Morning preferred' });
 
     const created = await auth(coordinator).post('/api/advising-schedule-drafts').send({ studentId: student.id, academicTermId: term.id });
+    expect(created.status).toBe(200);
     const id = created.body.data.draft.id;
     expect(created.body.data.draft.preferences.items[0]).toMatchObject({ type: 'preferred-day', priority: 1, day: 'Monday' });
 
