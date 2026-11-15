@@ -48,7 +48,7 @@ async function getStudentSchedule(req, res) {
   const studentId = req.params.studentId ?? (isStudent ? req.user.id : null);
   if (!studentId) throw new AppError(400, 'Choose a student.');
   if (isStudent && String(studentId) !== req.user.id) throw new AppError(403, 'You can only view your own schedule.');
-  return ok(res, await service.getStudentSchedule(studentId));
+  return ok(res, await service.getStudentSchedule(studentId, { viewer: req.user }));
 }
 
 // Req 32 & 33: the signed-in student's registered courses, credit hours and assigned slots.

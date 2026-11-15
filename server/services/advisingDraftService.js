@@ -134,6 +134,12 @@ async function create(user, body) {
 }
 async function mutate(user, draftId, action, body = {}) {
   staff(user);
+  // Req 75-81 (slots, review and processing) are implemented once, in advisingScheduleWorkflowService, for this route
+  // and the course-draft page alike.
+  const workflow = require('./advisingScheduleWorkflowService');
+  if (action === 'slots') { await workflow.setCourseSlotList(draftId, body.course, body.slots); return get(user, draftId); }
+  if (action === 'ready') { await workflow.markReady(draftId, user); return get(user, draftId); }
+  if (action === 'process') { await workflow.processSchedule(draftId, user); return get(user, draftId); }
   await mongoose.connection.transaction(async (session) => {
     let draft = await load(draftId, session);
     await User.updateOne({ _id: draft.student }, { $inc: { __v: 1 } }, { session });
@@ -143,9 +149,7 @@ async function mutate(user, draftId, action, body = {}) {
       if (draft.status !== 'Processed' || !reason || reason.length > 2000) throw new AppError(409, 'A processed schedule and a reason of up to 2000 characters are required.');
       draft.status = 'Draft'; draft.history.push({ actor: user._id, event: 'Reopened', note: reason });
     } else {
-      if (action === 'process' && draft.status === 'Ready for Student Review') {
-        if (ctx.term.advisingDeadline <= new Date()) throw new AppError(409, 'The advising deadline has passed.');
-      } else editable(draft, ctx);
+      editable(draft, ctx);
       if (action === 'add-course') {
         requireId(body.course); const course = ctx.eligible.find((c) => c.id === body.course);
         if (!course) throw new AppError(409, 'Course is not eligible or has no published offering.');
@@ -158,30 +162,8 @@ async function mutate(user, draftId, action, body = {}) {
         if (!entry) throw new AppError(404, 'Selected course not found.');
         if (ctx.mandatory.has(body.course) || entry.extraRequest) throw new AppError(409, 'Mandatory or settled extra courses require their removal/cancellation flow.');
         await release(entry, session); draft.courses = draft.courses.filter((e) => id(e.course) !== body.course);
-      } else if (action === 'slots') {
-        const entry = draft.courses.find((e) => id(e.course) === body.course);
-        if (!entry || !Array.isArray(body.slots) || body.slots.length > 3 || new Set(body.slots).size !== body.slots.length) throw new AppError(400, 'Choose a selected course and distinct slots.');
-        body.slots.forEach(requireId);
-        const offering = ctx.offered.get(body.course);
-        if (!offering) throw new AppError(409, 'Offering is unpublished.');
-        const slots = body.slots.map((s) => offering.slots.id(s));
-        if (slots.some((s) => !s) || new Set(slots.map((s) => s.type)).size !== slots.length) throw new AppError(400, 'Choose at most one slot of each type.');
-        const others = draft.courses.filter((e) => id(e.course) !== body.course).flatMap((e) => e.slots.map((s) => ctx.offered.get(id(e.course))?.slots.id(s)).filter(Boolean));
-        const all = [...others, ...slots];
-        if (all.some((s, i) => all.slice(i + 1).some((t) => s.day === t.day && s.startTime < t.endTime && t.startTime < s.endTime))) throw new AppError(409, 'Selected slots overlap.');
-        for (const old of entry.slots.filter((s) => !body.slots.includes(id(s)))) await adjust(entry.offering, old, -1, session);
-        for (const next of body.slots.filter((s) => !entry.slots.some((old) => id(old) === s))) await adjust(entry.offering, next, 1, session);
-        entry.slots = body.slots;
       } else if (action === 'save') {
         draft.history.push({ actor: user._id, event: 'Draft saved' });
-      } else if (action === 'ready' || action === 'process') {
-        const issues = issuesFor(draft, ctx);
-        if (issues.length) throw new AppError(409, issues.join(' '));
-        const pending = await Request.exists({ student: draft.student, academicTerm: draft.academicTerm,
-          $or: [{ decision: 'Pending' }, { decision: 'Approved', settlementStatus: { $nin: ['Paid', 'Deferred to Next Installment', 'Cancelled', 'Refunded'] } }] }).session(session);
-        if (pending) throw new AppError(409, 'An extra-hours approval or settlement is unresolved.');
-        draft.status = action === 'ready' ? 'Ready for Student Review' : 'Processed';
-        draft.history.push({ actor: user._id, event: draft.status });
       } else throw new AppError(400, 'Unknown schedule action.');
     }
     await draft.save({ session });
@@ -277,10 +259,11 @@ async function assertOfferingChange(changed) {
     if (slots.some((s, i) => slots.slice(i + 1).some((t) => s.day === t.day && s.startTime < t.endTime && t.startTime < s.endTime))) throw new AppError(409, 'This change would clash with an advising schedule.');
   }
 }
-async function studentSchedule(studentId, registered = false) {
+// Req 31: the student sees the schedule only once it is ready for review; staff (`studentView: false`) see a draft too.
+async function studentSchedule(studentId, registered = false, { studentView = true } = {}) {
   const draft = await Draft.findOne({ student: studentId }).populate('academicTerm').sort({ 'createdAt': -1 });
   if (!draft) return null;
-  if (draft.status === 'Draft') {
+  if (draft.status === 'Draft' && (registered || studentView)) {
     if (registered) return { term: null, totalCreditHours: 0, courses: [] };
     const student = await User.findById(studentId).select('fullName studentId');
     return { student: { id: student.id, fullName: student.fullName, studentId: student.studentId }, status: 'No schedule yet', term: null, group: null, schedule: { slots: [] }, canPrint: false };
@@ -295,4 +278,4 @@ async function studentSchedule(studentId, registered = false) {
     .sort((a, b) => DAYS.indexOf(a.day) - DAYS.indexOf(b.day) || a.startTime.localeCompare(b.startTime));
   return { student: view.student, status: view.status, term: view.term, group: null, advising: true, schedule: { slots }, canPrint: view.status === 'Processed' };
 }
-module.exports = { context, standardAllowance, options, create, get, mutate, submitExtra, activate, revoke, assertOfferingChange, requestEligibility, studentSchedule };
+module.exports = { context, issuesFor, standardAllowance, options, create, get, mutate, submitExtra, activate, revoke, assertOfferingChange, requestEligibility, studentSchedule };

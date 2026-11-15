@@ -18,9 +18,7 @@ const {
   normalizeStudyGroup,
   timesOverlap,
 } = require('../utils/templateRules');
-
-// Where each slot type's chosen group is kept on a template entry.
-const SLOT_FIELDS = Object.freeze({ lecture: 'lectureSlot', tutorial: 'tutorialSlot', lab: 'labSlot' });
+const { SLOT_FIELDS, slotKeys, addDeltas, applySlotDeltas, revertSlotDeltas } = require('./seatService');
 
 // Status returned for the weekly schedule created from a published template (Req 30).
 const PROCESSED = 'Processed';
@@ -233,82 +231,6 @@ async function resolveEntries(entries, { academicTerm, major, semester }, sessio
   }
 
   return stored;
-}
-
-// ---------------------------------------------------------------------------------------------------------
-// Slot seat counts
-// ---------------------------------------------------------------------------------------------------------
-
-// Every slot a student of the template sits in, as "offeringId:slotId".
-const slotKeys = (entries) =>
-  entries.flatMap((entry) =>
-    Object.values(SLOT_FIELDS)
-      .filter((field) => entry[field])
-      .map((field) => `${String(entry.offering?._id ?? entry.offering)}:${String(entry[field])}`),
-  );
-
-// Adds `times` x (+1 for every slot of `added`, -1 for every slot of `removed`) to `deltas`.
-function addDeltas(deltas, { added = [], removed = [], times = 1 }) {
-  for (const key of added) deltas.set(key, (deltas.get(key) ?? 0) + times);
-  for (const key of removed) deltas.set(key, (deltas.get(key) ?? 0) - times);
-  return deltas;
-}
-
-// One slot's assignedStudentCount += delta. A seat is only taken when the slot still has room, checked in
-// the update's filter so two Coordinators cannot both take the last seat.
-async function changeSlotCount(key, delta, session) {
-  const [offeringId, slotId] = key.split(':');
-  const offering = await CourseOffering.findById(offeringId).session(session).populate('course', 'code');
-  const slot = offering?.slots.id(slotId);
-  if (!slot) throw new AppError(409, 'A group in this schedule no longer exists. Reload and try again.');
-
-  const match =
-    delta > 0
-      ? { _id: slot._id, maxCapacity: slot.maxCapacity, assignedStudentCount: { $lte: slot.maxCapacity - delta } }
-      : { _id: slot._id, assignedStudentCount: { $gte: -delta } };
-  const { modifiedCount } = await CourseOffering.updateOne(
-    { _id: offering._id, slots: { $elemMatch: match } },
-    { $inc: { 'slots.$.assignedStudentCount': delta } },
-    { session },
-  );
-  if (modifiedCount === 1) return;
-
-  if (delta > 0) {
-    const remaining = slot.maxCapacity - slot.assignedStudentCount;
-    throw new AppError(
-      409,
-      `${offering.course?.code ?? 'A course'} ${slotLabel(slot)} has ${remaining} seat${remaining === 1 ? '' : 's'} ` +
-        `left, but ${delta} ${delta === 1 ? 'is' : 'are'} needed.`,
-    );
-  }
-  throw new AppError(409, 'Seat counts changed while saving. Reload and try again.');
-}
-
-// Applies every delta, or none: if one slot is full, the ones already changed are put back. Seats are freed
-// before any are taken.
-async function applySlotDeltas(deltas, session) {
-  const ordered = [...deltas].filter(([, delta]) => delta !== 0).sort(([, a], [, b]) => a - b);
-  const applied = [];
-  try {
-    for (const [key, delta] of ordered) {
-      await changeSlotCount(key, delta, session);
-      applied.push([key, delta]);
-    }
-  } catch (error) {
-    if (!session) await revertSlotDeltas(applied);
-    throw error;
-  }
-  return applied;
-}
-
-async function revertSlotDeltas(applied) {
-  for (const [key, delta] of [...applied].reverse()) {
-    const [offeringId, slotId] = key.split(':');
-    await CourseOffering.updateOne(
-      { _id: offeringId, 'slots._id': slotId },
-      { $inc: { 'slots.$.assignedStudentCount': -delta } },
-    ).catch(() => {});
-  }
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -677,33 +599,40 @@ async function currentTemplateOf(studentId) {
   return ScheduleTemplate.findById(latest.template).populate(SCHEDULE_POPULATE);
 }
 
-// Req 31 & 49: the weekly schedule of one student, or an empty one with a status when there is none yet
-// (Advising Students' schedules are built by their Advisor in a later sprint).
-async function getStudentSchedule(studentId) {
+// An Advising Student's schedule is their advising draft (Req 62, 75-81; advisingDraftService). They see it only
+// once it is ready for their review or processed (Req 31, 80); Advisors, Coordinators and Administrators see every
+// status, read-only.
+const advisingSchedule = (...args) => require('./advisingDraftService').studentSchedule(...args);
+
+const NO_SCHEDULE = { status: 'No schedule yet', term: null, group: null, schedule: { slots: [] }, canPrint: false };
+
+// Req 31 & 49: the weekly schedule of one student, or an empty one with a status when there is none yet.
+// `viewer` is the signed-in user: an Advising Student viewing their own schedule (or a caller naming no viewer)
+// never sees a draft. A schedule can be printed once it is processed.
+async function getStudentSchedule(studentId, { viewer } = {}) {
   const student = isId(studentId)
     ? await User.findOne({ _id: studentId, role: { $in: STUDENT_ROLES } }).select('fullName studentId role')
     : null;
   if (!student) throw new AppError(404, 'Student not found.');
-
-  if (student.role === 'advising_student') {
-    const schedule = await require('./advisingDraftService').studentSchedule(studentId);
-    if (schedule) return schedule;
-  }
-  const template = await currentTemplateOf(student._id);
   const studentDto = { id: student.id, fullName: student.fullName, studentId: student.studentId ?? null };
-  if (!template) {
-    return { student: studentDto, status: 'No schedule yet', term: null, group: null, schedule: { slots: [] }, canPrint: false };
+
+  if (student.role === ROLES.ADVISING_STUDENT) {
+    const schedule = await advisingSchedule(student._id, false, { studentView: !viewer || viewer.id === student.id });
+    return schedule ?? { student: studentDto, ...NO_SCHEDULE };
   }
+
+  const template = await currentTemplateOf(student._id);
+  if (!template) return { student: studentDto, ...NO_SCHEDULE };
   const { term, group, slots } = describeTemplate(template);
   return { student: studentDto, status: PROCESSED, term, group, schedule: { slots }, canPrint: slots.length > 0 };
 }
 
-// Req 32 & 33: the registered courses, each with its credit hours and assigned lecture, tutorial and lab.
+// Req 32 & 33: the signed-in student's registered courses, each with its credit hours and assigned lecture,
+// tutorial and lab. For an Advising Student, those of their schedule once it is ready for review or processed.
 async function getRegisteredCourses(studentId) {
   const student = await User.findById(studentId).select('role');
-  if (student?.role === 'advising_student') {
-    const courses = await require('./advisingDraftService').studentSchedule(studentId, true);
-    if (courses) return courses;
+  if (student?.role === ROLES.ADVISING_STUDENT) {
+    return (await advisingSchedule(studentId, true)) ?? { term: null, totalCreditHours: 0, courses: [] };
   }
   const template = await currentTemplateOf(studentId);
   if (!template) return { term: null, totalCreditHours: 0, courses: [] };

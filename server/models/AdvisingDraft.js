@@ -10,6 +10,8 @@ const schema = new mongoose.Schema({
   academicTerm: { type: mongoose.Schema.Types.ObjectId, ref: 'AcademicTerm', required: true },
   status: { type: String, enum: ['Draft', 'Ready for Student Review', 'Processed'], default: 'Draft' },
   courses: { type: [entry], default: [] },
+  // Req 81 & 123: how many times the schedule has been processed (1 = the first processed version).
+  version: { type: Number, default: 0, min: 0 },
   history: [{ actor: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, event: String, note: String, at: { type: Date, default: Date.now } }],
 }, { timestamps: true, optimisticConcurrency: true });
 schema.index({ student: 1, academicTerm: 1 }, { unique: true });

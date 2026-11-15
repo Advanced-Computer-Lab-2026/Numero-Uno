@@ -1,5 +1,6 @@
 const express = require('express');
 const controller = require('../controllers/advisingScheduleDraftController');
+const workflow = require('../controllers/advisingScheduleWorkflowController');
 const { authenticate, authorize } = require('../middleware/auth');
 const { ROLES } = require('../constants/roles');
 
@@ -12,4 +13,14 @@ router.get('/:id/eligible-courses', controller.eligible);
 router.post('/:id/courses', controller.add);
 router.delete('/:id/courses/:offeringId', controller.remove);
 router.patch('/:id/save', controller.save);
+// Req 75: a course's lecture, tutorial and lab groups with remaining seats.
+router.get('/:id/courses/:offeringId/slots', workflow.courseSlots);
+// Req 76 & 77: choose or change a course's lecture, tutorial or lab group ({ slotId }).
+router.put('/:id/courses/:offeringId/slots/:type', workflow.setSlot);
+// Req 78: remove a course's chosen group.
+router.delete('/:id/courses/:offeringId/slots/:type', workflow.removeSlot);
+// Req 80: mark a complete, valid schedule ready for the student's review.
+router.post('/:id/ready', workflow.markReady);
+// Req 81: process (finalize) a schedule that is ready for review.
+router.post('/:id/process', workflow.processSchedule);
 module.exports = router;

@@ -214,6 +214,9 @@ it('main course-draft API and extra-hours settlement share one schedule and cann
   const removed=await request(app).delete(`${mainBase}/${s.draft.id}/courses/${s.offerings[5].id}`).set('Authorization',`Bearer ${signToken(s.advisor)}`);
   expect(removed.status).toBe(409);
   for(const i of [0,1,2,3,5])await post(s.advisor,`${base}/${s.draft.id}/slots`,{course:s.courses[i].id,slots:[s.offerings[i].slots[0].id]});
+  // Req 80 & 81: a schedule goes to the student for review before it is processed.
+  expect((await post(s.advisor,`${base}/${s.draft.id}/process`)).status).toBe(409);
+  expect((await post(s.advisor,`${base}/${s.draft.id}/ready`)).status).toBe(200);
   expect((await post(s.advisor,`${base}/${s.draft.id}/process`)).status).toBe(200);
   const saved=await request(app).patch(`${mainBase}/${s.draft.id}/save`).set('Authorization',`Bearer ${signToken(s.advisor)}`).send({});
   expect(saved.status).toBe(409);

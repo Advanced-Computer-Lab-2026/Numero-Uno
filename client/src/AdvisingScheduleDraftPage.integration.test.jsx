@@ -40,7 +40,10 @@ it('main UI protects settled extra courses from the ordinary remove action',asyn
   expect(screen.getByText('Active approved extra hours: 2.')).toBeInTheDocument()
 })
 it('main UI accurately displays a processed schedule and disables ordinary course edits',async()=>{
-  setup({...draft,status:'Processed'});await open()
-  expect(screen.getByText(/2 courses · Processed/)).toBeInTheDocument()
-  expect(screen.getByRole('button',{name:'Remove'})).toBeDisabled()
+  setup({...draft,status:'processed',statusLabel:'Processed',version:1,processedAt:'2030-09-02'});await open()
+  expect(screen.getByText('Processed',{selector:'.status-badge'})).toBeInTheDocument()
+  expect(screen.getByText(/^Processed \(version 1\) on /)).toBeInTheDocument()
+  // Read-only once processed: no ordinary remove action, and no course list to add from.
+  expect(screen.queryByRole('button',{name:'Remove'})).not.toBeInTheDocument()
+  expect(screen.queryByRole('heading',{name:/Eligible courses/})).not.toBeInTheDocument()
 })

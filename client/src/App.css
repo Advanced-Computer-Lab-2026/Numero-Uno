@@ -796,6 +796,121 @@
   }
 }
 
+/* --- Draft course slots (Req 75-78) --- */
+
+/* The draft's courses table (with each course's chosen slots) needs more room than the usual data card. */
+.card.card-wide.card-draft {
+  max-width: 1000px;
+}
+
+.draft-chosen-slots {
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 2px;
+  font-size: 13px;
+}
+
+/* The chosen course's groups: a section of the same card, set apart by a divider rather than another box. */
+.draft-slots {
+  display: grid;
+  gap: 12px;
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.draft-slots:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.draft-slot-type h4 {
+  margin: 0 0 8px;
+}
+
+.draft-slot-chosen {
+  background: var(--accent-bg);
+}
+
+/* Req 80 & 81: where the schedule is in its workflow. */
+.draft-status-draft {
+  color: var(--text-h);
+  background: var(--code-bg);
+}
+
+.draft-status-ready_for_review {
+  color: var(--accent);
+  background: var(--accent-bg);
+}
+
+.draft-status-processed {
+  color: var(--success);
+  background: var(--success-bg);
+}
+
+/* What is still missing before the schedule can go to the student (Req 80). */
+.draft-still-needed {
+  margin: 4px 0 0;
+  color: var(--text);
+  font-size: 14px;
+}
+
+/* Asks before an action that locks the schedule or finalizes it (Req 80, 81). */
+.draft-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 12px 0;
+  padding: 12px 16px;
+  border: 1px solid var(--accent-border);
+  border-radius: 8px;
+  background: var(--accent-bg);
+}
+
+.draft-confirm p {
+  margin: 0;
+  color: var(--text-h);
+}
+
+.draft-confirm-actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* Phones: a wide table becomes one block per row, so its actions stay in view instead of off to the side. */
+@media (max-width: 600px) {
+  .account-table.stack-on-mobile {
+    min-width: 0; /* the shared table's 680px minimum would push the page sideways */
+  }
+  .account-table.stack-on-mobile thead {
+    display: none;
+  }
+  .account-table.stack-on-mobile tr {
+    display: grid;
+    gap: 4px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .account-table.stack-on-mobile th,
+  .account-table.stack-on-mobile td {
+    display: block;
+    padding: 0;
+    border: 0;
+    white-space: normal;
+  }
+  .account-table.stack-on-mobile td[data-label]::before {
+    content: attr(data-label) ': ';
+    color: var(--text);
+  }
+  .account-table.stack-on-mobile .account-table-action {
+    margin-top: 4px;
+  }
+}
+
 /* --- Course catalogue (Req 19) --- */
 
 /* The catalogue table needs more room than the usual data card. (Three classes, so it wins over .card-wide.) */

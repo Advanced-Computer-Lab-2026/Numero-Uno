@@ -9,6 +9,9 @@ import { SLOT_TYPES, slotText } from '../utils/templateRules'
 const DAYS = ['Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday']
 const TYPE_LABELS = { lecture: 'Lecture', tutorial: 'Tutorial', lab: 'Lab' }
 
+// An Advising Student's schedule (Req 80, 81) belongs to no study group, so its summary has no group part.
+const scheduleSummary = (week) => [week.term, week.group && groupText(week.group), week.status].filter(Boolean).join(' · ')
+
 const groupText = (group) => `${group.major} · Semester ${group.semester} · Group ${group.studyGroup}`
 
 // Req 31 & 49: the week, day by day; a day without classes is shown as a day off.
@@ -159,7 +162,7 @@ function MySchedulePage({ user, token, onSessionExpired }) {
           </>
         )}
 
-        {data.status === 'loaded' && !week.group && !week.advising && (
+        {data.status === 'loaded' && !week.term && (
           <Alert tone="info">
             {isNormalStudent
               ? "You haven't been assigned to a study group yet. Your schedule appears here once the Coordinator assigns you."
@@ -167,10 +170,10 @@ function MySchedulePage({ user, token, onSessionExpired }) {
           </Alert>
         )}
 
-        {data.status === 'loaded' && (week.group || week.advising) && (
+        {data.status === 'loaded' && week.term && (
           <>
             <p className="subtitle">
-              {week.term} · {week.group ? groupText(week.group) : 'Advising schedule'} · {week.status}
+              {scheduleSummary(week)}
             </p>
 
             <h2 className="section-heading">Weekly schedule</h2>

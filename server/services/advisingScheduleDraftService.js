@@ -8,6 +8,8 @@ const User = require('../models/User');
 const Term = require('../models/AcademicTerm');
 const core = require('./advisingDraftService');
 const AppError = require('../utils/AppError');
+const { SLOT_TYPES } = require('../utils/offeringRules');
+const { API_STATUS, slotDto } = require('../utils/advisingScheduleRules');
 const idOf = (value) => String(value?._id || value);
 const staffOnly = (staff) => { if (!['advisor','coordinator'].includes(staff?.role)) throw new AppError(403, 'Only Advisors and Coordinators may manage drafts.'); };
 async function resolveId(id, staff) {
@@ -35,16 +37,23 @@ async function resolveId(id, staff) {
   return canonicalId;
 }
 const offeringDto = (course) => ({id:course.offering.id,course:{id:course.id,code:course.code,name:course.name,creditHours:course.creditHours,prerequisites:course.prerequisites||[]},
-  remainingSlots:course.offering.slots.reduce((sum,s)=>sum+Math.max(0,s.remainingCapacity),0)});
+  remainingSlots:course.offering.slots.reduce((sum,s)=>sum+Math.max(0,s.remainingCapacity),0),
+  // Req 75-78: the slot types the course needs a group of.
+  slotTypes:SLOT_TYPES.filter((type)=>course.offering.slots.some((s)=>s.type===type))});
+// Req 75-78: the lecture, tutorial and lab group chosen for a course (null when not chosen yet).
+const chosenSlotsDto = (course) => Object.fromEntries(SLOT_TYPES.map((type) => [type,
+  slotDto((course.offering?.slots || []).find((s) => s.type === type && course.selectedSlots.some((chosen) => idOf(chosen) === idOf(s)))) || null]));
 async function describe(view) {
   const term = await Term.findById(view.academicTerm);
   const student = await User.findById(view.student.id).select('email major currentSemester gpa');
-  const stored = await Draft.findById(view.id).select('updatedAt');
-  return {id:view.id,status:view.status==='Draft'?'draft':view.status,
+  const stored = await Draft.findById(view.id).select('updatedAt version history');
+  // Req 80 & 81: where the schedule is in its workflow, and when it was last processed.
+  const processed = [...stored.history].reverse().find((entry) => entry.event === 'Processed');
+  return {id:view.id,status:API_STATUS[view.status]??view.status,statusLabel:view.status,version:stored.version??0,processedAt:processed?.at??null,
     student:{...view.student,email:student.email,major:student.major,currentSemester:student.currentSemester,gpa:student.gpa??null},
     term:{id:term.id,label:view.term,season:term.season,academicYear:term.academicYear},
     creditHours:{selected:view.selectedHours,allowed:view.allowance,extra:view.extraHours,remaining:view.remainingHours},
-    entries:view.courses.map(c=>({offering:offeringDto(c),mandatory:c.mandatory,extraRequest:c.extraRequest,slots:c.selectedSlots})),
+    entries:view.courses.map(c=>({offering:offeringDto(c),mandatory:c.mandatory,extraRequest:c.extraRequest,slots:chosenSlotsDto(c)})),
     preferences:view.preferences,updatedAt:stored.updatedAt};
 }
 async function getContext(){

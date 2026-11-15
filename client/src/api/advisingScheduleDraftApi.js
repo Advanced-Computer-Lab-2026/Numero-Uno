@@ -12,3 +12,23 @@ export const removeDraftCourse = (token, id, offeringId) =>
   request(`${BASE}/${encodeURIComponent(id)}/courses/${encodeURIComponent(offeringId)}`, { method: 'DELETE', token })
 export const saveAdvisingScheduleDraft = (token, id) =>
   request(`${BASE}/${encodeURIComponent(id)}/save`, { method: 'PATCH', token, body: {} })
+
+// Req 75: a draft course's lecture, tutorial and lab groups with remaining seats.
+export const getDraftCourseSlots = (token, id, offeringId) =>
+  request(`${BASE}/${encodeURIComponent(id)}/courses/${encodeURIComponent(offeringId)}/slots`, { token })
+
+// Req 76 & 77: choose or change a draft course's lecture, tutorial or lab group. Resolves with { draft }.
+export const chooseDraftCourseSlot = (token, id, offeringId, type, slotId) =>
+  request(`${BASE}/${encodeURIComponent(id)}/courses/${encodeURIComponent(offeringId)}/slots/${encodeURIComponent(type)}`, { method: 'PUT', token, body: { slotId } })
+
+// Req 78: remove a draft course's chosen lecture, tutorial or lab group. Resolves with { draft }.
+export const removeDraftCourseSlot = (token, id, offeringId, type) =>
+  request(`${BASE}/${encodeURIComponent(id)}/courses/${encodeURIComponent(offeringId)}/slots/${encodeURIComponent(type)}`, { method: 'DELETE', token })
+
+// Req 80: mark a complete, valid schedule ready for the student's review. Resolves with { draft }.
+export const markDraftReadyForReview = (token, id) =>
+  request(`${BASE}/${encodeURIComponent(id)}/ready`, { method: 'POST', token, body: {} })
+
+// Req 81: process (finalize) a schedule that is ready for review. Resolves with { draft }.
+export const processAdvisingSchedule = (token, id) =>
+  request(`${BASE}/${encodeURIComponent(id)}/process`, { method: 'POST', token, body: {} })
