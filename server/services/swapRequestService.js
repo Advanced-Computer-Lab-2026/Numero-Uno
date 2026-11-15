@@ -45,10 +45,10 @@ function offeredGroupDto(template) {
 }
 
 // Req 38: one of the signed-in student's own requests. Who completed it is never included (Req 36's privacy
-// rule, applied both ways).
+// rule, applied both ways). Expects `academicTerm` populated with its swapDeadline, to tell Open from Expired.
 const ownRequestDto = (request) => ({
   id: request.id,
-  status: request.status,
+  status: statusOf(request, request.academicTerm),
   term: request.academicTerm?.season ? termLabel(request.academicTerm) : null,
   swapDeadline: request.academicTerm?.swapDeadline ?? null,
   currentGroup: offeredGroupDto(request.currentTemplate),
@@ -86,17 +86,14 @@ const openRequestDto = (request) => ({
 // Shared checks
 // ---------------------------------------------------------------------------------------------------------
 
-// Req 16: "Affected actions are blocked after their applicable deadline." An open request whose term's swap
-// deadline has passed is Expired. Applied at the start of every swap action and view rather than by a timer, so
-// what students see is always up to date and nothing has to run in the background.
-async function expireOverdue(now = new Date()) {
-  const overdueTerms = await AcademicTerm.find({ swapDeadline: { $lt: now } }).distinct('_id');
-  if (overdueTerms.length === 0) return;
-  await SwapRequest.updateMany(
-    { status: SWAP_STATUS.OPEN, academicTerm: { $in: overdueTerms } },
-    { $set: { status: SWAP_STATUS.EXPIRED, closedAt: now } },
-  );
-}
+// Req 16: "Affected actions are blocked after their applicable deadline." A request that is still Open once its
+// term's swap deadline has passed is Expired. That is worked out from the term every time a request is read, never
+// stored, so it can't depend on whether anyone happened to look, and an Administrator moving the deadline (Req 17)
+// takes effect at once: later, and the request is Open again; earlier, and it is Expired.
+const isExpired = (request, term, now = new Date()) =>
+  request.status === SWAP_STATUS.OPEN && Boolean(term?.swapDeadline) && isDeadlinePassed(term, 'swap', now);
+
+const statusOf = (request, term) => (isExpired(request, term) ? SWAP_STATUS.EXPIRED : request.status);
 
 // The student's processed schedule: the published template of their group in their latest term (as Req 31-34
 // show it), with that term, or null when they have none.
@@ -132,7 +129,7 @@ async function assertCompletable(request, completerId, session = null) {
 
   const term = await AcademicTerm.findById(request.academicTerm).session(session);
   if (!term) throw new AppError(409, 'This request no longer stands: its academic term no longer exists.');
-  assertBeforeDeadline(term, 'swap');
+  if (isExpired(request, term)) throw new AppError(409, NOT_OPEN[SWAP_STATUS.EXPIRED]);
 
   const completer = await User.findById(completerId).session(session);
   if (!isActiveNormalStudent(completer)) throw new AppError(403, 'Only active Normal Students can complete swap requests.');
@@ -197,8 +194,6 @@ async function submitRequest(user, body) {
     throw new AppError(400, 'Choose only groups listed as eligible for your swap.');
   }
 
-  await expireOverdue();
-
   // In one transaction that starts with the same per-student write a completion makes (Req 37), so a submission
   // and a swap that moves this student never interleave: whichever commits second is re-run against the first.
   // Without it, a request read "you are in G2" before the swap committed and was saved after it, offering a group
@@ -211,9 +206,11 @@ async function submitRequest(user, body) {
       if (!assignment || !sameId(assignment.template, processed.template)) {
         throw new AppError(409, 'Your group changed while submitting. Reload and try again.');
       }
-      if (await SwapRequest.exists({ requester: user._id, status: SWAP_STATUS.OPEN }).session(session)) {
-        throw new AppError(409, ALREADY_OPEN);
-      }
+      // "Only one active swap request": an Open one of any term counts unless its deadline has passed (Expired).
+      const open = await SwapRequest.find({ requester: user._id, status: SWAP_STATUS.OPEN })
+        .session(session)
+        .populate('academicTerm', 'swapDeadline');
+      if (open.some((request) => !isExpired(request, request.academicTerm))) throw new AppError(409, ALREADY_OPEN);
       const [created] = await SwapRequest.create(
         [{ requester: user._id, academicTerm: processed.term._id, currentTemplate: processed.template._id, desiredTemplates: desired }],
         { session },
@@ -221,7 +218,7 @@ async function submitRequest(user, body) {
       requestId = created._id;
     });
   } catch (error) {
-    // The unique index: another submission of the same student got in first.
+    // The unique index (one Open request per student per term): another submission got in first.
     if (error?.code === 11000) throw new AppError(409, ALREADY_OPEN);
     throw error;
   }
@@ -236,7 +233,6 @@ async function submitRequest(user, body) {
 // still passing every Req 37 check (so a request the student would only be refused on is never offered). Oldest
 // first, the order in which they were made.
 async function listCompletableRequests(user) {
-  await expireOverdue();
   const mine = await processedScheduleOf(user._id);
   if (!mine || isDeadlinePassed(mine.term, 'swap')) return [];
 
@@ -359,7 +355,6 @@ async function swapInSession(requestId, user, session) {
 
 async function completeRequest(user, requestId) {
   if (!isId(requestId)) throw new AppError(404, REQUEST_NOT_FOUND);
-  await expireOverdue();
 
   const swapped = await inTransaction((session) => swapInSession(requestId, user, session));
 
@@ -389,7 +384,6 @@ async function completeRequest(user, requestId) {
 // Req 38: the requests the student submitted (any status, newest first, each with its group details) and those
 // of other students they completed (newest first). Only ever the signed-in student's: the query names them.
 async function listOwnRequests(user) {
-  await expireOverdue();
   const [submitted, completed] = await Promise.all([
     SwapRequest.find({ requester: user._id }).populate(REQUEST_POPULATE).sort({ createdAt: -1, _id: -1 }),
     SwapRequest.find({ completedBy: user._id, status: SWAP_STATUS.COMPLETED })
@@ -409,12 +403,23 @@ const CANNOT_WITHDRAW = Object.freeze({
   [SWAP_STATUS.EXPIRED]: 'This request has expired, so it can no longer be withdrawn.',
 });
 
-// Req 39: withdraw one of the student's own open requests. One conditional write: it only matches the student's
-// own request while it is still Open, so it can't race a completion (Req 37) into a half state; whichever writes
-// first wins and the other is refused. Another student's request answers exactly like one that doesn't exist.
+// The student's own request with its current status (Expired worked out from its term), or a 404 for a request
+// that doesn't exist or isn't theirs: the two look the same.
+async function ownStatus(user, requestId) {
+  const own = await SwapRequest.findOne({ _id: requestId, requester: user._id }).populate('academicTerm', 'swapDeadline');
+  if (!own) throw new AppError(404, REQUEST_NOT_FOUND);
+  return statusOf(own, own.academicTerm);
+}
+
+const cannotWithdraw = (status) => new AppError(409, CANNOT_WITHDRAW[status] ?? 'This request can no longer be withdrawn.');
+
+// Req 39: withdraw one of the student's own open requests. A request past its swap deadline is Expired, not
+// withdrawable. The write itself is conditional: it only matches the student's own request while it is still Open,
+// so it can't race a completion (Req 37) into a half state; whichever writes first wins and the other is refused.
 async function withdrawRequest(user, requestId) {
   if (!isId(requestId)) throw new AppError(404, REQUEST_NOT_FOUND);
-  await expireOverdue(); // a request past the swap deadline is Expired, not withdrawable
+  const status = await ownStatus(user, requestId);
+  if (status !== SWAP_STATUS.OPEN) throw cannotWithdraw(status);
 
   const withdrawn = await SwapRequest.findOneAndUpdate(
     { _id: requestId, requester: user._id, status: SWAP_STATUS.OPEN },
@@ -422,10 +427,7 @@ async function withdrawRequest(user, requestId) {
     { returnDocument: 'after' },
   ).populate(REQUEST_POPULATE);
   if (withdrawn) return ownRequestDto(withdrawn);
-
-  const own = await SwapRequest.findOne({ _id: requestId, requester: user._id }).select('status');
-  if (!own) throw new AppError(404, REQUEST_NOT_FOUND);
-  throw new AppError(409, CANNOT_WITHDRAW[own.status] ?? 'This request can no longer be withdrawn.');
+  throw cannotWithdraw(await ownStatus(user, requestId)); // completed a moment ago
 }
 
 module.exports = {
@@ -434,5 +436,4 @@ module.exports = {
   completeRequest,
   listOwnRequests,
   withdrawRequest,
-  expireOverdue,
 };

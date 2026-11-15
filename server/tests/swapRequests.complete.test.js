@@ -118,7 +118,6 @@ describe('Req 37: complete an eligible open swap request', () => {
     it.each([
       ['Completed', 'This request has already been completed by another student.'],
       ['Withdrawn', 'This request was withdrawn by the student who made it.'],
-      ['Expired', 'This request has expired: the swap deadline passed.'],
     ])('refuses a %s request', async (status, message) => {
       await SwapRequest.updateOne({ _id: requestId }, { $set: { status } });
 
@@ -129,14 +128,14 @@ describe('Req 37: complete an eligible open swap request', () => {
       await expectNothingChanged();
     });
 
-    it("refuses, and marks the request Expired, once the term's swap deadline has passed", async () => {
+    it("refuses an Expired request: one still Open once the term's swap deadline has passed", async () => {
       await AcademicTerm.updateOne({ _id: scene.term._id }, { $set: { swapDeadline: new Date(Date.now() - 60_000) } });
 
       const res = await complete(completer, requestId);
 
       expect(res.status).toBe(409);
       expect(res.body.error).toBe('This request has expired: the swap deadline passed.');
-      expect((await SwapRequest.findById(requestId)).status).toBe('Expired');
+      expect((await SwapRequest.findById(requestId)).status).toBe('Open'); // Expired is worked out, not stored
       await expectNothingChanged();
     });
 

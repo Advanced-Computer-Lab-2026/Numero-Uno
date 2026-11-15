@@ -110,11 +110,11 @@ describe('Req 36: view open swap requests I am eligible to complete', () => {
     expect(await openFor(viewer)).toEqual([]);
   });
 
-  it("is hidden, and marked Expired, once the term's swap deadline has passed", async () => {
+  it("is hidden once the term's swap deadline has passed", async () => {
     await AcademicTerm.updateOne({ _id: scene.term._id }, { $set: { swapDeadline: new Date(Date.now() - 60_000) } });
 
     expect(await openFor(viewer)).toEqual([]);
-    expect((await SwapRequest.findOne()).status).toBe('Expired');
+    expect((await SwapRequest.findOne()).status).toBe('Open'); // Expired is worked out, not stored
   });
 
   it('lists every eligible request, oldest first', async () => {

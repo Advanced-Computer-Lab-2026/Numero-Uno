@@ -110,6 +110,49 @@ describe('Req 38: view my submitted and completed swap requests', () => {
   });
 });
 
+describe('Expired is worked out from the swap deadline, never stored (Req 16, 17)', () => {
+  it('an extended deadline brings an Expired request back, however many pages were loaded meanwhile', async () => {
+    const { id } = (await submit(me, [scene.groups.G2])).body.data.request;
+    await expireTerm(scene.term);
+
+    // While the deadline is past, every view and action treats it as Expired.
+    expect((await mine(me)).submitted[0].status).toBe('Expired');
+    expect((await as(other).get('/api/swap-requests/open')).body.data.requests).toEqual([]);
+    expect((await complete(other, id)).body.error).toBe('This request has expired: the swap deadline passed.');
+    expect((await withdraw(me, id)).body.error).toBe('This request has expired, so it can no longer be withdrawn.');
+
+    // The Administrator moves the deadline later (Req 17).
+    await AcademicTerm.updateOne({ _id: scene.term._id }, { $set: { swapDeadline: scene.term.swapDeadline } });
+
+    expect((await mine(me)).submitted[0].status).toBe('Open');
+    expect((await as(other).get('/api/swap-requests/open')).body.data.requests).toHaveLength(1);
+    expect((await complete(other, id)).status).toBe(200);
+  });
+
+  it("doesn't let an Expired request from an earlier term block one in the current term", async () => {
+    await SwapRequest.create({
+      requester: me._id, academicTerm: scene.otherTerm._id, currentTemplate: scene.groups.G5._id, desiredTemplates: [scene.groups.G5._id],
+    });
+    await expireTerm(scene.otherTerm);
+
+    const res = await submit(me, [scene.groups.G2]);
+
+    expect(res.status).toBe(201);
+    expect((await mine(me)).submitted.map((r) => r.status)).toEqual(['Open', 'Expired']);
+  });
+
+  it('still counts an Open request of an earlier term as active while its deadline is ahead', async () => {
+    await SwapRequest.create({
+      requester: me._id, academicTerm: scene.otherTerm._id, currentTemplate: scene.groups.G5._id, desiredTemplates: [scene.groups.G5._id],
+    });
+
+    const res = await submit(me, [scene.groups.G2]);
+
+    expect(res.status).toBe(409);
+    expect(res.body.error).toBe('You already have an open swap request. Withdraw it before submitting another.');
+  });
+});
+
 describe('Req 39: withdraw my own open swap request', () => {
   let requestId;
 
@@ -130,7 +173,6 @@ describe('Req 39: withdraw my own open swap request', () => {
   it.each([
     ['Completed', 'This request has already been completed, so it can no longer be withdrawn.'],
     ['Withdrawn', 'This request has already been withdrawn.'],
-    ['Expired', 'This request has expired, so it can no longer be withdrawn.'],
   ])('refuses a %s request and leaves it as it is', async (status, message) => {
     await SwapRequest.updateOne({ _id: requestId }, { $set: { status } });
 

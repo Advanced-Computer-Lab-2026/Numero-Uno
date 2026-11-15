@@ -1,5 +1,6 @@
 // Rules for Normal Students' whole-schedule swap requests (Req 35-39).
 
+// The statuses a student sees (Req 38). Expired is derived, not stored: see SwapRequest's status field.
 const SWAP_STATUS = Object.freeze({
   OPEN: 'Open',
   COMPLETED: 'Completed',
