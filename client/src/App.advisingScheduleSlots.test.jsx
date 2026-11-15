@@ -56,7 +56,9 @@ const courseSlots = {
   ],
 }
 
-const stubApi = ({ slots = () => response(courseSlots), choose = () => response('Route not found.', 404) } = {}) => {
+const notStubbed = () => response('Route not found.', 404)
+
+const stubApi = ({ slots = () => response(courseSlots), choose = notStubbed, remove = notStubbed } = {}) => {
   const fetchMock = vi.fn(async (url, options = {}) => {
     if (url.endsWith('/advising-schedule-drafts/context')) {
       return response({ students: [{ id: 's1', fullName: 'Ahmed Hassan', email: 'ahmed@student.guc.edu.eg', studentId: '58-1001' }], terms: [{ id: 't1', label: 'Winter 2026/2027' }] })
@@ -67,6 +69,7 @@ const stubApi = ({ slots = () => response(courseSlots), choose = () => response(
     if (url.endsWith('/scheduling-preferences/students/s1')) return response({ term: null, preferences: null })
     if (url.endsWith('/advising-schedule-drafts/d1/courses/o1/slots')) return slots()
     if (/\/advising-schedule-drafts\/d1\/courses\/o1\/slots\/\w+$/.test(url) && options.method === 'PUT') return choose(url, JSON.parse(options.body))
+    if (/\/advising-schedule-drafts\/d1\/courses\/o1\/slots\/\w+$/.test(url) && options.method === 'DELETE') return remove(url)
     return response('Route not found.', 404)
   })
   vi.stubGlobal('fetch', fetchMock)
@@ -158,9 +161,9 @@ describe("Req 76 & 77: choose and change a draft course's groups", () => {
     const panel = await screen.findByRole('region', { name: 'Slots for CSEN 401 Computer Programming Lab' })
 
     // The chosen, full and clashing groups can't be chosen.
-    expect(within(panel).queryByRole('button', { name: /Lecture 1$/ })).not.toBeInTheDocument()
-    expect(within(panel).queryByRole('button', { name: /Lecture 2$/ })).not.toBeInTheDocument()
-    expect(within(panel).queryByRole('button', { name: /Tutorial 2$/ })).not.toBeInTheDocument()
+    expect(within(panel).queryByRole('button', { name: /^(Choose|Change to) Lecture 1$/ })).not.toBeInTheDocument()
+    expect(within(panel).queryByRole('button', { name: /^(Choose|Change to) Lecture 2$/ })).not.toBeInTheDocument()
+    expect(within(panel).queryByRole('button', { name: /^(Choose|Change to) Tutorial 2$/ })).not.toBeInTheDocument()
 
     await user.click(within(panel).getByRole('button', { name: 'Choose Tutorial 1' }))
 
@@ -182,5 +185,25 @@ describe("Req 76 & 77: choose and change a draft course's groups", () => {
 
     expect(await within(panel).findByText('CSEN 401 tutorial group 1 has 0 seats left, but 1 is needed.')).toBeInTheDocument()
     expect(within(screen.getByRole('row', { name: /^CSEN 401/ })).getByText('Tutorial: not chosen')).toBeInTheDocument()
+  })
+})
+
+describe("Req 78: remove a draft course's chosen group", () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('removes the chosen group, so the courses table shows it as not chosen', async () => {
+    const user = userEvent.setup()
+    const remove = vi.fn(() => response({ draft: { ...draft, entries: [{ ...draft.entries[0], slots: { lecture: null, tutorial: null, lab: null } }] } }))
+    stubApi({ remove })
+    seedSession({ user: coordinator })
+
+    const row = await openDraft(user)
+    await user.click(within(row).getByRole('button', { name: 'Choose slots for CSEN 401' }))
+    const panel = await screen.findByRole('region', { name: 'Slots for CSEN 401 Computer Programming Lab' })
+    await user.click(within(panel).getByRole('button', { name: 'Remove Lecture 1' }))
+
+    expect(await within(panel).findByText('CSEN 401 lecture group 1 removed.')).toBeInTheDocument()
+    expect(remove).toHaveBeenCalledWith(expect.stringMatching(/\/advising-schedule-drafts\/d1\/courses\/o1\/slots\/lecture$/))
+    expect(within(screen.getByRole('row', { name: /^CSEN 401/ })).getByText('Lecture: not chosen')).toBeInTheDocument()
   })
 })

@@ -10,4 +10,10 @@ const setSlot = async (req, res) => {
   return ok(res, { draft: await service.setCourseSlot(id, offeringId, type, req.body?.slotId, req.user) });
 };
 
-module.exports = { courseSlots, setSlot };
+// Req 78
+const removeSlot = async (req, res) => {
+  const { id, offeringId, type } = req.params;
+  return ok(res, { draft: await service.removeCourseSlot(id, offeringId, type, req.user) });
+};
+
+module.exports = { courseSlots, setSlot, removeSlot };

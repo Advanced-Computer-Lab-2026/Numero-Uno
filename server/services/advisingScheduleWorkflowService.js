@@ -138,4 +138,25 @@ async function setCourseSlot(id, offeringId, type, slotId, staff) {
   return getDraft(id);
 }
 
-module.exports = { getCourseSlots, setCourseSlot };
+// Req 78: remove a course's chosen lecture, tutorial or lab group; the group gets its seat back.
+async function removeCourseSlot(id, offeringId, type, staff) {
+  if (!SLOT_TYPES.includes(type)) throw new AppError(400, 'Slot type must be lecture, tutorial or lab.');
+
+  await inTransaction(async (session) => {
+    const draft = await loadDraft(id, session);
+    assertEditable(draft);
+    const entry = findEntry(draft, offeringId);
+    const field = SLOT_FIELDS[type];
+    if (!entry[field]) throw new AppError(404, `No ${entry.offering.course.code} ${type} group is chosen.`);
+
+    await applySlotDeltas(new Map([[`${entry.offering.id}:${String(entry[field])}`, -1]]), session);
+
+    entry[field] = null;
+    draft.updatedBy = staff._id;
+    await draft.save({ session });
+  });
+
+  return getDraft(id);
+}
+
+module.exports = { getCourseSlots, setCourseSlot, removeCourseSlot };

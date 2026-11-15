@@ -17,4 +17,6 @@ router.patch('/:id/save', controller.save);
 router.get('/:id/courses/:offeringId/slots', workflow.courseSlots);
 // Req 76 & 77: choose or change a course's lecture, tutorial or lab group ({ slotId }).
 router.put('/:id/courses/:offeringId/slots/:type', workflow.setSlot);
+// Req 78: remove a course's chosen group.
+router.delete('/:id/courses/:offeringId/slots/:type', workflow.removeSlot);
 module.exports = router;

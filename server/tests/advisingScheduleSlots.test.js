@@ -204,3 +204,56 @@ describe("Req 76 & 77: choose and change a draft course's groups", () => {
     expect(await seatsTaken(programming._id, lecture._id)).toBe(0);
   });
 });
+
+describe("Req 78: remove a draft course's chosen group", () => {
+  const choose = (user, draft, offering, type, slot) =>
+    as(user).put(`${base(draft)}/courses/${offering.id}/slots/${type}`, { slotId: slot.id });
+  const remove = (user, draft, offering, type) => as(user).delete(`${base(draft)}/courses/${offering.id}/slots/${type}`);
+
+  it('removes the chosen group and gives its seat back', async () => {
+    const { advisor, draft, programming, slotOf } = await makeScene();
+    const tutorial = slotOf(programming, 'tutorial', 1);
+    expect((await choose(advisor, draft, programming, 'tutorial', tutorial)).status).toBe(200);
+    expect(await seatsTaken(programming._id, tutorial._id)).toBe(1);
+
+    const res = await remove(advisor, draft, programming, 'tutorial');
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.draft.entries[0].slots.tutorial).toBeNull();
+    expect(await seatsTaken(programming._id, tutorial._id)).toBe(0);
+    expect((await AdvisingScheduleDraft.findById(draft._id)).entries[0].tutorialSlot).toBeNull();
+  });
+
+  it('answers 404 when no group of that type is chosen, and 400 for an unknown type', async () => {
+    const { coordinator, draft, programming } = await makeScene();
+
+    const none = await remove(coordinator, draft, programming, 'lecture');
+    expect(none.status).toBe(404);
+    expect(none.body.error).toBe('No CSEN 401 lecture group is chosen.');
+    expect((await remove(coordinator, draft, programming, 'seminar')).status).toBe(400);
+  });
+
+  it("gives back every seat of a course that is removed from the draft (Ziad Khaled's Req 72)", async () => {
+    const { coordinator, draft, programming, slotOf } = await makeScene();
+    const [lecture, tutorial] = [slotOf(programming, 'lecture', 1), slotOf(programming, 'tutorial', 1)];
+    expect((await choose(coordinator, draft, programming, 'lecture', lecture)).status).toBe(200);
+    expect((await choose(coordinator, draft, programming, 'tutorial', tutorial)).status).toBe(200);
+
+    const res = await as(coordinator).delete(`${base(draft)}/courses/${programming.id}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.draft.entries.map((entry) => entry.offering.course.code)).toEqual(['CSEN 403']);
+    expect(await seatsTaken(programming._id, lecture._id)).toBe(0);
+    expect(await seatsTaken(programming._id, tutorial._id)).toBe(0);
+  });
+
+  it('is only for Advisors and Coordinators', async () => {
+    const { coordinator, admin, student, draft, programming, slotOf } = await makeScene();
+    const lecture = slotOf(programming, 'lecture', 1);
+    expect((await choose(coordinator, draft, programming, 'lecture', lecture)).status).toBe(200);
+
+    expect((await remove(student, draft, programming, 'lecture')).status).toBe(403);
+    expect((await remove(admin, draft, programming, 'lecture')).status).toBe(403);
+    expect(await seatsTaken(programming._id, lecture._id)).toBe(1);
+  });
+});

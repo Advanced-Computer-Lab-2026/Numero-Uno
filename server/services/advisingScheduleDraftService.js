@@ -10,8 +10,8 @@ const AppError = require('../utils/AppError');
 const { ROLES } = require('../constants/roles');
 const { termLabel } = require('../utils/termRules');
 const { SLOT_TYPES } = require('../utils/offeringRules');
-const { slotDto } = require('../utils/advisingScheduleRules');
-const { SLOT_FIELDS } = require('./seatService');
+const { assertEditable, slotDto } = require('../utils/advisingScheduleRules');
+const { SLOT_FIELDS, slotKeys, addDeltas, applySlotDeltas } = require('./seatService');
 
 const standardHoursForSemester = (semester) => {
   if (semester >= 3 && semester <= 4) return 34;
@@ -57,9 +57,10 @@ const chosenSlotsDto = (entry) =>
     SLOT_TYPES.map((type) => [type, (entry[SLOT_FIELDS[type]] && slotDto(entry.offering.slots.id(entry[SLOT_FIELDS[type]]))) || null]),
   );
 
-async function findDraft(id) {
+async function findDraft(id, session = null) {
   if (!isId(id)) throw new AppError(404, 'Schedule draft not found.');
   const draft = await AdvisingScheduleDraft.findById(id)
+    .session(session)
     .populate('student', 'fullName email studentId major currentSemester gpa')
     .populate('academicTerm', 'season academicYear')
     .populate({ path: 'entries.offering', populate: { path: 'course', populate: { path: 'prerequisites', select: 'code name' } } });
@@ -163,6 +164,7 @@ async function getEligibleCourses(id) {
 async function addNonMandatoryCourse(id, offeringId, staff) {
   if (!isId(offeringId)) throw new AppError(400, 'Choose a valid course offering.');
   const draft = await findDraft(id);
+  assertEditable(draft);
   const eligible = await getEligibleCourses(id);
   const offering = eligible.find((item) => item.id === String(offeringId));
   if (!offering) throw new AppError(409, 'This course is not currently eligible for this draft.');
@@ -174,14 +176,20 @@ async function addNonMandatoryCourse(id, offeringId, staff) {
 
 async function removeNonMandatoryCourse(id, offeringId, staff) {
   if (!isId(offeringId)) throw new AppError(400, 'Choose a valid course offering.');
-  const draft = await findDraft(id);
-  const entry = draft.entries.find((item) => String(item.offering?._id ?? item.offering) === String(offeringId));
-  if (!entry) throw new AppError(404, 'This course is not in the draft.');
-  if (entry.mandatory) throw new AppError(409, 'Mandatory courses cannot be removed here.');
-  draft.entries = draft.entries.filter((item) => String(item.offering?._id ?? item.offering) !== String(offeringId));
-  draft.updatedBy = staff._id;
-  await draft.save();
-  return draftDto(await findDraft(draft.id));
+  // Req 78: the course's chosen lecture, tutorial and lab groups get their seats back, in the same transaction.
+  await mongoose.connection.transaction(async (session) => {
+    const draft = await findDraft(id, session);
+    assertEditable(draft);
+    const entry = draft.entries.find((item) => String(item.offering?._id ?? item.offering) === String(offeringId));
+    if (!entry) throw new AppError(404, 'This course is not in the draft.');
+    if (entry.mandatory) throw new AppError(409, 'Mandatory courses cannot be removed here.');
+    const seats = slotKeys([entry]);
+    if (seats.length > 0) await applySlotDeltas(addDeltas(new Map(), { removed: seats }), session);
+    draft.entries = draft.entries.filter((item) => String(item.offering?._id ?? item.offering) !== String(offeringId));
+    draft.updatedBy = staff._id;
+    await draft.save({ session });
+  });
+  return draftDto(await findDraft(id));
 }
 
 // Req 74: drafts are persisted on every edit; this explicit save renews its updatedBy/updatedAt audit fields.

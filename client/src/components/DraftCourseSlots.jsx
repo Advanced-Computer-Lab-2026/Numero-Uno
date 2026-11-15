@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { chooseDraftCourseSlot, getDraftCourseSlots } from '../api/advisingScheduleDraftApi'
+import { chooseDraftCourseSlot, getDraftCourseSlots, removeDraftCourseSlot } from '../api/advisingScheduleDraftApi'
 import Alert from './ui/Alert'
 import Button from './ui/Button'
 
@@ -15,15 +15,16 @@ function slotState(slot) {
   return 'Available'
 }
 
-// Req 75-77: one draft course's lecture, tutorial and lab groups, each with its day, time, room and remaining
-// seats; while the schedule is a draft, a free group can be chosen, or replace the chosen one. The server checks
-// clashes and seats again, so a refusal (someone took the last seat meanwhile) is shown here as it comes.
+// Req 75-78: one draft course's lecture, tutorial and lab groups, each with its day, time, room and remaining
+// seats; while the schedule is a draft, a free group can be chosen or replace the chosen one, and the chosen one
+// can be removed. The server checks clashes and seats again, so a refusal (someone took the last seat meanwhile)
+// is shown here as it comes.
 // Give it a `key` of the course's offering id so it reloads when another course is opened.
 function DraftCourseSlots({ token, draftId, offeringId, editable, onChanged, onClose, onSessionExpired }) {
   const [data, setData] = useState({ phase: 'loading' })
   const [reload, setReload] = useState(0)
   const [busySlot, setBusySlot] = useState(null)
-  // { tone, message } after choosing a group, or null.
+  // { tone, message } after choosing or removing a group, or null.
   const [notice, setNotice] = useState(null)
   const titleId = useId()
   const sectionRef = useRef(null)
@@ -53,13 +54,16 @@ function DraftCourseSlots({ token, draftId, offeringId, editable, onChanged, onC
     if (notice) noticeRef.current?.focus()
   }, [notice])
 
-  const choose = async (type, slot) => {
+  // Chooses `slot` for its type, or with `remove`, removes it (it is the chosen one).
+  const change = async (type, slot, { remove = false } = {}) => {
     setBusySlot(slot.id)
     setNotice(null)
     try {
-      const { draft } = await chooseDraftCourseSlot(token, draftId, offeringId, type, slot.id)
+      const { draft } = remove
+        ? await removeDraftCourseSlot(token, draftId, offeringId, type)
+        : await chooseDraftCourseSlot(token, draftId, offeringId, type, slot.id)
       onChanged(draft)
-      setNotice({ tone: 'success', message: `${data.course.code} ${type} group ${slot.groupNumber} chosen.` })
+      setNotice({ tone: 'success', message: `${data.course.code} ${type} group ${slot.groupNumber} ${remove ? 'removed' : 'chosen'}.` })
     } catch (error) {
       if (error.status === 401) {
         onSessionExpired(error.message)
@@ -134,10 +138,22 @@ function DraftCourseSlots({ token, draftId, offeringId, editable, onChanged, onC
                               size="sm"
                               loading={busySlot === slot.id}
                               disabled={busySlot !== null}
-                              onClick={() => choose(type, slot)}
+                              onClick={() => change(type, slot)}
                               aria-label={`${assignedSlotId ? 'Change to' : 'Choose'} ${name}`}
                             >
                               {assignedSlotId ? 'Change to this' : 'Choose'}
+                            </Button>
+                          )}
+                          {editable && slot.assigned && (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              loading={busySlot === slot.id}
+                              disabled={busySlot !== null}
+                              onClick={() => change(type, slot, { remove: true })}
+                              aria-label={`Remove ${name}`}
+                            >
+                              Remove
                             </Button>
                           )}
                         </td>

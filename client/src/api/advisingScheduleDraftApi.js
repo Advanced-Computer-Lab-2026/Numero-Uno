@@ -20,3 +20,7 @@ export const getDraftCourseSlots = (token, id, offeringId) =>
 // Req 76 & 77: choose or change a draft course's lecture, tutorial or lab group. Resolves with { draft }.
 export const chooseDraftCourseSlot = (token, id, offeringId, type, slotId) =>
   request(`${BASE}/${encodeURIComponent(id)}/courses/${encodeURIComponent(offeringId)}/slots/${encodeURIComponent(type)}`, { method: 'PUT', token, body: { slotId } })
+
+// Req 78: remove a draft course's chosen lecture, tutorial or lab group. Resolves with { draft }.
+export const removeDraftCourseSlot = (token, id, offeringId, type) =>
+  request(`${BASE}/${encodeURIComponent(id)}/courses/${encodeURIComponent(offeringId)}/slots/${encodeURIComponent(type)}`, { method: 'DELETE', token })
