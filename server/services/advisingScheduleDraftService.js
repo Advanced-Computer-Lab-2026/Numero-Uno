@@ -10,7 +10,7 @@ const AppError = require('../utils/AppError');
 const { ROLES } = require('../constants/roles');
 const { termLabel } = require('../utils/termRules');
 const { SLOT_TYPES } = require('../utils/offeringRules');
-const { assertEditable, slotDto } = require('../utils/advisingScheduleRules');
+const { STATUS_LABELS, assertEditable, slotDto } = require('../utils/advisingScheduleRules');
 const { SLOT_FIELDS, slotKeys, addDeltas, applySlotDeltas } = require('./seatService');
 
 const standardHoursForSemester = (semester) => {
@@ -77,6 +77,11 @@ async function draftDto(draft) {
   return {
     id: draft.id,
     status: draft.status,
+    // Req 80 & 81
+    statusLabel: STATUS_LABELS[draft.status] ?? draft.status,
+    version: draft.version ?? 0,
+    readyAt: draft.readyAt ?? null,
+    processedAt: draft.processedAt ?? null,
     student: { id: draft.student.id, fullName: draft.student.fullName, email: draft.student.email, studentId: draft.student.studentId, major: draft.student.major, currentSemester: draft.student.currentSemester, gpa: draft.student.gpa ?? null },
     creditHours: {
       selected: selectedHours,

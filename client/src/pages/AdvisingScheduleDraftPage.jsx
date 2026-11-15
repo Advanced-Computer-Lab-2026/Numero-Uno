@@ -5,6 +5,8 @@ import {
   getAdvisingScheduleContext,
   getAdvisingScheduleDraft,
   getEligibleDraftCourses,
+  markDraftReadyForReview,
+  processAdvisingSchedule,
   removeDraftCourse,
 } from '../api/advisingScheduleDraftApi'
 import { getStudentPreferences } from '../api/schedulingPreferenceApi'
@@ -109,6 +111,8 @@ function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
 
   // Closes by itself when that course leaves the draft or another draft is opened.
   const slotsEntry = draft?.entries.find((entry) => entry.offering.id === slotsFor) ?? null
+  // Req 76-78, 80: courses and slots change only while the schedule is a draft.
+  const editable = draft?.status === 'draft'
 
   const studentOptions = context.status === 'loaded' ? context.students.map((student) => ({ value: student.id, label: `${student.fullName} (${student.studentId || student.email})` })) : []
   const termOptions = context.status === 'loaded' ? context.terms.map((term) => ({ value: term.id, label: term.label })) : []
@@ -133,8 +137,17 @@ function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
 
   {draft && <>
     <Card wide>
-      <div className="page-heading"><h2>{draft.student.fullName} · {draft.term.label}</h2></div>
-      <p className="draft-hours">{draft.entries.length} courses · Draft · Saved automatically · Last saved {dateTime(draft.updatedAt)}</p>
+      <div className="page-heading">
+        <h2>{draft.student.fullName} · {draft.term.label}</h2>
+        {/* Req 80 & 81: a complete draft goes to the student for review, then is processed */}
+        <div className="page-actions">
+          {draft.status === 'draft' && <Button size="sm" disabled={busy} onClick={() => mutate(() => markDraftReadyForReview(token, draft.id), `Marked ready for ${draft.student.fullName}'s review. The student can now see this schedule.`)}>Mark ready for student review</Button>}
+          {draft.status === 'ready_for_review' && <Button size="sm" disabled={busy} onClick={() => mutate(() => processAdvisingSchedule(token, draft.id), `Schedule processed. ${draft.student.fullName} can now view and print it.`)}>Process schedule</Button>}
+        </div>
+      </div>
+      <p className="draft-hours">{draft.entries.length} courses · <span className={`status-badge draft-status-${draft.status}`}>{draft.statusLabel ?? 'Draft'}</span> · {editable ? 'Saved automatically' : 'Read-only'} · Last saved {dateTime(draft.updatedAt)}</p>
+      {draft.status === 'ready_for_review' && <Alert tone="info">The student can see this schedule and request slot changes. It can&apos;t be edited here any more; process it once nothing is pending.</Alert>}
+      {draft.status === 'processed' && <Alert tone="info">Processed (version {draft.version}) on {dateTime(draft.processedAt)}. The student can view and print it.</Alert>}
       <section className="draft-credit-hours" aria-label="Credit hour summary">
         <div><span>Selected hours</span><strong>{draft.creditHours.selected}</strong></div>
         <div><span>Allowed hours</span><strong>{draft.creditHours.allowed ?? 'Not defined'}</strong></div>
@@ -153,16 +166,16 @@ function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
       </section>
       <section className="records-section" aria-labelledby="draft-courses-heading">
         <h3 id="draft-courses-heading">Courses in draft</h3>
-        {draft.entries.length === 0 ? <p>No courses selected yet.</p> : <div className="account-table-wrap"><table className="account-table"><thead><tr><th>Code</th><th>Course</th><th>Hours</th><th>Type</th><th>Slots</th><th>Action</th></tr></thead><tbody>{draft.entries.map((entry) => <tr key={entry.offering.id}><th scope="row">{entry.offering.course.code}</th><td>{entry.offering.course.name}</td><td>{entry.offering.course.creditHours}</td><td>{entry.mandatory ? 'Mandatory' : 'Elective / other'}</td><td><ChosenSlots entry={entry} /><Button size="sm" variant="secondary" onClick={() => setSlotsFor(entry.offering.id)} aria-label={`Choose slots for ${entry.offering.course.code}`}>Choose slots</Button></td><td>{entry.mandatory ? 'Required course' : <Button size="sm" variant="destructive" disabled={busy} onClick={() => mutate(() => removeDraftCourse(token, draft.id, entry.offering.id), `${entry.offering.course.code} removed from draft.`)}>Remove</Button>}</td></tr>)}</tbody></table></div>}
-        {/* Req 75-77: the chosen course's lecture, tutorial and lab groups, chosen or changed here */}
-        {slotsEntry && <DraftCourseSlots key={slotsEntry.offering.id} token={token} draftId={draft.id} offeringId={slotsEntry.offering.id} editable={draft.status === 'draft'} onChanged={setDraft} onClose={() => setSlotsFor(null)} onSessionExpired={onSessionExpired} />}
+        {draft.entries.length === 0 ? <p>No courses selected yet.</p> : <div className="account-table-wrap"><table className="account-table"><thead><tr><th>Code</th><th>Course</th><th>Hours</th><th>Type</th><th>Slots</th><th>Action</th></tr></thead><tbody>{draft.entries.map((entry) => <tr key={entry.offering.id}><th scope="row">{entry.offering.course.code}</th><td>{entry.offering.course.name}</td><td>{entry.offering.course.creditHours}</td><td>{entry.mandatory ? 'Mandatory' : 'Elective / other'}</td><td><ChosenSlots entry={entry} /><Button size="sm" variant="secondary" onClick={() => setSlotsFor(entry.offering.id)} aria-label={`${editable ? 'Choose' : 'View'} slots for ${entry.offering.course.code}`}>{editable ? 'Choose slots' : 'View slots'}</Button></td><td>{entry.mandatory ? 'Required course' : editable ? <Button size="sm" variant="destructive" disabled={busy} onClick={() => mutate(() => removeDraftCourse(token, draft.id, entry.offering.id), `${entry.offering.course.code} removed from draft.`)}>Remove</Button> : '—'}</td></tr>)}</tbody></table></div>}
+        {/* Req 75-78: the chosen course's lecture, tutorial and lab groups, chosen, changed or removed here */}
+        {slotsEntry && <DraftCourseSlots key={slotsEntry.offering.id} token={token} draftId={draft.id} offeringId={slotsEntry.offering.id} editable={editable} onChanged={setDraft} onClose={() => setSlotsFor(null)} onSessionExpired={onSessionExpired} />}
       </section>
     </Card>
-    <Card wide>
+    {editable && <Card wide>
       <h2>Eligible courses for {draft.term.label}</h2>
       <p className="field-hint">Only published offerings within the student&apos;s major and semester progression are listed. Completed, current, mandatory, already selected and prerequisite-blocked courses are excluded.</p>
       {eligible.length === 0 ? <p>No other eligible courses are available for this student and term.</p> : <div className="account-table-wrap"><table className="account-table"><thead><tr><th>Code</th><th>Course</th><th>Credit hours</th><th>Prerequisites</th><th>Action</th></tr></thead><tbody>{eligible.map((offering) => <tr key={offering.id}><th scope="row">{offering.course.code}</th><td>{offering.course.name}</td><td>{offering.course.creditHours}</td><td>{offering.course.prerequisites.length ? offering.course.prerequisites.map((item) => item.code).join(', ') : 'None'}</td><td><Button size="sm" disabled={busy} onClick={() => mutate(() => addDraftCourse(token, draft.id, offering.id), `${offering.course.code} added to draft.`)}>Add course</Button></td></tr>)}</tbody></table></div>}
-    </Card>
+    </Card>}
   </>}
   </main>
 }

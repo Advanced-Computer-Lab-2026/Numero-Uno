@@ -3,9 +3,21 @@ const AdvisingScheduleDraft = require('../models/AdvisingScheduleDraft');
 const AppError = require('../utils/AppError');
 const { SLOT_TYPES } = require('../utils/offeringRules');
 const { timesOverlap } = require('../utils/templateRules');
-const { assertEditable, entryOfferingId, slotDto, describeSlot } = require('../utils/advisingScheduleRules');
+const User = require('../models/User');
+const { termLabel } = require('../utils/termRules');
+const {
+  DRAFT_STATUS,
+  STATUS_LABELS,
+  BLOCKING_WORKFLOW_STATUSES,
+  assertEditable,
+  entryOfferingId,
+  slotDto,
+  describeSlot,
+} = require('../utils/advisingScheduleRules');
 const { SLOT_FIELDS, applySlotDeltas } = require('./seatService');
 const { getDraft } = require('./advisingScheduleDraftService');
+const { recordProcessed } = require('./scheduleActivityService');
+const { createNotification } = require('./notificationService');
 
 // Req 75-81 on an advising student's schedule draft (Req 62, Ziad Khaled's draft service): choosing each course's
 // lecture, tutorial and lab group, then marking the schedule ready for the student's review and processing it.
@@ -35,7 +47,10 @@ const DRAFT_POPULATE = {
 
 async function loadDraft(id, session = null) {
   if (!isId(id)) throw new AppError(404, DRAFT_NOT_FOUND);
-  const draft = await AdvisingScheduleDraft.findById(id).session(session).populate(DRAFT_POPULATE);
+  const draft = await AdvisingScheduleDraft.findById(id)
+    .session(session)
+    .populate('academicTerm', 'season academicYear')
+    .populate(DRAFT_POPULATE);
   if (!draft) throw new AppError(404, DRAFT_NOT_FOUND);
   return draft;
 }
@@ -159,4 +174,134 @@ async function removeCourseSlot(id, offeringId, type, staff) {
   return getDraft(id);
 }
 
-module.exports = { getCourseSlots, setCourseSlot, removeCourseSlot };
+// ---- Req 80 & 81: ready for the student's review, then processed ----
+
+// The slot problems that keep a schedule from being complete: no courses, a course whose offering is gone or
+// unpublished, a slot type the offering has with no group chosen, a chosen group that was deleted, or two chosen
+// slots that overlap. Returns sentences, empty when there is nothing to fix.
+function slotIssues(draft) {
+  if (draft.entries.length === 0) return ['Add at least one course.'];
+  const issues = [];
+  const chosen = [];
+  for (const entry of draft.entries) {
+    const { offering } = entry;
+    if (!offering?.course) {
+      issues.push('A course in this schedule no longer has an offering. Remove it from the draft.');
+      continue;
+    }
+    const { code } = offering.course;
+    if (!offering.published) issues.push(`The ${code} offering isn't published.`);
+    for (const type of SLOT_TYPES.filter((item) => offering.slots.some((slot) => slot.type === item))) {
+      const slotId = entry[SLOT_FIELDS[type]];
+      const slot = slotId && offering.slots.id(slotId);
+      if (!slotId) issues.push(`Choose a ${type} group for ${code}.`);
+      else if (!slot) issues.push(`The chosen ${code} ${type} group no longer exists. Choose another one.`);
+      else chosen.push({ code, slot });
+    }
+  }
+  chosen.forEach((a, i) => {
+    chosen.slice(i + 1).forEach((b) => {
+      if (timesOverlap(a.slot, b.slot)) issues.push(`${describeSlot(a.code, a.slot)} clashes with ${describeSlot(b.code, b.slot)}.`);
+    });
+  });
+  return issues;
+}
+
+// Every check a schedule must pass before review and before processing (Req 79: blocking validation issues).
+// Each returns a list of sentences. Further checks (prerequisites, credit hours and approved extra hours,
+// mandatory courses) join this list when Req 79 adds them.
+const reviewChecks = [slotIssues];
+
+async function blockingIssues(draft, session) {
+  return (await Promise.all(reviewChecks.map((check) => check(draft, session)))).flat();
+}
+
+// What keeps a ready schedule from being processed beyond its own issues: the student's workflow waiting on a
+// slot-change request, an approval or a payment choice. Requests that later requirements add (pending
+// slot-change requests, unresolved extra-hours requests, pending mandatory-course removals) add a check here
+// returning a sentence, or null when nothing is pending.
+const processingBlockers = [
+  async (draft, session) => {
+    const student = await User.findById(draft.student).select('scheduleStatus').session(session);
+    return BLOCKING_WORKFLOW_STATUSES.includes(student?.scheduleStatus)
+      ? `The student's schedule status is "${student.scheduleStatus}". Resolve that first.`
+      : null;
+  },
+];
+
+// In-app notifications (Req 5) never block the change they describe.
+const notifyStudent = (draft, message) =>
+  createNotification({ recipient: draft.student, message, type: 'schedule' }).catch((error) =>
+    console.error('Could not notify the student of a schedule change:', error),
+  );
+
+const termOf = (draft) => (draft.academicTerm?.season ? termLabel(draft.academicTerm) : 'term');
+
+// Req 80: a complete draft with no blocking issue becomes ready for the student's review. The student can then see
+// it (read-only) and request slot changes; its slots no longer change here.
+async function markReady(id, staff) {
+  let draft;
+  await inTransaction(async (session) => {
+    draft = await loadDraft(id, session);
+    if (draft.status !== DRAFT_STATUS.DRAFT) {
+      throw new AppError(
+        409,
+        draft.status === DRAFT_STATUS.READY
+          ? "This schedule is already ready for the student's review."
+          : 'This schedule is already processed.',
+      );
+    }
+    const issues = await blockingIssues(draft, session);
+    if (issues.length > 0) throw new AppError(409, `This schedule isn't ready for review yet. ${issues.join(' ')}`);
+
+    draft.set({ status: DRAFT_STATUS.READY, readyAt: new Date(), readyBy: staff._id, updatedBy: staff._id });
+    await draft.save({ session });
+    await User.updateOne(
+      { _id: draft.student },
+      { $set: { scheduleStatus: STATUS_LABELS.ready_for_review, blockingStep: 'Student review' } },
+      { session },
+    );
+  });
+
+  await notifyStudent(draft, `Your ${termOf(draft)} schedule is ready for your review. Open My schedule to see it.`);
+  return getDraft(id);
+}
+
+// Req 81: a schedule that is ready for review, still valid and not waiting on anything is processed (finalized).
+// Its version goes up by one, and the processing is recorded in the schedule activity history (Req 123) in the
+// same transaction. The student can then view and print the final schedule.
+async function processSchedule(id, staff) {
+  let draft;
+  await inTransaction(async (session) => {
+    draft = await loadDraft(id, session);
+    if (draft.status === DRAFT_STATUS.DRAFT) {
+      throw new AppError(409, "Mark this schedule ready for the student's review before processing it.");
+    }
+    if (draft.status === DRAFT_STATUS.PROCESSED) throw new AppError(409, 'This schedule is already processed.');
+
+    const issues = await blockingIssues(draft, session);
+    if (issues.length > 0) throw new AppError(409, `This schedule can't be processed yet. ${issues.join(' ')}`);
+    const blockers = (await Promise.all(processingBlockers.map((check) => check(draft, session)))).filter(Boolean);
+    if (blockers.length > 0) throw new AppError(409, `This schedule can't be processed yet. ${blockers.join(' ')}`);
+
+    draft.set({
+      status: DRAFT_STATUS.PROCESSED,
+      version: draft.version + 1,
+      processedAt: new Date(),
+      processedBy: staff._id,
+      updatedBy: staff._id,
+    });
+    await draft.save({ session });
+    await User.updateOne(
+      { _id: draft.student },
+      { $set: { scheduleStatus: STATUS_LABELS.processed }, $unset: { blockingStep: '' } },
+      { session },
+    );
+    await recordProcessed({ student: draft.student, scheduleVersion: draft.version, staff }, { session });
+  });
+
+  await notifyStudent(draft, `Your ${termOf(draft)} schedule is processed. You can view and print it in My schedule.`);
+  return getDraft(id);
+}
+
+module.exports = { getCourseSlots, setCourseSlot, removeCourseSlot, markReady, processSchedule, blockingIssues };

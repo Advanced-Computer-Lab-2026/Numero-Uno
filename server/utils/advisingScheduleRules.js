@@ -2,7 +2,21 @@
 const AppError = require('./AppError');
 const { slotLabel } = require('./offeringRules');
 
-const DRAFT_STATUS = Object.freeze({ DRAFT: 'draft' });
+const DRAFT_STATUS = Object.freeze({ DRAFT: 'draft', READY: 'ready_for_review', PROCESSED: 'processed' });
+
+// How each status is shown (Req 6 workflow statuses).
+const STATUS_LABELS = Object.freeze({
+  draft: 'Draft',
+  ready_for_review: 'Ready for Student Review',
+  processed: 'Processed',
+});
+
+// Req 31: the student sees their schedule only once it is ready for their review, and the processed one.
+const VISIBLE_TO_STUDENT = Object.freeze([DRAFT_STATUS.READY, DRAFT_STATUS.PROCESSED]);
+
+// Req 81: while the student's workflow is waiting on one of these (a slot-change request, an approval or a
+// payment choice, set by those requirements), the schedule can't be processed.
+const BLOCKING_WORKFLOW_STATUSES = Object.freeze(['Change Request Pending', 'Pending Approval', 'Awaiting Payment Choice']);
 
 // Req 76-78: slots change only while the schedule is a draft. Once it is ready for the student's review it
 // changes only through an approved slot-change request (Req 48), and a processed one is reopened first (Req 82).
@@ -39,4 +53,13 @@ const slotDto = (slot) =>
 // "CSEN 301 lecture group 1 (Sunday 08:30-10:00)", for messages about clashes.
 const describeSlot = (code, slot) => `${code} ${slotLabel(slot)} (${slot.day} ${slot.startTime}-${slot.endTime})`;
 
-module.exports = { DRAFT_STATUS, assertEditable, entryOfferingId, slotDto, describeSlot };
+module.exports = {
+  DRAFT_STATUS,
+  STATUS_LABELS,
+  VISIBLE_TO_STUDENT,
+  BLOCKING_WORKFLOW_STATUSES,
+  assertEditable,
+  entryOfferingId,
+  slotDto,
+  describeSlot,
+};

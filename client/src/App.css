@@ -830,6 +830,22 @@
   background: var(--accent-bg);
 }
 
+/* Req 80 & 81: where the schedule is in its workflow. */
+.draft-status-draft {
+  color: var(--text-h);
+  background: var(--code-bg);
+}
+
+.draft-status-ready_for_review {
+  color: var(--accent);
+  background: var(--accent-bg);
+}
+
+.draft-status-processed {
+  color: #166534;
+  background: #dcfce7;
+}
+
 /* --- Course catalogue (Req 19) --- */
 
 /* The catalogue table needs more room than the usual data card. (Three classes, so it wins over .card-wide.) */

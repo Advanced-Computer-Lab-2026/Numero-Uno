@@ -19,7 +19,14 @@ const advisingScheduleDraftSchema = new mongoose.Schema(
     student: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     academicTerm: { type: mongoose.Schema.Types.ObjectId, ref: 'AcademicTerm', required: true },
     entries: { type: [entrySchema], default: [] },
-    status: { type: String, enum: ['draft'], default: 'draft' },
+    // Req 80: draft -> ready_for_review (the student sees it, read-only). Req 81: ready_for_review -> processed.
+    status: { type: String, enum: ['draft', 'ready_for_review', 'processed'], default: 'draft' },
+    // Req 81 & 123: how many times the schedule has been processed (1 = the first processed version).
+    version: { type: Number, default: 0, min: 0 },
+    readyAt: { type: Date },
+    readyBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    processedAt: { type: Date },
+    processedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   },
