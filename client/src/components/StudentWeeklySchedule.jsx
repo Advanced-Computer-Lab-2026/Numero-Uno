@@ -45,13 +45,13 @@ function StudentWeeklySchedule({ token, studentId, onSessionExpired }) {
           </Button>
         </>
       )}
-      {data.status === 'loaded' && !data.week.group && (
+      {data.status === 'loaded' && !data.week.group && !data.week.advising && (
         <Alert tone="info">This student has no schedule yet.</Alert>
       )}
-      {data.status === 'loaded' && data.week.group && (
+      {data.status === 'loaded' && (data.week.group || data.week.advising) && (
         <>
           <p className="subtitle">
-            {data.week.term} · {groupText(data.week.group)} · {data.week.status}
+            {data.week.term} · {data.week.group ? groupText(data.week.group) : 'Advising schedule'} · {data.week.status}
           </p>
           <WeekTable slots={data.week.schedule.slots} />
         </>

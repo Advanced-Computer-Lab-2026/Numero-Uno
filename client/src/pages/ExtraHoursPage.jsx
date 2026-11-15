@@ -1,0 +1,179 @@
+import { useEffect, useState } from 'react'
+import { listExtraHours, extraHoursAction, reverseExtraHours } from '../api/extraHoursApi'
+import Alert from '../components/ui/Alert'
+import Button from '../components/ui/Button'
+import Card from '../components/ui/Card'
+import FormField from '../components/ui/FormField'
+import SelectField from '../components/ui/SelectField'
+import './ExtraHoursPage.css'
+
+const money = (n) => `EGP ${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2 })}`
+const date = (value) => new Date(value).toLocaleString()
+const initialFilters = { studentId: '', advisor: '', decision: '', settlementOption: '', settlementStatus: '' }
+export default function ExtraHoursPage({ user, token, onSessionExpired }) {
+  const [data, setData] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [filters, setFilters] = useState(initialFilters)
+  const [query, setQuery] = useState(initialFilters)
+  const [selected, setSelected] = useState(null)
+  const [note, setNote] = useState('')
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [noticeTone, setNoticeTone] = useState('success')
+  const [busy, setBusy] = useState(false)
+  const [version, setVersion] = useState(0)
+  const [checkoutUrl, setCheckoutUrl] = useState('')
+  const coordinator = user.role === 'coordinator'
+  useEffect(() => {
+    let cancelled = false
+    listExtraHours(token, query).then((result) => { if (!cancelled) { setData(result); setLoading(false) } })
+      .catch((err) => {
+        if (cancelled) return
+        setLoading(false)
+        if (err.status === 401) onSessionExpired(err.message)
+        else setError(err.message)
+      })
+    return () => { cancelled = true }
+  }, [token, query, version, onSessionExpired])
+  const act = async (action, body, message) => {
+    setBusy(true); setError(''); setNotice('')
+    try {
+      const result = action === 'reverse' ? await reverseExtraHours(token, selected.id, body) : await extraHoursAction(token, selected.id, action, body)
+      if (result.url) { setCheckoutUrl(result.url); setSelected((current) => ({ ...current, gatewayStarted: true })) }
+      else { setSelected(result.request); setLoading(true); setVersion((n) => n + 1) }
+      setNotice(action === 'confirm-gateway' && result.request?.settlementStatus !== 'Paid'
+        ? `Gateway payment ${result.request?.settlementStatus?.toLowerCase()}. No charge or hours were activated.` : message)
+      setNoticeTone(action === 'confirm-gateway' && result.request?.settlementStatus !== 'Paid' ? 'warning' : 'success')
+    } catch (err) {
+      if (err.status === 401) onSessionExpired(err.message)
+      else setError(err.message)
+    } finally { setBusy(false) }
+  }
+  const open = (row) => { setSelected(row); setNote(''); setError(''); setNotice(''); setCheckoutUrl('') }
+  const search = (next) => {
+    setError(''); setLoading(true)
+    setQuery({ ...next, studentId: next.studentId.trim() })
+  }
+  return <main className="page page-top extra-hours-page"><Card wide className="extra-hours-card">
+    <h1>Extra-hours requests</h1>
+    <p className="subtitle">Review requests, decisions and settlement history.</p>
+    {error && <Alert tone="error">{error}</Alert>}
+    {notice && <Alert tone={noticeTone}>{notice}</Alert>}
+    {loading && !selected && <p role="status">Loading extra-hours requests...</p>}
+    {error && !selected && <Button onClick={() => { setError(''); setLoading(true); setVersion((n) => n + 1) }}>Try again</Button>}
+    {selected ? <>
+      <Button variant="link" onClick={() => { setSelected(null); setError(''); setNotice('') }}>Back to requests</Button>
+      <h2>Request {selected.id}</h2>
+      <dl className="extra-hours-details">
+        <dt>Student</dt><dd>{selected.student?.fullName} · {selected.student?.studentId || 'No student ID'}</dd>
+        <dt>Requesting Advisor</dt><dd>{selected.advisor?.fullName}</dd>
+        <dt>Submitted</dt><dd>{date(selected.submittedAt)}</dd>
+        <dt>Coordinator decision</dt><dd>{selected.decision}</dd>
+        <dt>Response note</dt><dd>{selected.responseNote || '—'}</dd>
+        <dt>Settlement option</dt><dd>{selected.settlementOption}</dd>
+        <dt>Settlement status</dt><dd>{selected.settlementStatus}</dd>
+        {selected.detailsAvailable !== false && <>
+        <dt>Requested hours</dt><dd>{selected.requestedHours}</dd>
+        <dt>Standard allowance</dt><dd>{selected.allowance}</dd>
+        <dt>Total hours after approval</dt><dd>{selected.totalHours} of {selected.maximumHours} maximum</dd>
+        <dt>Graduating within one year</dt><dd>{selected.graduatingWithinYear ? 'Yes' : 'No'}</dd>
+        <dt>Eligibility checks</dt><dd>{selected.eligible ? 'Eligible' : selected.issues.join(' ')}</dd>
+        </>}
+      </dl>
+      {selected.detailsAvailable === false && <Alert tone="info">Course and pricing details are available after Coordinator approval. You can view the request status and history below.</Alert>}
+      {selected.detailsAvailable !== false && <>
+      <div className="account-table-wrap"><table className="account-table"><thead><tr>
+        <th>Course</th><th>Type</th><th>Credit hours</th><th>Price per hour</th><th>Subtotal</th>
+      </tr></thead><tbody>{selected.lines.map((line) => <tr key={line.course}>
+        <td>{line.code} — {line.name}</td><td>{line.repeated ? 'Repeated course' : 'New course'}</td>
+        <td>{line.hours}</td><td>{money(line.pricePerHour)}</td><td>{money(line.subtotal)}</td>
+      </tr>)}</tbody></table></div>
+      <p><strong>Total cost: {money(selected.totalCost)}</strong></p>
+      </>}
+      {coordinator && selected.decision === 'Pending' && <form className="extra-hours-decision" onSubmit={(e) => e.preventDefault()}>
+        <div className="field">
+        <label htmlFor="extra-hours-note">Response note</label>
+        <textarea className="input" id="extra-hours-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={2000} rows={3} />
+        </div>
+        <div className="extra-hours-actions">
+        <Button disabled={busy || !note.trim() || !selected.eligible}
+          onClick={() => act('decision', { decision: 'Approved', note }, 'Request approved. Awaiting the student’s payment choice.')}>Approve request</Button>
+        <Button variant="secondary" disabled={busy || !note.trim()}
+          onClick={() => act('decision', { decision: 'Rejected', note }, 'Request rejected.')}>Reject request</Button>
+        </div>
+      </form>}
+      {user.role === 'advisor' && selected.decision === 'Pending' && <Button disabled={busy}
+        onClick={() => act('withdraw', {}, 'Request withdrawn before Coordinator approval.')}>Withdraw request</Button>}
+      {coordinator && ['Paid', 'Deferred to Next Installment'].includes(selected.settlementStatus) && <section>
+        <h3>Cancel settled extra courses</h3>
+        <p>The schedule must be a draft. Reopen a processed schedule first. Paid charges are refunded to the wallet; deferred charges are removed from the installment.</p>
+        <FormField id="extra-reversal-reason" label="Cancellation reason" value={note} maxLength={2000} onChange={(e) => setNote(e.target.value)} />
+        <Button variant="secondary" disabled={busy || !note.trim()} onClick={() => act('reverse', { reason: note }, 'Charge reversed and extra courses removed. History has been retained.')}>Confirm cancellation and reversal</Button>
+      </section>}
+      {user.role === 'advising_student' && selected.settlementStatus === 'Awaiting Payment Choice' && <section>
+        <h3>Choose how to settle this request</h3>
+        <Button disabled={busy} onClick={() => act('choice', { option: 'Pay Now' }, 'Pay Now confirmed. Choose a payment method.')}>Confirm Pay Now</Button>
+        <p>Confirming the next installment adds the full amount as an outstanding charge and activates the approved hours.</p>
+        <Button disabled={busy} variant="secondary" onClick={() => act('choice', { option: 'Next Installment' }, 'Added to the next installment. Approved hours are active.')}>Confirm next installment</Button>
+      </section>}
+      {user.role === 'advising_student' && selected.settlementStatus === 'Awaiting Payment' && <section>
+        <h3>Pay approved amount</h3>
+        {!selected.gatewayStarted && <Button disabled={busy} onClick={() => act('pay-wallet', {}, 'Wallet payment successful. Approved hours are active.')}>Pay {money(selected.totalCost)} from wallet</Button>}
+        <Button disabled={busy} variant="secondary" onClick={() => act('checkout', {}, 'Sandbox checkout is ready. Open the gateway to enter test payment details.')}>Use sandbox gateway</Button>
+        {checkoutUrl && <p><a href={checkoutUrl} target="_blank" rel="noreferrer">Open secure sandbox checkout</a></p>}
+        <Button disabled={busy} variant="secondary" onClick={() => act('confirm-gateway', {}, 'Gateway payment verified. Approved hours are active.')}>Check gateway payment</Button>
+      </section>}
+      {selected.charge && <section><h3>{({ Outstanding: 'Deferred-payment confirmation', Refunded: 'Refund confirmation', Cancelled: 'Deferred-charge cancellation' })[selected.charge.status] || 'Payment confirmation'}</h3>
+        <p>{selected.charge.method} · {money(selected.charge.amount)} · {selected.charge.reference}</p>
+        <p>Charge status: {selected.charge.status}</p>
+        {selected.charge.installment && <p>{selected.charge.status === 'Cancelled' ? 'Cancelled charge for' : 'Outstanding charge for'} installment {selected.charge.installment.reference}, due {date(selected.charge.installment.dueDate)}. This is not a paid receipt.</p>}
+        {selected.charge.installment?.extraHoursAmount !== undefined && <p>Outstanding extra-hours charges on this installment: {money(selected.charge.installment.extraHoursAmount)}</p>}
+        <p>Confirmed: {date(selected.charge.confirmedAt)}</p>
+        {selected.charge.reversedAt && <p>Reversed: {date(selected.charge.reversedAt)} · {selected.charge.reversalReason}</p>}
+      </section>}
+      <h3>Status and decision history</h3>
+      {selected.history.length ? <ol>{selected.history.map((item, i) => <li key={`${item.at}-${i}`}>
+        {date(item.at)} · {item.event}{item.settlementStatus && item.settlementStatus !== 'Not Applicable' && item.settlementStatus !== item.event && ` · ${item.settlementStatus}`}{item.note && ` · ${item.note}`}
+      </li>)}</ol> : <p>No decision has been recorded yet.</p>}
+    </> : <>
+      {user.role === 'advising_student' && data?.nextInstallment && <section aria-label="Next university installment">
+        <h2>Next university installment</h2>
+        <p>{data.nextInstallment.reference} · Due {date(data.nextInstallment.dueDate)}</p>
+        <dl className="extra-hours-details">
+          <dt>Base university fees</dt><dd>{data.nextInstallment.baseAmount == null ? 'Not provided by the university yet' : money(data.nextInstallment.baseAmount)}</dd>
+          <dt>Outstanding extra-hours charges</dt><dd>{money(data.nextInstallment.extraHoursAmount)}</dd>
+          <dt>Total amount due</dt><dd>{data.nextInstallment.totalAmountDue == null ? 'Available when base university fees are provided' : money(data.nextInstallment.totalAmountDue)}</dd>
+        </dl>
+        {data.nextInstallment.charges.length > 0 && <ul>{data.nextInstallment.charges.map((charge) => <li key={charge.reference}>
+          {charge.reference} · {money(charge.amount)} · {charge.status}
+        </li>)}</ul>}
+      </section>}
+      {coordinator && <form className="extra-hours-search" onSubmit={(e) => { e.preventDefault(); search(filters) }}>
+        <div className="extra-hours-filters">
+        <FormField id="extra-student-id" label="Student ID" placeholder="e.g. 58-1001" hint="Enter the full student ID, then search." value={filters.studentId} onChange={(e) => setFilters({ ...filters, studentId: e.target.value })} />
+        {[
+          ['advisor', 'Requesting Advisor', (data?.advisors || []).map((a) => [a.id, a.fullName])],
+          ['decision', 'Coordinator decision', ['Pending', 'Approved', 'Rejected', 'Withdrawn'].map((v) => [v, v])],
+          ['settlementOption', 'Settlement option', ['None', 'Pay Now', 'Next Installment'].map((v) => [v, v])],
+          ['settlementStatus', 'Settlement status', ['Not Applicable', 'Awaiting Payment Choice', 'Awaiting Payment', 'Paid', 'Deferred to Next Installment', 'Failed', 'Cancelled', 'Refunded'].map((v) => [v, v])],
+        ].map(([key, label, options]) => <SelectField key={key} id={`extra-filter-${key}`} label={label}
+          value={filters[key]} placeholder="All" options={options.map(([value, text]) => ({ value, label: text }))}
+          onChange={(e) => setFilters({ ...filters, [key]: e.target.value })} />)}
+        </div>
+        <div className="extra-hours-actions">
+        <Button type="submit" loading={loading} loadingText="Searching...">Search and filter</Button>
+        <Button variant="secondary" onClick={() => { setFilters(initialFilters); search(initialFilters) }}>Clear filters</Button>
+        </div>
+      </form>}
+      {data && !loading && !error && <p role="status" className="extra-hours-results">{data.requests.length} request{data.requests.length === 1 ? '' : 's'}{query.studentId ? ` for student ID ${query.studentId}` : ''}.</p>}
+      {data && !loading && !error && (data.requests.length ? <div className="account-table-wrap" role="region" aria-label="Extra-hours request results" tabIndex={0}><table className="account-table extra-hours-table">
+        <thead><tr><th>Student</th><th>Requesting Advisor</th><th>Hours</th><th>Total</th><th>Decision</th><th>Settlement</th><th>Submitted</th><th>Details</th></tr></thead>
+        <tbody>{data.requests.map((row) => <tr key={row.id}>
+          <td data-label="Student">{row.student?.fullName}<span className="details-meta">{row.student?.studentId}</span></td><td data-label="Requesting Advisor">{row.advisor?.fullName}</td>
+          <td data-label="Hours">{row.requestedHours ?? '—'}</td><td data-label="Total">{typeof row.totalCost === 'number' ? money(row.totalCost) : '—'}</td><td data-label="Decision">{row.decision}</td>
+          <td data-label="Settlement">{row.settlementStatus}</td><td data-label="Submitted">{date(row.submittedAt)}</td>
+          <td data-label="Details"><Button variant="link" aria-label={`View request ${row.id}`} onClick={() => open(row)}>View request</Button></td>
+        </tr>)}</tbody></table></div> : <p>No extra-hours requests match.</p>)}
+    </>}
+  </Card></main>
+}

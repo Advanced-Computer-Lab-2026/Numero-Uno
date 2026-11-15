@@ -159,7 +159,7 @@ function MySchedulePage({ user, token, onSessionExpired }) {
           </>
         )}
 
-        {data.status === 'loaded' && !week.group && (
+        {data.status === 'loaded' && !week.group && !week.advising && (
           <Alert tone="info">
             {isNormalStudent
               ? "You haven't been assigned to a study group yet. Your schedule appears here once the Coordinator assigns you."
@@ -167,10 +167,10 @@ function MySchedulePage({ user, token, onSessionExpired }) {
           </Alert>
         )}
 
-        {data.status === 'loaded' && week.group && (
+        {data.status === 'loaded' && (week.group || week.advising) && (
           <>
             <p className="subtitle">
-              {week.term} · {groupText(week.group)} · {week.status}
+              {week.term} · {week.group ? groupText(week.group) : 'Advising schedule'} · {week.status}
             </p>
 
             <h2 className="section-heading">Weekly schedule</h2>

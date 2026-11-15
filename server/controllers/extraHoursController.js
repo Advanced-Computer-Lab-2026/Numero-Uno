@@ -1,0 +1,11 @@
+const service = require('../services/extraHoursService');
+const { ok } = require('../utils/response');
+exports.nextInstallment = async (req, res) => ok(res, { installment: await require('../services/extraHoursInstallmentService').next(req.user) });
+exports.list = async (req, res) => ok(res, await service.list(req.user, req.query));
+exports.get = async (req, res) => ok(res, { request: await service.get(req.user, req.params.id) });
+exports.decide = async (req, res) => ok(res, { request: await service.decide(req.user, req.params.id, req.body || {}) });
+exports.withdraw = async (req, res) => ok(res, { request: await service.withdraw(req.user, req.params.id) });
+exports.choose = async (req, res) => ok(res, { request: await service.choose(req.user, req.params.id, req.body?.option) });
+exports.payWallet = async (req, res) => ok(res, { request: await service.settle(req.user, req.params.id, 'Wallet') });
+exports.checkout = async (req, res) => ok(res, await service.checkout(req.user, req.params.id));
+exports.confirmGateway = async (req, res) => ok(res, { request: await service.confirmGateway(req.user, req.params.id) });
