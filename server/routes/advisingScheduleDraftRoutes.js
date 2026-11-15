@@ -10,6 +10,9 @@ router.get('/context', controller.context);
 router.post('/', controller.create);
 router.get('/:id', controller.get);
 router.get('/:id/eligible-courses', controller.eligible);
+// Req 63: select required retake courses before other eligible courses.
+router.get('/:id/mandatory-courses', controller.mandatory);
+router.post('/:id/mandatory-courses', controller.addMandatory);
 router.post('/:id/courses', controller.add);
 router.delete('/:id/courses/:offeringId', controller.remove);
 router.patch('/:id/save', controller.save);
