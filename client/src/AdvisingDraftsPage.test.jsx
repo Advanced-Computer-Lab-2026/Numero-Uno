@@ -31,3 +31,24 @@ it('Coordinator can build a draft but does not receive the Advisor-only request 
   expect(screen.getByRole('button', { name: 'Add course' })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Submit extra-hours request' })).not.toBeInTheDocument()
 })
+
+it('shows chosen groups read-only and sends group choice, review and processing to the Advising schedule draft page', async () => {
+  const withCourse = { ...draft, courses: [{ id: 'c2', code: 'CSEN 702', name: 'Microprocessors', creditHours: 4, mandatory: false, extraRequest: null,
+    offering: { id: 'o2', slots: [
+      { _id: 'l1', type: 'lecture', groupNumber: 1, day: 'Sunday', startTime: '08:30', endTime: '10:00', room: 'H13', remainingCapacity: 29 },
+      { _id: 't2', type: 'tutorial', groupNumber: 2, day: 'Monday', startTime: '10:15', endTime: '11:45', room: 'C7.01', remainingCapacity: 20 },
+    ] }, selectedSlots: ['l1'] }] }
+  vi.stubGlobal('fetch', vi.fn(async (url, opts = {}) => ({ ok: true, status: 200, json: async () => ({ success: true, data: opts.method === 'POST' ? { draft: withCourse } : options }) })))
+  const navigate = vi.fn()
+  render(<AdvisingDraftsPage user={{ role: 'advisor' }} token="test" onSessionExpired={vi.fn()} onNavigate={navigate} />)
+  await create()
+
+  expect(screen.getByText('Lecture 1 · Sunday 08:30–10:00 · H13')).toBeInTheDocument()
+  expect(screen.getByText('Tutorial: not chosen')).toBeInTheDocument()
+  expect(screen.queryByRole('combobox', { name: /CSEN 702 lecture/ })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /Mark Ready for Student Review/i })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Process schedule' })).not.toBeInTheDocument()
+
+  await userEvent.click(screen.getByRole('button', { name: 'Open Advising schedule draft' }))
+  expect(navigate).toHaveBeenCalledWith('advising-schedule-draft')
+})
