@@ -6,7 +6,11 @@ Ahmed's assigned scope is 84–88, 90–92, 95 and 96. Req83 was removed from hi
 
 Advisors/Coordinators create drafts through `/api/advising-drafts`; Administrators cannot perform their actions. Students read only their own review-ready/processed schedules. Drafts and reopened schedules are hidden. Optional ranked preferences, eligible published courses, mandatory-course ordering, saved incomplete drafts, transactional slot reservations, validation, readiness, processing and reasoned reopening are supported.
 
-Standard allowances follow Req59: 34 hours for semesters3–4,30 for5–6,28 for7,24 from8 onward. Probation (GPA>=3.70 or probation standing) reduces this by25%, rounded up. Semesters1–2 have no allowance specified and are blocked rather than assigned an invented value.
+Standard allowances follow Req59: 34 hours for semesters3–4,30 for5–6,28 for7,24 from8 onward. Probation (GPA>=3.70 or probation standing) reduces this by25%, rounded up. A draft may be created while the profile is incomplete; an unknown allowance remains null and blocks processing/extra-hours approval rather than being invented.
+
+Main's `/api/advising-schedule-drafts` contract is a compatibility adapter over the same `AdvisingDraft` used by `/api/advising-drafts`, settlement and student schedules. Its course edits cannot bypass the hour, mandatory-course, settled-course or processed-state guards. Both UI entry points therefore show the same records. The course screen uses preferences from its selected draft term and displays active approved extra hours explicitly.
+
+Existing `AdvisingScheduleDraft` records are retained for lazy import when opened through either API. A nonconflicting record becomes one canonical draft with its existing selections. Two pre-existing versions with different selections return409 rather than silently overwriting either record. The original legacy collection is not deleted or bulk-rewritten by this merge.
 
 Advisor-only `POST /api/advising-drafts/:id/extra-hours` accepts course IDs and requested hours. Catalogue hours, repeated/new classification, prices, allowance and draft base hours are server-derived. An accepted Coordinator graduation plan supplies within-one-year confirmation. Browser-supplied financial/eligibility fields are ignored. Probation,34-hour ceiling, non-graduating three-hour increase and duplicate request/course guards are enforced.
 

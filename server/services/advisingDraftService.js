@@ -49,7 +49,7 @@ async function context(studentId, termId, session) {
     && c.seasons.includes(term.season) && c.prerequisites.every((p) => completed.has(id(p)))
     && offered.get(c.id)?.eligibleGroups.some((g) => g.major === student.major && g.semester === student.currentSemester));
   const all = new Map(catalogue.map((c) => [c.id, c]));
-  const allowance = standardAllowance(student);
+  const allowance = Number.isInteger(student.currentSemester) && student.currentSemester >= 3 ? standardAllowance(student) : null;
   // An accepted plan is the Coordinator's authoritative within-one-year confirmation (Req113).
   const graduatingWithinYear = !!plan && plan.terms.length > 0 && plan.terms.every((t) => {
     const endYear = Number(t.academicYear.split('/')[1]);
@@ -71,6 +71,7 @@ async function load(draftId, session) {
 function selectedHours(draft, ctx) { return draft.courses.reduce((sum, e) => sum + (ctx.all.get(id(e.course))?.creditHours || 0), 0); }
 function issuesFor(draft, ctx) {
   const issues = [];
+  if (ctx.allowance === null) issues.push('The student academic profile is incomplete; no verified credit-hour allowance is available.');
   const selected = new Set(draft.courses.map((e) => id(e.course)));
   for (const mandatory of ctx.mandatory) if (!selected.has(mandatory)) issues.push(`Missing mandatory course ${ctx.all.get(mandatory)?.code || mandatory}.`);
   const chosen = [];
@@ -96,10 +97,11 @@ function issuesFor(draft, ctx) {
 function describe(draft, ctx) {
   const selected = selectedHours(draft, ctx); const extra = ctx.active.reduce((sum, a) => sum + a.hours, 0);
   const courseDto = (c) => ({ id: c.id, code: c.code, name: c.name, creditHours: c.creditHours, mandatory: ctx.mandatory.has(c.id),
+    prerequisites: c.prerequisites.map((p) => ({ id: id(p), code: ctx.all.get(id(p))?.code, name: ctx.all.get(id(p))?.name })),
     offering: ctx.offered.get(c.id) && { id: ctx.offered.get(c.id).id, slots: ctx.offered.get(c.id).slots.map((s) => ({ ...s.toObject(), remainingCapacity: s.maxCapacity - s.assignedStudentCount })) } });
   return { id: draft.id, student: { id: ctx.student.id, fullName: ctx.student.fullName, studentId: ctx.student.studentId },
     academicTerm: ctx.term.id, term: `${ctx.term.season} ${ctx.term.academicYear}`, status: draft.status,
-    allowance: ctx.allowance, selectedHours: selected, extraHours: extra, remainingHours: Math.min(34, ctx.allowance + extra) - selected,
+    allowance: ctx.allowance, selectedHours: selected, extraHours: extra, remainingHours: ctx.allowance === null ? null : Math.min(34, ctx.allowance + extra) - selected,
     graduatingWithinYear: ctx.graduatingWithinYear, preferences: ctx.preferences,
     courses: draft.courses.map((e) => ({ ...courseDto(ctx.all.get(id(e.course))), selectedSlots: e.slots, extraRequest: e.extraRequest })),
     eligibleCourses: ctx.eligible.map(courseDto), mandatoryCourses: [...ctx.mandatory].map((c) => ctx.all.get(c)).filter(Boolean).map(courseDto),
@@ -121,7 +123,13 @@ async function create(user, body) {
   staff(user); const ctx = await context(body.student, body.academicTerm);
   if (ctx.term.advisingDeadline <= new Date()) throw new AppError(409, 'The advising deadline has passed.');
   if (await Draft.exists({ student: body.student, academicTerm: body.academicTerm })) throw new AppError(409, 'A schedule already exists for this student and term.');
+  const legacy = await require('../models/AdvisingScheduleDraft').findOne({ student: body.student, academicTerm: body.academicTerm });
+  if (legacy) {
+    const canonicalId = await require('./advisingScheduleDraftService').resolveCanonicalId(legacy.id, user);
+    return get(user, canonicalId);
+  }
   const draft = await Draft.create({ student: body.student, academicTerm: body.academicTerm, history: [{ actor: user._id, event: 'Draft created' }] });
+  await User.updateOne({ _id: body.student }, { $set: { scheduleStatus: 'Draft', blockingStep: 'Advisor review' } });
   return describe(draft, ctx);
 }
 async function mutate(user, draftId, action, body = {}) {
@@ -164,6 +172,8 @@ async function mutate(user, draftId, action, body = {}) {
         for (const old of entry.slots.filter((s) => !body.slots.includes(id(s)))) await adjust(entry.offering, old, -1, session);
         for (const next of body.slots.filter((s) => !entry.slots.some((old) => id(old) === s))) await adjust(entry.offering, next, 1, session);
         entry.slots = body.slots;
+      } else if (action === 'save') {
+        draft.history.push({ actor: user._id, event: 'Draft saved' });
       } else if (action === 'ready' || action === 'process') {
         const issues = issuesFor(draft, ctx);
         if (issues.length) throw new AppError(409, issues.join(' '));

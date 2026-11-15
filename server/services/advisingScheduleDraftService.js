@@ -1,0 +1,86 @@
+// Compatibility contract for main's course-draft API. All new edits use the same draft as settlement,
+// slot assignment and student schedule views; the legacy collection is read only for lazy migration.
+const mongoose = require('mongoose');
+const Draft = require('../models/AdvisingDraft');
+const Legacy = require('../models/AdvisingScheduleDraft');
+const Offering = require('../models/CourseOffering');
+const User = require('../models/User');
+const Term = require('../models/AcademicTerm');
+const core = require('./advisingDraftService');
+const AppError = require('../utils/AppError');
+const idOf = (value) => String(value?._id || value);
+const staffOnly = (staff) => { if (!['advisor','coordinator'].includes(staff?.role)) throw new AppError(403, 'Only Advisors and Coordinators may manage drafts.'); };
+async function resolveId(id, staff) {
+  staffOnly(staff);
+  if (!mongoose.isObjectIdOrHexString(id)) throw new AppError(404,'Schedule draft not found.');
+  if (await Draft.exists({ _id:id })) return id;
+  const legacy = await Legacy.findById(id);
+  if (!legacy) throw new AppError(404,'Schedule draft not found.');
+  let canonicalId;
+  await mongoose.connection.transaction(async(session)=>{
+    await User.updateOne({_id:legacy.student},{$inc:{__v:1}},{session});
+    const existing = await Draft.findOne({student:legacy.student,academicTerm:legacy.academicTerm}).session(session);
+    const offerings = await Offering.find({_id:{$in:legacy.entries.map(e=>e.offering)}}).session(session);
+    if (offerings.length!==legacy.entries.length) throw new AppError(409,'A legacy offering is missing. Repair the original draft before importing it.');
+    if(existing){
+      if(legacy.entries.some(e=>!existing.courses.some(c=>idOf(c.offering)===idOf(e.offering)))) throw new AppError(409,'Two existing draft versions contain different course selections. Neither has been overwritten; reconcile them before importing.');
+      canonicalId=existing.id;return;
+    }
+    const [created]=await Draft.create([{_id:legacy._id,student:legacy.student,academicTerm:legacy.academicTerm,
+      courses:offerings.map(o=>({course:o.course,offering:o._id,slots:[]})),
+      history:[{actor:staff._id,event:'Imported existing course draft',note:'Original legacy record retained.'}]}],{session});
+    canonicalId=created.id;
+  });
+  return canonicalId;
+}
+const offeringDto = (course) => ({id:course.offering.id,course:{id:course.id,code:course.code,name:course.name,creditHours:course.creditHours,prerequisites:course.prerequisites||[]},
+  remainingSlots:course.offering.slots.reduce((sum,s)=>sum+Math.max(0,s.remainingCapacity),0)});
+async function describe(view) {
+  const term = await Term.findById(view.academicTerm);
+  const student = await User.findById(view.student.id).select('email major currentSemester gpa');
+  const stored = await Draft.findById(view.id).select('updatedAt');
+  return {id:view.id,status:view.status==='Draft'?'draft':view.status,
+    student:{...view.student,email:student.email,major:student.major,currentSemester:student.currentSemester,gpa:student.gpa??null},
+    term:{id:term.id,label:view.term,season:term.season,academicYear:term.academicYear},
+    creditHours:{selected:view.selectedHours,allowed:view.allowance,extra:view.extraHours,remaining:view.remainingHours},
+    entries:view.courses.map(c=>({offering:offeringDto(c),mandatory:c.mandatory,extraRequest:c.extraRequest,slots:c.selectedSlots})),
+    preferences:view.preferences,updatedAt:stored.updatedAt};
+}
+async function getContext(){
+  const [students,terms]=await Promise.all([User.find({role:'advising_student',isActive:true}).sort({fullName:1}),Term.find().sort({termStart:-1})]);
+  return {students:students.map(s=>({id:s.id,fullName:s.fullName,email:s.email,studentId:s.studentId,major:s.major,currentSemester:s.currentSemester})),
+    terms:terms.map(t=>({id:t.id,label:`${t.season} ${t.academicYear}`,season:t.season,academicYear:t.academicYear}))};
+}
+async function createDraft({studentId,academicTermId},staff){
+  staffOnly(staff);
+  if(!mongoose.isObjectIdOrHexString(studentId)||!mongoose.isObjectIdOrHexString(academicTermId))throw new AppError(400,'Choose a valid student and academic term.');
+  const legacy=await Legacy.findOne({student:studentId,academicTerm:academicTermId});
+  if(legacy)return getDraft(legacy.id,staff);
+  const existing=await Draft.findOne({student:studentId,academicTerm:academicTermId});
+  if(existing)return getDraft(existing.id,staff);
+  return describe(await core.create(staff,{student:studentId,academicTerm:academicTermId}));
+}
+async function getDraft(id,staff){return describe(await core.get(staff,await resolveId(id,staff)));}
+async function getEligibleCourses(id,staff){
+  const view=await core.get(staff,await resolveId(id,staff));
+  if(view.status!=='Draft')return [];
+  return view.eligibleCourses.filter(c=>!c.mandatory&&!view.courses.some(e=>e.id===c.id)).map(offeringDto);
+}
+async function selectedOffering(id,offeringId,staff){
+  const canonicalId=await resolveId(id,staff);
+  if(!mongoose.isObjectIdOrHexString(offeringId))throw new AppError(400,'Choose a valid course offering.');
+  const offering=await Offering.findById(offeringId);
+  if(!offering)throw new AppError(404,'Course offering not found.');
+  return {canonicalId,offering};
+}
+async function addNonMandatoryCourse(id,offeringId,staff){
+  const {canonicalId,offering}=await selectedOffering(id,offeringId,staff);
+  if(!(await getEligibleCourses(canonicalId,staff)).some(o=>o.id===offering.id))throw new AppError(409,'This course is not currently eligible for this draft.');
+  return describe(await core.mutate(staff,canonicalId,'add-course',{course:idOf(offering.course)}));
+}
+async function removeNonMandatoryCourse(id,offeringId,staff){
+  const {canonicalId,offering}=await selectedOffering(id,offeringId,staff);
+  return describe(await core.mutate(staff,canonicalId,'remove-course',{course:idOf(offering.course)}));
+}
+async function saveDraft(id,staff){return describe(await core.mutate(staff,await resolveId(id,staff),'save'));}
+module.exports={getContext,createDraft,getDraft,getEligibleCourses,addNonMandatoryCourse,removeNonMandatoryCourse,saveDraft,resolveCanonicalId:resolveId};

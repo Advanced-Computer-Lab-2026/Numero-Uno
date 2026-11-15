@@ -196,3 +196,48 @@ it('Req83 grants more than three extra hours only with a verified accepted gradu
   await Extra.deleteMany(); await Course.updateOne({ _id: s.courses[4]._id }, { $set: { creditHours: 7 } });
   expect((await post(s.advisor, `${base}/${s.draft.id}/extra-hours`, { ...body, requestedHours: 7 })).status).toBe(409);
 });
+it('main course-draft API and extra-hours settlement share one schedule and cannot remove a paid addition', async () => {
+  const s = await scene();
+  const mainBase = '/api/advising-schedule-drafts';
+  const opened = await post(s.advisor, mainBase, { studentId: s.student.id, academicTermId: s.term.id });
+  expect(opened.status).toBe(200); expect(opened.body.data.draft.id).toBe(s.draft.id);
+  for (let i = 0; i < 4; i++) expect((await post(s.advisor, `${mainBase}/${s.draft.id}/courses`, { offeringId: s.offerings[i].id })).status).toBe(200);
+  expect((await get(s.coordinator, `${base}/${s.draft.id}`)).body.data.draft.selectedHours).toBe(28);
+  const row = await submit(s); await approve(s,row);
+  await Wallet.create({student:s.student._id,balance:2000});
+  await post(s.student,`/api/extra-hours/${row.id}/choice`,{option:'Pay Now'});
+  expect((await post(s.student,`/api/extra-hours/${row.id}/pay-wallet`)).status).toBe(200);
+  const throughMain = (await get(s.advisor,`${mainBase}/${s.draft.id}`)).body.data.draft;
+  expect(throughMain.entries).toHaveLength(5);
+  expect(throughMain.creditHours).toEqual({selected:30,allowed:28,extra:2,remaining:0});
+  expect(await Draft.countDocuments()).toBe(1);
+  const removed=await request(app).delete(`${mainBase}/${s.draft.id}/courses/${s.offerings[5].id}`).set('Authorization',`Bearer ${signToken(s.advisor)}`);
+  expect(removed.status).toBe(409);
+  for(const i of [0,1,2,3,5])await post(s.advisor,`${base}/${s.draft.id}/slots`,{course:s.courses[i].id,slots:[s.offerings[i].slots[0].id]});
+  expect((await post(s.advisor,`${base}/${s.draft.id}/process`)).status).toBe(200);
+  const saved=await request(app).patch(`${mainBase}/${s.draft.id}/save`).set('Authorization',`Bearer ${signToken(s.advisor)}`).send({});
+  expect(saved.status).toBe(409);
+});
+it('imports an existing main draft once while retaining its original record and prevents a second independent draft', async () => {
+  const s=await scene(); await Draft.deleteMany();
+  const Legacy=require('../models/AdvisingScheduleDraft');
+  const legacy=await Legacy.create({student:s.student._id,academicTerm:s.term._id,createdBy:s.advisor._id,updatedBy:s.advisor._id,entries:[{offering:s.offerings[0]._id}]});
+  const url=`/api/advising-schedule-drafts/${legacy.id}`;
+  // Opening through the other UI first must also reuse/import the existing course draft.
+  const imported=await post(s.advisor,base,{student:s.student.id,academicTerm:s.term.id});
+  expect(imported.status).toBe(201);expect(imported.body.data.draft.courses).toHaveLength(1);
+  expect((await get(s.coordinator,`${base}/${legacy.id}`)).body.data.draft.selectedHours).toBe(7);
+  expect((await get(s.advisor,url)).status).toBe(200);
+  expect(await Draft.countDocuments()).toBe(1);expect(await Legacy.countDocuments()).toBe(1);
+  expect((await post(s.advisor,base,{student:s.student.id,academicTerm:s.term.id})).status).toBe(409);
+});
+it('does not silently overwrite two pre-existing draft versions with different selections', async () => {
+  const s=await scene();
+  await post(s.advisor,`${base}/${s.draft.id}/add-course`,{course:s.courses[0].id});
+  const Legacy=require('../models/AdvisingScheduleDraft');
+  const legacy=await Legacy.create({student:s.student._id,academicTerm:s.term._id,createdBy:s.advisor._id,updatedBy:s.advisor._id,entries:[{offering:s.offerings[1]._id}]});
+  expect((await get(s.advisor,`/api/advising-schedule-drafts/${legacy.id}`)).status).toBe(409);
+  expect((await post(s.advisor,'/api/advising-schedule-drafts',{studentId:s.student.id,academicTermId:s.term.id})).status).toBe(409);
+  expect((await Draft.findById(s.draft.id)).courses[0].course.toString()).toBe(s.courses[0].id);
+  expect((await Legacy.findById(legacy.id)).entries[0].offering.toString()).toBe(s.offerings[1].id);
+});
