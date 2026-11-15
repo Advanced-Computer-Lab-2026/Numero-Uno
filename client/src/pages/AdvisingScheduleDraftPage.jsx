@@ -9,7 +9,6 @@ import {
   processAdvisingSchedule,
   removeDraftCourse,
 } from '../api/advisingScheduleDraftApi'
-import { getStudentPreferences } from '../api/schedulingPreferenceApi'
 import { labelOf, describePreference } from '../utils/preferenceTypes'
 import { slotText } from '../utils/templateRules'
 import DraftCourseSlots from '../components/DraftCourseSlots'
@@ -97,14 +96,13 @@ function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
   }, [notice])
 
   const refreshDraft = async (id) => {
-    const [{ draft: nextDraft }, { courses }, preferenceResult] = await Promise.all([
+    const [{ draft: nextDraft }, { courses }] = await Promise.all([
       getAdvisingScheduleDraft(token, id),
       getEligibleDraftCourses(token, id),
-      getStudentPreferences(token, studentId),
     ])
     setDraft(nextDraft)
     setEligible(courses)
-    setPreferences(preferenceResult.preferences)
+    setPreferences(nextDraft.preferences)
   }
 
   const openDraft = async (event) => {
@@ -114,7 +112,7 @@ function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
     try {
       const { draft: created } = await createAdvisingScheduleDraft(token, studentId, termId)
       await refreshDraft(created.id)
-      setNotice('Open draft loaded. You can continue editing and save it at any time.')
+      setNotice('Schedule loaded. Course edits are available while its status is Draft.')
     } catch (error) {
       if (error.status === 401) onSessionExpired(error.message)
       else setNotice({ error: error.message })
@@ -203,7 +201,7 @@ function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
         <div><span>Remaining hours</span><strong>{draft.creditHours.remaining ?? '—'}</strong></div>
       </section>
       {draft.creditHours.allowed === null && <p className="field-hint">The standard allowance is defined for students in semester 3 and above.</p>}
-      {draft.creditHours.extra > 0 && <Alert tone="warning">The selected courses exceed the standard allowance by {draft.creditHours.extra} credit hours.</Alert>}
+      {draft.creditHours.extra > 0 && <Alert tone="info">Active approved extra hours: {draft.creditHours.extra}.</Alert>}
       <section className="records-section" aria-labelledby="draft-preferences-heading">
         <h3 id="draft-preferences-heading">Scheduling preferences</h3>
         {!preferences ? <p>No preferences submitted for this student. A draft can still be created.</p> : <>
@@ -214,7 +212,7 @@ function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
       </section>
       <section className="records-section" aria-labelledby="draft-courses-heading">
         <h3 id="draft-courses-heading">Courses in draft</h3>
-        {draft.entries.length === 0 ? <p>No courses selected yet.</p> : <div className="account-table-wrap"><table className="account-table stack-on-mobile"><thead><tr><th>Code</th><th>Course</th><th>Hours</th><th>Type</th><th>Slots</th><th>Action</th></tr></thead><tbody>{draft.entries.map((entry) => <tr key={entry.offering.id}><th scope="row">{entry.offering.course.code}</th><td>{entry.offering.course.name}</td><td data-label="Credit hours">{entry.offering.course.creditHours}</td><td data-label="Type">{entry.mandatory ? 'Mandatory' : 'Elective / other'}</td><td><ChosenSlots entry={entry} /><Button size="sm" variant="secondary" onClick={() => setSlotsFor(entry.offering.id)} aria-label={`${editable ? 'Choose' : 'View'} slots for ${entry.offering.course.code}`}>{editable ? 'Choose slots' : 'View slots'}</Button></td><td>{entry.mandatory ? 'Required course' : editable ? <Button size="sm" variant="destructive" disabled={busy} onClick={() => mutate(() => removeDraftCourse(token, draft.id, entry.offering.id), `${entry.offering.course.code} removed from draft.`)}>Remove</Button> : '—'}</td></tr>)}</tbody></table></div>}
+        {draft.entries.length === 0 ? <p>No courses selected yet.</p> : <div className="account-table-wrap"><table className="account-table stack-on-mobile"><thead><tr><th>Code</th><th>Course</th><th>Hours</th><th>Type</th><th>Slots</th><th>Action</th></tr></thead><tbody>{draft.entries.map((entry) => <tr key={entry.offering.id}><th scope="row">{entry.offering.course.code}</th><td>{entry.offering.course.name}</td><td data-label="Credit hours">{entry.offering.course.creditHours}</td><td data-label="Type">{entry.mandatory ? 'Mandatory' : 'Elective / other'}</td><td><ChosenSlots entry={entry} /><Button size="sm" variant="secondary" onClick={() => setSlotsFor(entry.offering.id)} aria-label={`${editable ? 'Choose' : 'View'} slots for ${entry.offering.course.code}`}>{editable ? 'Choose slots' : 'View slots'}</Button></td><td>{entry.mandatory ? 'Required course' : entry.extraRequest ? 'Settled extra course — cancellation required' : editable ? <Button size="sm" variant="destructive" disabled={busy} onClick={() => mutate(() => removeDraftCourse(token, draft.id, entry.offering.id), `${entry.offering.course.code} removed from draft.`)}>Remove</Button> : '—'}</td></tr>)}</tbody></table></div>}
         {/* Req 75-78: the chosen course's lecture, tutorial and lab groups, chosen, changed or removed here */}
         {slotsEntry && <DraftCourseSlots key={slotsEntry.offering.id} token={token} draftId={draft.id} offeringId={slotsEntry.offering.id} editable={editable} onChanged={setDraft} onClose={() => setSlotsFor(null)} onSessionExpired={onSessionExpired} />}
       </section>

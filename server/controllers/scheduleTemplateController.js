@@ -53,7 +53,7 @@ async function getStudentSchedule(req, res) {
 
 // Req 32 & 33: the signed-in student's registered courses, credit hours and assigned slots.
 async function getRegisteredCourses(req, res) {
-  return ok(res, await service.getRegisteredCourses(req.user));
+  return ok(res, await service.getRegisteredCourses(req.user._id));
 }
 
 // Req 34: the groups a normal student could swap into.

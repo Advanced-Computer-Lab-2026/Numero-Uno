@@ -10,7 +10,8 @@ const AcademicTerm = require('../models/AcademicTerm');
 const CourseOffering = require('../models/CourseOffering');
 const StudentCourseRecord = require('../models/StudentCourseRecord');
 const SchedulingPreference = require('../models/SchedulingPreference');
-const AdvisingScheduleDraft = require('../models/AdvisingScheduleDraft');
+// Both API contracts now persist to the settlement-aware canonical draft.
+const AdvisingScheduleDraft = require('../models/AdvisingDraft');
 const { ROLES } = require('../constants/roles');
 const { signToken } = require('../services/tokenService');
 

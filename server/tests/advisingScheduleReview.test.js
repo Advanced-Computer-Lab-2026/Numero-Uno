@@ -2,7 +2,7 @@ const { setTestEnv, connect, clear, disconnect } = require('./helpers/testDb');
 
 setTestEnv();
 
-const AdvisingScheduleDraft = require('../models/AdvisingScheduleDraft');
+const AdvisingDraft = require('../models/AdvisingDraft');
 const CourseOffering = require('../models/CourseOffering');
 const Notification = require('../models/Notification');
 const ScheduleActivity = require('../models/ScheduleActivity');
@@ -44,10 +44,10 @@ describe("Req 80: mark a complete schedule ready for the student's review", () =
 
     expect(res.status).toBe(409);
     expect(res.body.error).toBe(
-      "This schedule isn't ready for review yet. Choose a lecture group for CSEN 401. Choose a tutorial group for CSEN 401. " +
-        'Choose a lecture group for CSEN 403. Choose a lab group for CSEN 403.',
+      "This schedule isn't ready for review yet. CSEN 401 requires one lecture slot. CSEN 401 requires one tutorial slot. " +
+        'CSEN 403 requires one lecture slot. CSEN 403 requires one lab slot.',
     );
-    expect((await AdvisingScheduleDraft.findById(draft._id)).status).toBe('draft');
+    expect((await AdvisingDraft.findById(draft._id)).status).toBe('Draft');
   });
 
   it('refuses an empty schedule and one whose offering was unpublished', async () => {
@@ -57,12 +57,12 @@ describe("Req 80: mark a complete schedule ready for the student's review", () =
 
     const unpublished = await as(scene.advisor).post(`${base(scene.draft)}/ready`);
     expect(unpublished.status).toBe(409);
-    expect(unpublished.body.error).toBe("This schedule isn't ready for review yet. The CSEN 403 offering isn't published.");
+    expect(unpublished.body.error).toBe("This schedule isn't ready for review yet. CSEN 403 has no published offering.");
 
-    await AdvisingScheduleDraft.updateOne({ _id: scene.draft._id }, { $set: { entries: [] } });
+    await AdvisingDraft.updateOne({ _id: scene.draft._id }, { $set: { courses: [] } });
     const empty = await as(scene.advisor).post(`${base(scene.draft)}/ready`);
     expect(empty.status).toBe(409);
-    expect(empty.body.error).toBe("This schedule isn't ready for review yet. Add at least one course.");
+    expect(empty.body.error).toBe("This schedule isn't ready for review yet. Select at least one course.");
   });
 
   it("marks a complete schedule ready: the student's status changes, they are notified, and slots are locked", async () => {
@@ -74,9 +74,10 @@ describe("Req 80: mark a complete schedule ready for the student's review", () =
 
     expect(res.status).toBe(200);
     expect(res.body.data.draft).toMatchObject({ status: 'ready_for_review', statusLabel: 'Ready for Student Review', version: 0 });
-    const saved = await AdvisingScheduleDraft.findById(draft._id);
-    expect(String(saved.readyBy)).toBe(advisor.id);
-    expect(saved.readyAt).toBeInstanceOf(Date);
+    const saved = await AdvisingDraft.findById(draft._id);
+    expect(saved.status).toBe('Ready for Student Review');
+    expect(saved.history.at(-1)).toMatchObject({ event: 'Ready for Student Review' });
+    expect(String(saved.history.at(-1).actor)).toBe(advisor.id);
     expect(await User.findById(student._id)).toMatchObject({ scheduleStatus: 'Ready for Student Review', blockingStep: 'Student review' });
     const [notification] = await Notification.find({ recipient: student._id });
     expect(notification).toMatchObject({ type: 'schedule', read: false });
@@ -159,7 +160,7 @@ describe('Req 81: process a valid schedule', () => {
     expect(res.body.error).toBe(
       'This schedule can\'t be processed yet. The student\'s schedule status is "Change Request Pending". Resolve that first.',
     );
-    expect((await AdvisingScheduleDraft.findById(draft._id)).status).toBe('ready_for_review');
+    expect((await AdvisingDraft.findById(draft._id)).status).toBe('Ready for Student Review');
     expect(await ScheduleActivity.countDocuments()).toBe(0);
   });
 
@@ -170,7 +171,7 @@ describe('Req 81: process a valid schedule', () => {
     const res = await as(coordinator).post(`${base(draft)}/process`);
 
     expect(res.status).toBe(409);
-    expect(res.body.error).toBe("This schedule can't be processed yet. The CSEN 403 offering isn't published.");
+    expect(res.body.error).toBe("This schedule can't be processed yet. CSEN 403 has no published offering.");
   });
 
   it('processes it: version 1, the student is notified and can print it, and the history records who did it', async () => {
@@ -180,8 +181,9 @@ describe('Req 81: process a valid schedule', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.data.draft).toMatchObject({ status: 'processed', statusLabel: 'Processed', version: 1 });
-    const saved = await AdvisingScheduleDraft.findById(draft._id);
-    expect(String(saved.processedBy)).toBe(advisor.id);
+    const saved = await AdvisingDraft.findById(draft._id);
+    expect(saved).toMatchObject({ status: 'Processed', version: 1 });
+    expect(String(saved.history.at(-1).actor)).toBe(advisor.id);
     const updatedStudent = await User.findById(student._id);
     expect(updatedStudent.scheduleStatus).toBe('Processed');
     expect(updatedStudent.blockingStep).toBeUndefined();
@@ -211,6 +213,6 @@ describe('Req 81: process a valid schedule', () => {
 
     expect((await as(student).post(`${base(draft)}/process`)).status).toBe(403);
     expect((await as(admin).post(`${base(draft)}/process`)).status).toBe(403);
-    expect((await AdvisingScheduleDraft.findById(draft._id)).status).toBe('ready_for_review');
+    expect((await AdvisingDraft.findById(draft._id)).status).toBe('Ready for Student Review');
   });
 });

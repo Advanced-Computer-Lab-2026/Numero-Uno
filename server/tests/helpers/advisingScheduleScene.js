@@ -1,12 +1,13 @@
 // A small advising scene for the schedule slot, review and processing tests (Req 75-81): a Coordinator, an
-// Advisor, an Administrator, an advising student, one term, two published offerings and the student's draft.
+// Advisor, an Administrator, an advising student, one term, two published offerings and the student's advising
+// schedule (AdvisingDraft) with both courses and no groups chosen yet.
 const request = require('supertest');
 const app = require('../../app');
 const User = require('../../models/User');
 const Course = require('../../models/Course');
 const AcademicTerm = require('../../models/AcademicTerm');
 const CourseOffering = require('../../models/CourseOffering');
-const AdvisingScheduleDraft = require('../../models/AdvisingScheduleDraft');
+const AdvisingDraft = require('../../models/AdvisingDraft');
 const { ROLES } = require('../../constants/roles');
 const { signToken } = require('../../services/tokenService');
 
@@ -80,17 +81,19 @@ async function makeScene() {
       slot('lab', 1, 'Tuesday', '12:00', '13:30', { maxCapacity: 20 }),
     ]),
   ]);
-  const draft = await AdvisingScheduleDraft.create({
+  const draft = await AdvisingDraft.create({
     student: student._id,
     academicTerm: term._id,
-    entries: [{ offering: programming._id }, { offering: languages._id }],
-    createdBy: coordinator._id,
-    updatedBy: coordinator._id,
+    courses: [
+      { course: csen401._id, offering: programming._id },
+      { course: csen403._id, offering: languages._id },
+    ],
+    history: [{ actor: coordinator._id, event: 'Draft created' }],
   });
   const slotOf = (offeringDoc, type, groupNumber) =>
     offeringDoc.slots.find((item) => item.type === type && item.groupNumber === groupNumber);
 
-  return { coordinator, advisor, admin, student, term, programming, languages, draft, slotOf };
+  return { coordinator, advisor, admin, student, term, csen401, csen403, programming, languages, draft, slotOf };
 }
 
 // A slot's current seat count, read from the database.

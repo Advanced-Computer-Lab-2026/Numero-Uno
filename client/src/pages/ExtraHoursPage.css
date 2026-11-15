@@ -1,0 +1,66 @@
+.card.card-wide.extra-hours-card {
+  max-width: 1240px;
+  min-width: 0;
+}
+.extra-hours-card h2 { overflow-wrap: anywhere; }
+.extra-hours-search {
+  margin: 24px 0;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.extra-hours-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 20px;
+  align-items: start;
+}
+.extra-hours-filters .field { margin: 0; min-width: 0; }
+.extra-hours-filters .input { width: 100%; box-sizing: border-box; }
+.extra-hours-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 20px;
+}
+.extra-hours-results { margin: 20px 0; color: var(--text-h); }
+.extra-hours-table { min-width: 1050px; }
+.extra-hours-table th, .extra-hours-table td { padding: 16px 14px; }
+.extra-hours-table th:first-child { min-width: 180px; }
+.extra-hours-table th:nth-child(2) { min-width: 160px; }
+.extra-hours-table td:nth-child(4), .extra-hours-table td:last-child { white-space: nowrap; }
+.extra-hours-details {
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) minmax(0, 2fr);
+  gap: 14px 24px;
+  margin: 24px 0;
+}
+.extra-hours-details dt { color: var(--text); }
+.extra-hours-details dd { margin: 0; color: var(--text-h); overflow-wrap: anywhere; }
+.extra-hours-decision { margin: 24px 0; }
+.extra-hours-decision textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+.extra-hours-card section { margin: 24px 0; }
+.extra-hours-card section .button { margin: 0 12px 12px 0; }
+.extra-hours-card li { margin: 12px 0; overflow-wrap: anywhere; }
+@media (max-width: 1100px) {
+  .extra-hours-table, .extra-hours-table tbody { display: block; min-width: 0; }
+  .extra-hours-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .extra-hours-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 24px;
+    padding: 20px;
+    margin-bottom: 16px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+  .extra-hours-table tbody td { display: block; padding: 0; border: 0; white-space: normal; overflow-wrap: anywhere; }
+  .extra-hours-table tbody td:first-child, .extra-hours-table tbody td:last-child { grid-column: 1 / -1; }
+  .extra-hours-table tbody td::before { content: attr(data-label); display: block; margin-bottom: 4px; font-size: 13px; color: var(--text); }
+}
+@media (max-width: 540px) {
+  .extra-hours-search { padding: 16px; }
+  .extra-hours-filters { grid-template-columns: minmax(0, 1fr); }
+  .extra-hours-details { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .extra-hours-details dd { margin-bottom: 12px; }
+}

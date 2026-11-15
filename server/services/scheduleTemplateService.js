@@ -19,8 +19,6 @@ const {
   timesOverlap,
 } = require('../utils/templateRules');
 const { SLOT_FIELDS, slotKeys, addDeltas, applySlotDeltas, revertSlotDeltas } = require('./seatService');
-const AdvisingScheduleDraft = require('../models/AdvisingScheduleDraft');
-const { STATUS_LABELS, VISIBLE_TO_STUDENT } = require('../utils/advisingScheduleRules');
 
 // Status returned for the weekly schedule created from a published template (Req 30).
 const PROCESSED = 'Processed';
@@ -601,23 +599,16 @@ async function currentTemplateOf(studentId) {
   return ScheduleTemplate.findById(latest.template).populate(SCHEDULE_POPULATE);
 }
 
-// An Advising Student's current schedule (Req 62, 75-81): their draft in the latest-starting term, or null. The
-// student sees it only once it is ready for their review or processed (Req 31, 80); staff see every status.
-// The draft's entries hold the same offering and slot fields as a template's, so describeTemplate reads both.
-async function currentAdvisingScheduleOf(studentId, { studentView }) {
-  const drafts = await AdvisingScheduleDraft.find({
-    student: studentId,
-    ...(studentView && { status: { $in: VISIBLE_TO_STUDENT } }),
-  }).populate(SCHEDULE_POPULATE);
-  if (drafts.length === 0) return null;
-  return drafts.reduce((a, b) => ((b.academicTerm?.termStart ?? 0) > (a.academicTerm?.termStart ?? 0) ? b : a));
-}
+// An Advising Student's schedule is their advising draft (Req 62, 75-81; advisingDraftService). They see it only
+// once it is ready for their review or processed (Req 31, 80); Advisors, Coordinators and Administrators see every
+// status, read-only.
+const advisingSchedule = (...args) => require('./advisingDraftService').studentSchedule(...args);
 
 const NO_SCHEDULE = { status: 'No schedule yet', term: null, group: null, schedule: { slots: [] }, canPrint: false };
 
 // Req 31 & 49: the weekly schedule of one student, or an empty one with a status when there is none yet.
-// `viewer` is the signed-in user: an Advising Student viewing their own schedule never sees a draft. A schedule
-// can be printed once it is processed.
+// `viewer` is the signed-in user: an Advising Student viewing their own schedule (or a caller naming no viewer)
+// never sees a draft. A schedule can be printed once it is processed.
 async function getStudentSchedule(studentId, { viewer } = {}) {
   const student = isId(studentId)
     ? await User.findOne({ _id: studentId, role: { $in: STUDENT_ROLES } }).select('fullName studentId role')
@@ -626,11 +617,8 @@ async function getStudentSchedule(studentId, { viewer } = {}) {
   const studentDto = { id: student.id, fullName: student.fullName, studentId: student.studentId ?? null };
 
   if (student.role === ROLES.ADVISING_STUDENT) {
-    const draft = await currentAdvisingScheduleOf(student._id, { studentView: viewer?.id === student.id });
-    if (!draft) return { student: studentDto, ...NO_SCHEDULE };
-    const { term, slots } = describeTemplate(draft);
-    const processed = draft.status === 'processed';
-    return { student: studentDto, status: STATUS_LABELS[draft.status], term, group: null, schedule: { slots }, canPrint: processed && slots.length > 0 };
+    const schedule = await advisingSchedule(student._id, false, { studentView: !viewer || viewer.id === student.id });
+    return schedule ?? { student: studentDto, ...NO_SCHEDULE };
   }
 
   const template = await currentTemplateOf(student._id);
@@ -641,13 +629,14 @@ async function getStudentSchedule(studentId, { viewer } = {}) {
 
 // Req 32 & 33: the signed-in student's registered courses, each with its credit hours and assigned lecture,
 // tutorial and lab. For an Advising Student, those of their schedule once it is ready for review or processed.
-async function getRegisteredCourses(student) {
-  const schedule =
-    student.role === ROLES.ADVISING_STUDENT
-      ? await currentAdvisingScheduleOf(student._id, { studentView: true })
-      : await currentTemplateOf(student._id);
-  if (!schedule) return { term: null, totalCreditHours: 0, courses: [] };
-  const { term, totalCreditHours, courses } = describeTemplate(schedule);
+async function getRegisteredCourses(studentId) {
+  const student = await User.findById(studentId).select('role');
+  if (student?.role === ROLES.ADVISING_STUDENT) {
+    return (await advisingSchedule(studentId, true)) ?? { term: null, totalCreditHours: 0, courses: [] };
+  }
+  const template = await currentTemplateOf(studentId);
+  if (!template) return { term: null, totalCreditHours: 0, courses: [] };
+  const { term, totalCreditHours, courses } = describeTemplate(template);
   return { term, totalCreditHours, courses };
 }
 

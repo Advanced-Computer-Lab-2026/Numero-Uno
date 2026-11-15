@@ -17,6 +17,8 @@ import ScheduleTemplatesPage from './pages/ScheduleTemplatesPage'
 import StudentsDirectoryPage from './pages/StudentsDirectoryPage'
 import TermsPage from './pages/TermsPage'
 import WalletPage from './pages/WalletPage'
+import ExtraHoursPage from './pages/ExtraHoursPage'
+import AdvisingDraftsPage from './pages/AdvisingDraftsPage'
 import GraduationPlansPage from './pages/GraduationPlansPage'
 import MyGraduationPlanPage from './pages/MyGraduationPlanPage'
 import MyExitExamPage from './pages/MyExitExamPage'
@@ -81,6 +83,9 @@ function App() {
         <NotificationsPage token={session.token} onSessionExpired={handleSessionExpired} />
       )}
       {/* Req 16 & 18: only administrators get these header links; the server rejects anyone else too. */}
+      {page === 'advising-drafts' && ['advisor', 'coordinator'].includes(session.user.role) && (
+        <AdvisingDraftsPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
       {page === 'terms' && session.user.role === 'administrator' && (
         <TermsPage token={session.token} onSessionExpired={handleSessionExpired} />
       )}
@@ -159,6 +164,9 @@ function App() {
         <CalendarSyncPage token={session.token} onSessionExpired={handleSessionExpired} returnStatus={calendarReturn} />
       )}
       {page === 'home' && <HomePage user={session.user} />}
+      {page === 'extra-hours' && ['advisor', 'coordinator', 'advising_student'].includes(session.user.role) && (
+        <ExtraHoursPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
     </>
   )
 }

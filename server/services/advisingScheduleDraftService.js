@@ -1,208 +1,95 @@
+// Compatibility contract for main's course-draft API. All new edits use the same draft as settlement,
+// slot assignment and student schedule views; the legacy collection is read only for lazy migration.
 const mongoose = require('mongoose');
-const AdvisingScheduleDraft = require('../models/AdvisingScheduleDraft');
-const AcademicTerm = require('../models/AcademicTerm');
-const CourseOffering = require('../models/CourseOffering');
-const SchedulingPreference = require('../models/SchedulingPreference');
-const StudentCourseRecord = require('../models/StudentCourseRecord');
+const Draft = require('../models/AdvisingDraft');
+const Legacy = require('../models/AdvisingScheduleDraft');
+const Offering = require('../models/CourseOffering');
 const User = require('../models/User');
-const { getStudentPreferences } = require('./schedulingPreferenceService');
+const Term = require('../models/AcademicTerm');
+const core = require('./advisingDraftService');
 const AppError = require('../utils/AppError');
-const { ROLES } = require('../constants/roles');
-const { termLabel } = require('../utils/termRules');
 const { SLOT_TYPES } = require('../utils/offeringRules');
-const { STATUS_LABELS, assertEditable, slotDto } = require('../utils/advisingScheduleRules');
-const { SLOT_FIELDS, slotKeys, addDeltas, applySlotDeltas } = require('./seatService');
-
-const standardHoursForSemester = (semester) => {
-  if (semester >= 3 && semester <= 4) return 34;
-  if (semester >= 5 && semester <= 6) return 30;
-  if (semester === 7) return 28;
-  if (semester >= 8) return 24;
-  return null;
-};
-
-const allowedHoursForStudent = (student) => {
-  const standardHours = standardHoursForSemester(student.currentSemester);
-  if (standardHours === null) return null;
-  return student.gpa >= 3.7 ? Math.ceil(standardHours * 0.75) : standardHours;
-};
-
-const isId = (value) => mongoose.isObjectIdOrHexString(value);
-
-const preferenceDto = (preference) => preference && ({
-  items: preference.items.map(({ type, priority, day, startTime, endTime, groupNumber }) => ({ type, priority, day, startTime, endTime, groupNumber })),
-  note: preference.note,
-  updatedAt: preference.updatedAt,
-});
-
-const courseDto = (course) => ({
-  id: course.id,
-  code: course.code,
-  name: course.name,
-  creditHours: course.creditHours,
-  prerequisites: (course.prerequisites || []).map((item) => ({ id: item.id, code: item.code, name: item.name })),
-});
-
-const offeringDto = (offering) => ({
-  id: offering.id,
-  course: courseDto(offering.course),
-  remainingSlots: offering.slots.reduce((total, slot) => total + Math.max(0, slot.maxCapacity - slot.assignedStudentCount), 0),
-  // Req 75-78: the slot types the course needs a group of.
-  slotTypes: SLOT_TYPES.filter((type) => offering.slots.some((slot) => slot.type === type)),
-});
-
-// Req 75-78: the lecture, tutorial and lab group chosen for a draft course (null when not chosen yet).
-const chosenSlotsDto = (entry) =>
-  Object.fromEntries(
-    SLOT_TYPES.map((type) => [type, (entry[SLOT_FIELDS[type]] && slotDto(entry.offering.slots.id(entry[SLOT_FIELDS[type]]))) || null]),
-  );
-
-async function findDraft(id, session = null) {
-  if (!isId(id)) throw new AppError(404, 'Schedule draft not found.');
-  const draft = await AdvisingScheduleDraft.findById(id)
-    .session(session)
-    .populate('student', 'fullName email studentId major currentSemester gpa')
-    .populate('academicTerm', 'season academicYear')
-    .populate({ path: 'entries.offering', populate: { path: 'course', populate: { path: 'prerequisites', select: 'code name' } } });
-  if (!draft) throw new AppError(404, 'Schedule draft not found.');
-  return draft;
-}
-
-async function draftDto(draft) {
-  const preference = await SchedulingPreference.findOne({ student: draft.student._id, academicTerm: draft.academicTerm._id });
-  const entries = draft.entries.filter((entry) => entry.offering?.course);
-  const selectedHours = entries.reduce((total, entry) => total + (entry.offering.course.creditHours || 0), 0);
-  const allowedHours = allowedHoursForStudent(draft.student);
-  const extraHours = allowedHours === null ? null : Math.max(0, selectedHours - allowedHours);
-  return {
-    id: draft.id,
-    status: draft.status,
-    // Req 80 & 81
-    statusLabel: STATUS_LABELS[draft.status] ?? draft.status,
-    version: draft.version ?? 0,
-    readyAt: draft.readyAt ?? null,
-    processedAt: draft.processedAt ?? null,
-    student: { id: draft.student.id, fullName: draft.student.fullName, email: draft.student.email, studentId: draft.student.studentId, major: draft.student.major, currentSemester: draft.student.currentSemester, gpa: draft.student.gpa ?? null },
-    creditHours: {
-      selected: selectedHours,
-      allowed: allowedHours,
-      extra: extraHours,
-      remaining: allowedHours === null ? null : Math.max(0, allowedHours - selectedHours),
-    },
-    term: { id: draft.academicTerm.id, label: termLabel(draft.academicTerm), season: draft.academicTerm.season, academicYear: draft.academicTerm.academicYear },
-    preferences: preferenceDto(preference),
-    entries: entries.map((entry) => ({ offering: offeringDto(entry.offering), mandatory: entry.mandatory, slots: chosenSlotsDto(entry) })),
-    updatedAt: draft.updatedAt,
-  };
-}
-
-async function getContext() {
-  const [students, terms] = await Promise.all([
-    User.find({ role: ROLES.ADVISING_STUDENT, isActive: true }).select('fullName email studentId major currentSemester').sort({ fullName: 1 }),
-    AcademicTerm.find().select('season academicYear termStart').sort({ termStart: -1 }),
-  ]);
-  return {
-    students: students.map((student) => ({ id: student.id, fullName: student.fullName, email: student.email, studentId: student.studentId, major: student.major, currentSemester: student.currentSemester })),
-    terms: terms.map((term) => ({ id: term.id, label: termLabel(term), season: term.season, academicYear: term.academicYear })),
-  };
-}
-
-async function createDraft({ studentId, academicTermId }, staff) {
-  if (!isId(studentId)) throw new AppError(400, 'Choose a valid advising student.');
-  if (!isId(academicTermId)) throw new AppError(400, 'Choose a valid academic term.');
-  const [student, term] = await Promise.all([
-    User.findOne({ _id: studentId, role: ROLES.ADVISING_STUDENT }),
-    AcademicTerm.findById(academicTermId),
-  ]);
-  if (!student) throw new AppError(404, 'Advising student not found.');
-  if (!term) throw new AppError(404, 'Academic term not found.');
-
-  let draft = await AdvisingScheduleDraft.findOne({ student: student._id, academicTerm: term._id });
-  if (!draft) {
-    draft = await AdvisingScheduleDraft.create({ student: student._id, academicTerm: term._id, createdBy: staff._id, updatedBy: staff._id });
-    await User.updateOne({ _id: student._id }, { $set: { scheduleStatus: 'Draft', blockingStep: 'Schedule drafting' } });
-  }
-  return draftDto(await findDraft(draft.id));
-}
-
-async function getDraft(id) {
-  return draftDto(await findDraft(id));
-}
-
-// Req 70: offerings for the draft term whose courses the student may take now.
-async function getEligibleCourses(id) {
-  const draft = await findDraft(id);
-  const student = draft.student;
-  if (!student.major || !student.currentSemester) return [];
-
-  const records = await StudentCourseRecord.find({ student: student._id }).select('course status createdAt');
-  // A completed attempt after a failed/unattended attempt clears that mandatory repeat.
-  const latestByCourse = new Map();
-  for (const record of records) {
-    const key = String(record.course);
-    const prior = latestByCourse.get(key);
-    if (!prior || prior.createdAt < record.createdAt) latestByCourse.set(key, record);
-  }
-  const latestRecords = [...latestByCourse.values()];
-  const completedRecords = latestRecords.filter((record) => record.status === 'completed');
-  const completedIds = new Set(completedRecords.map((record) => String(record.course)));
-  const unavailableIds = new Set(latestRecords.filter((record) => ['completed', 'current'].includes(record.status)).map((record) => String(record.course)));
-  const selectedOfferingIds = new Set(draft.entries.map((entry) => String(entry.offering?._id ?? entry.offering)));
-  const unresolvedMandatoryIds = new Set(latestRecords.filter((record) => ['failed', 'unattended'].includes(record.status)).map((record) => String(record.course)));
-
-  const offerings = await CourseOffering.find({
-    academicTerm: draft.academicTerm._id,
-    published: true,
-    'eligibleGroups.major': student.major,
-    'eligibleGroups.semester': { $lte: student.currentSemester },
-  }).populate({ path: 'course', populate: { path: 'prerequisites', select: 'code name' } });
-
-  return offerings.filter((offering) => {
-    const course = offering.course;
-    if (!course || unavailableIds.has(course.id) || unresolvedMandatoryIds.has(course.id) || selectedOfferingIds.has(offering.id)) return false;
-    const progression = course.majors.find((item) => item.major === student.major);
-    if (!progression || progression.semester > student.currentSemester) return false;
-    return course.prerequisites.every((prerequisite) => completedIds.has(prerequisite.id));
-  }).map(offeringDto);
-}
-
-async function addNonMandatoryCourse(id, offeringId, staff) {
-  if (!isId(offeringId)) throw new AppError(400, 'Choose a valid course offering.');
-  const draft = await findDraft(id);
-  assertEditable(draft);
-  const eligible = await getEligibleCourses(id);
-  const offering = eligible.find((item) => item.id === String(offeringId));
-  if (!offering) throw new AppError(409, 'This course is not currently eligible for this draft.');
-  draft.entries.push({ offering: offeringId, mandatory: false });
-  draft.updatedBy = staff._id;
-  await draft.save();
-  return draftDto(await findDraft(draft.id));
-}
-
-async function removeNonMandatoryCourse(id, offeringId, staff) {
-  if (!isId(offeringId)) throw new AppError(400, 'Choose a valid course offering.');
-  // Req 78: the course's chosen lecture, tutorial and lab groups get their seats back, in the same transaction.
-  await mongoose.connection.transaction(async (session) => {
-    const draft = await findDraft(id, session);
-    assertEditable(draft);
-    const entry = draft.entries.find((item) => String(item.offering?._id ?? item.offering) === String(offeringId));
-    if (!entry) throw new AppError(404, 'This course is not in the draft.');
-    if (entry.mandatory) throw new AppError(409, 'Mandatory courses cannot be removed here.');
-    const seats = slotKeys([entry]);
-    if (seats.length > 0) await applySlotDeltas(addDeltas(new Map(), { removed: seats }), session);
-    draft.entries = draft.entries.filter((item) => String(item.offering?._id ?? item.offering) !== String(offeringId));
-    draft.updatedBy = staff._id;
-    await draft.save({ session });
+const { API_STATUS, slotDto } = require('../utils/advisingScheduleRules');
+const idOf = (value) => String(value?._id || value);
+const staffOnly = (staff) => { if (!['advisor','coordinator'].includes(staff?.role)) throw new AppError(403, 'Only Advisors and Coordinators may manage drafts.'); };
+async function resolveId(id, staff) {
+  staffOnly(staff);
+  if (!mongoose.isObjectIdOrHexString(id)) throw new AppError(404,'Schedule draft not found.');
+  if (await Draft.exists({ _id:id })) return id;
+  const legacy = await Legacy.findById(id);
+  if (!legacy) throw new AppError(404,'Schedule draft not found.');
+  let canonicalId;
+  await mongoose.connection.transaction(async(session)=>{
+    await User.updateOne({_id:legacy.student},{$inc:{__v:1}},{session});
+    const existing = await Draft.findOne({student:legacy.student,academicTerm:legacy.academicTerm}).session(session);
+    const offerings = await Offering.find({_id:{$in:legacy.entries.map(e=>e.offering)}}).session(session);
+    if (offerings.length!==legacy.entries.length) throw new AppError(409,'A legacy offering is missing. Repair the original draft before importing it.');
+    if(existing){
+      if(legacy.entries.some(e=>!existing.courses.some(c=>idOf(c.offering)===idOf(e.offering)))) throw new AppError(409,'Two existing draft versions contain different course selections. Neither has been overwritten; reconcile them before importing.');
+      canonicalId=existing.id;return;
+    }
+    const [created]=await Draft.create([{_id:legacy._id,student:legacy.student,academicTerm:legacy.academicTerm,
+      courses:offerings.map(o=>({course:o.course,offering:o._id,slots:[]})),
+      history:[{actor:staff._id,event:'Imported existing course draft',note:'Original legacy record retained.'}]}],{session});
+    canonicalId=created.id;
   });
-  return draftDto(await findDraft(id));
+  return canonicalId;
 }
-
-// Req 74: drafts are persisted on every edit; this explicit save renews its updatedBy/updatedAt audit fields.
-async function saveDraft(id, staff) {
-  const draft = await findDraft(id);
-  draft.updatedBy = staff._id;
-  await draft.save();
-  return draftDto(await findDraft(draft.id));
+const offeringDto = (course) => ({id:course.offering.id,course:{id:course.id,code:course.code,name:course.name,creditHours:course.creditHours,prerequisites:course.prerequisites||[]},
+  remainingSlots:course.offering.slots.reduce((sum,s)=>sum+Math.max(0,s.remainingCapacity),0),
+  // Req 75-78: the slot types the course needs a group of.
+  slotTypes:SLOT_TYPES.filter((type)=>course.offering.slots.some((s)=>s.type===type))});
+// Req 75-78: the lecture, tutorial and lab group chosen for a course (null when not chosen yet).
+const chosenSlotsDto = (course) => Object.fromEntries(SLOT_TYPES.map((type) => [type,
+  slotDto((course.offering?.slots || []).find((s) => s.type === type && course.selectedSlots.some((chosen) => idOf(chosen) === idOf(s)))) || null]));
+async function describe(view) {
+  const term = await Term.findById(view.academicTerm);
+  const student = await User.findById(view.student.id).select('email major currentSemester gpa');
+  const stored = await Draft.findById(view.id).select('updatedAt version history');
+  // Req 80 & 81: where the schedule is in its workflow, and when it was last processed.
+  const processed = [...stored.history].reverse().find((entry) => entry.event === 'Processed');
+  return {id:view.id,status:API_STATUS[view.status]??view.status,statusLabel:view.status,version:stored.version??0,processedAt:processed?.at??null,
+    student:{...view.student,email:student.email,major:student.major,currentSemester:student.currentSemester,gpa:student.gpa??null},
+    term:{id:term.id,label:view.term,season:term.season,academicYear:term.academicYear},
+    creditHours:{selected:view.selectedHours,allowed:view.allowance,extra:view.extraHours,remaining:view.remainingHours},
+    entries:view.courses.map(c=>({offering:offeringDto(c),mandatory:c.mandatory,extraRequest:c.extraRequest,slots:chosenSlotsDto(c)})),
+    preferences:view.preferences,updatedAt:stored.updatedAt};
 }
-
-module.exports = { getContext, createDraft, getDraft, getEligibleCourses, addNonMandatoryCourse, removeNonMandatoryCourse, saveDraft };
+async function getContext(){
+  const [students,terms]=await Promise.all([User.find({role:'advising_student',isActive:true}).sort({fullName:1}),Term.find().sort({termStart:-1})]);
+  return {students:students.map(s=>({id:s.id,fullName:s.fullName,email:s.email,studentId:s.studentId,major:s.major,currentSemester:s.currentSemester})),
+    terms:terms.map(t=>({id:t.id,label:`${t.season} ${t.academicYear}`,season:t.season,academicYear:t.academicYear}))};
+}
+async function createDraft({studentId,academicTermId},staff){
+  staffOnly(staff);
+  if(!mongoose.isObjectIdOrHexString(studentId)||!mongoose.isObjectIdOrHexString(academicTermId))throw new AppError(400,'Choose a valid student and academic term.');
+  const legacy=await Legacy.findOne({student:studentId,academicTerm:academicTermId});
+  if(legacy)return getDraft(legacy.id,staff);
+  const existing=await Draft.findOne({student:studentId,academicTerm:academicTermId});
+  if(existing)return getDraft(existing.id,staff);
+  return describe(await core.create(staff,{student:studentId,academicTerm:academicTermId}));
+}
+async function getDraft(id,staff){return describe(await core.get(staff,await resolveId(id,staff)));}
+async function getEligibleCourses(id,staff){
+  const view=await core.get(staff,await resolveId(id,staff));
+  if(view.status!=='Draft')return [];
+  return view.eligibleCourses.filter(c=>!c.mandatory&&!view.courses.some(e=>e.id===c.id)).map(offeringDto);
+}
+async function selectedOffering(id,offeringId,staff){
+  const canonicalId=await resolveId(id,staff);
+  if(!mongoose.isObjectIdOrHexString(offeringId))throw new AppError(400,'Choose a valid course offering.');
+  const offering=await Offering.findById(offeringId);
+  if(!offering)throw new AppError(404,'Course offering not found.');
+  return {canonicalId,offering};
+}
+async function addNonMandatoryCourse(id,offeringId,staff){
+  const {canonicalId,offering}=await selectedOffering(id,offeringId,staff);
+  if(!(await getEligibleCourses(canonicalId,staff)).some(o=>o.id===offering.id))throw new AppError(409,'This course is not currently eligible for this draft.');
+  return describe(await core.mutate(staff,canonicalId,'add-course',{course:idOf(offering.course)}));
+}
+async function removeNonMandatoryCourse(id,offeringId,staff){
+  const {canonicalId,offering}=await selectedOffering(id,offeringId,staff);
+  return describe(await core.mutate(staff,canonicalId,'remove-course',{course:idOf(offering.course)}));
+}
+async function saveDraft(id,staff){return describe(await core.mutate(staff,await resolveId(id,staff),'save'));}
+module.exports={getContext,createDraft,getDraft,getEligibleCourses,addNonMandatoryCourse,removeNonMandatoryCourse,saveDraft,resolveCanonicalId:resolveId};

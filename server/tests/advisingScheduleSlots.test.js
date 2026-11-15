@@ -2,7 +2,7 @@ const { setTestEnv, connect, clear, disconnect } = require('./helpers/testDb');
 
 setTestEnv();
 
-const AdvisingScheduleDraft = require('../models/AdvisingScheduleDraft');
+const AdvisingDraft = require('../models/AdvisingDraft');
 const CourseOffering = require('../models/CourseOffering');
 const User = require('../models/User');
 const { ROLES } = require('../constants/roles');
@@ -22,7 +22,7 @@ describe("Req 75: view a draft course's lecture, tutorial and lab groups", () =>
     const { coordinator, draft, programming, languages, slotOf } = await makeScene();
     // CSEN 403's lecture group 1 (Saturday 08:30-10:00) is already chosen and holds one of its seats.
     const chosen = slotOf(languages, 'lecture', 1);
-    await AdvisingScheduleDraft.updateOne({ _id: draft._id, 'entries.offering': languages._id }, { $set: { 'entries.$.lectureSlot': chosen._id } });
+    await AdvisingDraft.updateOne({ _id: draft._id, 'courses.offering': languages._id }, { $set: { 'courses.$.slots': [chosen._id] } });
     await CourseOffering.updateOne({ _id: languages._id, 'slots._id': chosen._id }, { $inc: { 'slots.$.assignedStudentCount': 1 } });
 
     const res = await as(coordinator).get(`${base(draft)}/courses/${programming.id}/slots`);
@@ -54,7 +54,7 @@ describe("Req 75: view a draft course's lecture, tutorial and lab groups", () =>
   it("shows the chosen group as chosen, not full or clashing, even when it holds the slot's last seat", async () => {
     const { advisor, draft, languages, slotOf } = await makeScene();
     const chosen = slotOf(languages, 'lecture', 1);
-    await AdvisingScheduleDraft.updateOne({ _id: draft._id, 'entries.offering': languages._id }, { $set: { 'entries.$.lectureSlot': chosen._id } });
+    await AdvisingDraft.updateOne({ _id: draft._id, 'courses.offering': languages._id }, { $set: { 'courses.$.slots': [chosen._id] } });
     await CourseOffering.updateOne(
       { _id: languages._id, 'slots._id': chosen._id },
       { $set: { 'slots.$.maxCapacity': 1, 'slots.$.assignedStudentCount': 1 } },
@@ -71,7 +71,7 @@ describe("Req 75: view a draft course's lecture, tutorial and lab groups", () =>
 
   it('answers 404 for an unknown or malformed draft and for a course that is not in the draft', async () => {
     const { coordinator, draft, programming, languages } = await makeScene();
-    await AdvisingScheduleDraft.updateOne({ _id: draft._id }, { $pull: { entries: { offering: languages._id } } });
+    await AdvisingDraft.updateOne({ _id: draft._id }, { $pull: { courses: { offering: languages._id } } });
 
     expect((await as(coordinator).get(`/api/advising-schedule-drafts/${programming.id}/courses/${programming.id}/slots`)).status).toBe(404);
     expect((await as(coordinator).get(`/api/advising-schedule-drafts/not-an-id/courses/${programming.id}/slots`)).status).toBe(404);
@@ -105,9 +105,8 @@ describe("Req 76 & 77: choose and change a draft course's groups", () => {
     const [entry] = res.body.data.draft.entries;
     expect(entry.slots).toMatchObject({ lecture: { id: lecture.id, groupNumber: 1, remainingCapacity: 29 }, tutorial: null, lab: null });
     expect(await seatsTaken(programming._id, lecture._id)).toBe(1);
-    const saved = await AdvisingScheduleDraft.findById(draft._id);
-    expect(String(saved.entries[0].lectureSlot)).toBe(lecture.id);
-    expect(String(saved.updatedBy)).toBe(coordinator.id);
+    const saved = await AdvisingDraft.findById(draft._id);
+    expect(saved.courses[0].slots.map(String)).toEqual([lecture.id]);
   });
 
   it('changes a group: the new one takes a seat and the old one gets its seat back', async () => {
@@ -139,7 +138,7 @@ describe("Req 76 & 77: choose and change a draft course's groups", () => {
       'CSEN 401 lecture group 1 (Saturday 08:30-10:00) clashes with CSEN 403 lecture group 1 (Saturday 08:30-10:00).',
     );
     expect(await seatsTaken(programming._id, clashing._id)).toBe(0);
-    expect((await AdvisingScheduleDraft.findById(draft._id)).entries[0].lectureSlot).toBeNull();
+    expect((await AdvisingDraft.findById(draft._id)).courses[0].slots).toHaveLength(0);
   });
 
   it('refuses a full group', async () => {
@@ -149,19 +148,19 @@ describe("Req 76 & 77: choose and change a draft course's groups", () => {
 
     expect(res.status).toBe(409);
     expect(res.body.error).toBe('CSEN 401 lecture group 2 has 0 seats left, but 1 is needed.');
-    expect((await AdvisingScheduleDraft.findById(draft._id)).entries[0].lectureSlot).toBeNull();
+    expect((await AdvisingDraft.findById(draft._id)).courses[0].slots).toHaveLength(0);
   });
 
   it('gives the last seat to only one of two students chosen at the same moment', async () => {
-    const { coordinator, advisor, draft, programming, term, slotOf } = await makeScene();
+    const { coordinator, advisor, draft, programming, term, csen401, slotOf } = await makeScene();
     const lastSeat = slotOf(programming, 'lecture', 2); // capacity 1
     await CourseOffering.updateOne({ _id: programming._id, 'slots._id': lastSeat._id }, { $set: { 'slots.$.assignedStudentCount': 0 } });
     const other = await User.create({
       fullName: 'Mariam Khaled', email: 'mariam@student.guc.edu.eg', password: 'Correct-Horse-1', role: ROLES.ADVISING_STUDENT,
       studentId: '58-1002', major: 'CS', currentSemester: 4,
     });
-    const otherDraft = await AdvisingScheduleDraft.create({
-      student: other._id, academicTerm: term._id, entries: [{ offering: programming._id }], createdBy: advisor._id, updatedBy: advisor._id,
+    const otherDraft = await AdvisingDraft.create({
+      student: other._id, academicTerm: term._id, courses: [{ course: csen401._id, offering: programming._id }],
     });
 
     const results = await Promise.all([
@@ -172,7 +171,7 @@ describe("Req 76 & 77: choose and change a draft course's groups", () => {
     expect(results.map((res) => res.status).sort()).toEqual([200, 409]);
     expect(results.find((res) => res.status === 409).body.error).toBe('CSEN 401 lecture group 2 has 0 seats left, but 1 is needed.');
     expect(await seatsTaken(programming._id, lastSeat._id)).toBe(1);
-    expect(await AdvisingScheduleDraft.countDocuments({ 'entries.lectureSlot': lastSeat._id })).toBe(1);
+    expect(await AdvisingDraft.countDocuments({ 'courses.slots': lastSeat._id })).toBe(1);
   });
 
   it('checks the slot type, the group, the offering and the course', async () => {
@@ -191,7 +190,7 @@ describe("Req 76 & 77: choose and change a draft course's groups", () => {
     expect(unpublished.status).toBe(409);
     expect(unpublished.body.error).toBe("The CSEN 403 offering isn't published, so its groups can't be chosen.");
 
-    await AdvisingScheduleDraft.updateOne({ _id: draft._id }, { $pull: { entries: { offering: languages._id } } });
+    await AdvisingDraft.updateOne({ _id: draft._id }, { $pull: { courses: { offering: languages._id } } });
     expect((await choose(coordinator, draft, languages, 'lab', slotOf(languages, 'lab', 1))).status).toBe(404);
   });
 
@@ -221,7 +220,7 @@ describe("Req 78: remove a draft course's chosen group", () => {
     expect(res.status).toBe(200);
     expect(res.body.data.draft.entries[0].slots.tutorial).toBeNull();
     expect(await seatsTaken(programming._id, tutorial._id)).toBe(0);
-    expect((await AdvisingScheduleDraft.findById(draft._id)).entries[0].tutorialSlot).toBeNull();
+    expect((await AdvisingDraft.findById(draft._id)).courses[0].slots).toHaveLength(0);
   });
 
   it('answers 404 when no group of that type is chosen, and 400 for an unknown type', async () => {

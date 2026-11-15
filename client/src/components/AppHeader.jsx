@@ -22,6 +22,8 @@ const NAV_ITEMS = [
   { page: 'exit-exam-requests', label: 'Exit-exam requests', roles: ['coordinator'] },
   { page: 'my-schedule', label: 'My schedule', roles: ['normal_student', 'advising_student'] },
   { page: 'wallet', label: 'My wallet', roles: ['advising_student'] },
+  { page: 'extra-hours', label: 'Extra-hours requests', roles: ['advisor', 'coordinator', 'advising_student'] },
+  { page: 'advising-drafts', label: 'Advising schedules', roles: ['advisor', 'coordinator'] },
   { page: 'my-graduation-plan', label: 'My graduation plan', roles: ['advising_student'] },
   { page: 'my-exit-exam', label: 'My exit exam', roles: ['advising_student'] },
   { page: 'calendar-sync', label: 'Calendar sync', roles: ['normal_student', 'advising_student'] },
