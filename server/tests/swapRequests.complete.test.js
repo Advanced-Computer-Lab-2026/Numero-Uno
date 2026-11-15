@@ -241,6 +241,29 @@ describe('Req 37: complete an eligible open swap request', () => {
       expect(await Notification.countDocuments({ recipient: requester._id })).toBe(1);
     });
 
+    it("never leaves a student's own new request offering a group a simultaneous swap just moved them out of", async () => {
+      // The completer submits their own request at the same moment as they complete someone else's. Whichever
+      // commits second re-runs against the first: either the submission is refused (their group changed) or it is
+      // saved first and the swap then closes it. Repeated, since the bad interleaving depends on timing.
+      for (let round = 0; round < 8; round += 1) {
+        const p = await createStudent();
+        const c = await createStudent();
+        await assign(p, scene.groups.G1);
+        await assign(c, scene.groups.G2);
+        const { id } = (await submit(p, [scene.groups.G2])).body.data.request;
+
+        const [submitted, completed] = await Promise.all([submit(c, [scene.groups.G3]), complete(c, id)]);
+
+        expect(completed.status).toBe(200);
+        expect([201, 409]).toContain(submitted.status);
+        const stillOpen = await SwapRequest.find({ requester: c._id, status: 'Open' });
+        for (const own of stillOpen) expect(String(own.currentTemplate)).toBe(await groupOf(c));
+        // Nothing blocks the student from asking again from their new group.
+        await SwapRequest.updateMany({ requester: c._id, status: 'Open' }, { $set: { status: 'Withdrawn' } });
+        expect((await submit(c, [scene.groups.G3])).status).toBe(201);
+      }
+    });
+
     it('lets only one of two conflicting completions that would both move the same student succeed', async () => {
       // The completer (G2) also asked to leave for G3, and a G3 student answers that at the same moment as the
       // completer answers the G1 request: both swaps would move the completer, so only one may happen.

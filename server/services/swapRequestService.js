@@ -198,22 +198,34 @@ async function submitRequest(user, body) {
   }
 
   await expireOverdue();
-  if (await SwapRequest.exists({ requester: user._id, status: SWAP_STATUS.OPEN })) throw new AppError(409, ALREADY_OPEN);
 
-  let request;
+  // In one transaction that starts with the same per-student write a completion makes (Req 37), so a submission
+  // and a swap that moves this student never interleave: whichever commits second is re-run against the first.
+  // Without it, a request read "you are in G2" before the swap committed and was saved after it, offering a group
+  // the student had already left.
+  let requestId;
   try {
-    request = await SwapRequest.create({
-      requester: user._id,
-      academicTerm: processed.term._id,
-      currentTemplate: processed.template._id,
-      desiredTemplates: desired,
+    await inTransaction(async (session) => {
+      await updateExactlyOne(User, { _id: user._id, isActive: true }, { $inc: { __v: 1 } }, session);
+      const assignment = await ScheduleAssignment.findOne({ student: user._id, academicTerm: processed.term._id }).session(session);
+      if (!assignment || !sameId(assignment.template, processed.template)) {
+        throw new AppError(409, 'Your group changed while submitting. Reload and try again.');
+      }
+      if (await SwapRequest.exists({ requester: user._id, status: SWAP_STATUS.OPEN }).session(session)) {
+        throw new AppError(409, ALREADY_OPEN);
+      }
+      const [created] = await SwapRequest.create(
+        [{ requester: user._id, academicTerm: processed.term._id, currentTemplate: processed.template._id, desiredTemplates: desired }],
+        { session },
+      );
+      requestId = created._id;
     });
   } catch (error) {
     // The unique index: another submission of the same student got in first.
     if (error?.code === 11000) throw new AppError(409, ALREADY_OPEN);
     throw error;
   }
-  return ownRequestDto(await SwapRequest.findById(request._id).populate(REQUEST_POPULATE));
+  return ownRequestDto(await SwapRequest.findById(requestId).populate(REQUEST_POPULATE));
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -255,13 +267,26 @@ async function listCompletableRequests(user) {
 // ---------------------------------------------------------------------------------------------------------
 
 const REQUEST_NOT_FOUND = 'Swap request not found.';
-const CHANGED_MEANWHILE = 'One of these schedules changed while swapping. Reload and try again.';
+const CHANGED_MEANWHILE = 'One of these schedules changed while saving. Reload and try again.';
 
 // Writes `update` to exactly the document `filter` names, or throws: every write of the swap is conditional on
 // what assertCompletable just checked still being true.
 async function updateExactlyOne(Model, filter, update, session, message = CHANGED_MEANWHILE) {
   const { modifiedCount } = await Model.updateOne(filter, update, { session });
   if (modifiedCount !== 1) throw new AppError(409, message);
+}
+
+// Runs `work(session)` in a MongoDB transaction. On a write conflict the helper re-runs `work` from the start, so
+// it re-reads what the other writer committed; if the conflict outlasts its retries, the student gets a 409.
+async function inTransaction(work) {
+  try {
+    return await mongoose.connection.transaction(work);
+  } catch (error) {
+    if (error?.errorLabels?.includes?.('TransientTransactionError') || error?.code === 112) {
+      throw new AppError(409, CHANGED_MEANWHILE);
+    }
+    throw error;
+  }
 }
 
 // In one transaction: re-check every rule against the database as it is now, then mark the request Completed and
@@ -336,16 +361,7 @@ async function completeRequest(user, requestId) {
   if (!isId(requestId)) throw new AppError(404, REQUEST_NOT_FOUND);
   await expireOverdue();
 
-  let swapped;
-  try {
-    swapped = await mongoose.connection.transaction((session) => swapInSession(requestId, user, session));
-  } catch (error) {
-    // Still conflicting after the transaction helper's retries.
-    if (error?.errorLabels?.includes?.('TransientTransactionError') || error?.code === 112) {
-      throw new AppError(409, CHANGED_MEANWHILE);
-    }
-    throw error;
-  }
+  const swapped = await inTransaction((session) => swapInSession(requestId, user, session));
 
   const { term, requester, completerTemplate, requesterTemplate, closedOwnRequest } = swapped;
   // In-app notifications (Req 5) never block the change they describe. The requester's schedule changed without
