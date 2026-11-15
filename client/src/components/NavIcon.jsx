@@ -109,6 +109,20 @@ const ICONS = {
       <path d="M16 15h2" />
     </>
   ),
+  'extra-hours': (
+    <>
+      <circle cx="10" cy="12" r="8" />
+      <path d="M10 7v5l3 2" />
+      <path d="M20 4v6M17 7h6" />
+    </>
+  ),
+  'advising-drafts': (
+    <>
+      <rect x="3" y="5" width="18" height="16" rx="2" />
+      <path d="M8 3v4M16 3v4M3 10h18" />
+      <path d="m8 15 3 3 5-5" />
+    </>
+  ),
   'schedule-activity': (
     <>
       <path d="M3 12a9 9 0 1 0 3-6.7" />

@@ -99,16 +99,25 @@ async function decide(user, id, body) {
   if (user.role !== ROLES.COORDINATOR) throw new AppError(403, 'Only Coordinators may decide requests.');
   const note = typeof body.note === 'string' ? body.note.trim() : '';
   if (!['Approved', 'Rejected'].includes(body.decision) || !note || note.length > 2000) throw new AppError(400, 'Choose approve or reject and provide a response note (up to 2000 characters).');
-  const existing = await get(user, id);
-  if (body.decision === 'Approved' && !existing.eligible) throw new AppError(409, existing.issues.join(' '));
-  const row = await Request.findOneAndUpdate({ _id: id, decision: 'Pending', settlementOption: 'None', settlementStatus: 'Not Applicable' }, {
-    $set: { decision: body.decision, responseNote: note, decidedBy: user._id,
-      settlementStatus: body.decision === 'Approved' ? 'Awaiting Payment Choice' : 'Not Applicable' },
-    $push: { history: event(user, body.decision, note, { decision: body.decision, settlementOption: 'None',
-      settlementStatus: body.decision === 'Approved' ? 'Awaiting Payment Choice' : 'Not Applicable' }) },
-  }, { returnDocument: 'after' });
-  if (!row) throw new AppError(409, 'Only a pending request may be decided. Reload the request.');
-  return dto(row);
+  await get(user, id);
+  await mongoose.connection.transaction(async (session) => {
+    const row = await Request.findOne({ _id: id, decision: 'Pending', settlementOption: 'None', settlementStatus: 'Not Applicable' }).session(session);
+    if (!row) throw new AppError(409, 'Only a pending request may be decided. Reload the request.');
+    // Share the same student lock as draft edits and settlement. Recheck inside the transaction,
+    // so a concurrent academic-profile/draft change cannot leave a stale approval or partial history.
+    await User.updateOne({ _id: row.student }, { $inc: { __v: 1 } }, { session });
+    if (body.decision === 'Approved') {
+      const student = await User.findById(row.student).session(session);
+      const active = await ExtraHoursEntitlement.find({ student: row.student, academicTerm: row.academicTerm, active: true }).session(session);
+      const check = await require('./advisingDraftService').requestEligibility(row, student, active, session);
+      if (!check.eligible) throw new AppError(409, check.issues.join(' '));
+    }
+    row.decision = body.decision; row.responseNote = note; row.decidedBy = user._id;
+    row.settlementStatus = body.decision === 'Approved' ? 'Awaiting Payment Choice' : 'Not Applicable';
+    row.history.push(event(user, body.decision, note, row));
+    await row.save({ session });
+  });
+  return get(user, id);
 }
 async function withdraw(user, id) {
   if (user.role !== ROLES.ADVISOR) throw new AppError(403, 'Only the requesting Advisor may withdraw a request.');

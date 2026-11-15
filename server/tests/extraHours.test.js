@@ -33,6 +33,37 @@ beforeAll(connect);
 beforeEach(async () => { await clear(); jest.clearAllMocks(); });
 afterAll(async () => { await clear(); await disconnect(); });
 
+it.each([' ', null, {}, 'x'.repeat(2001)])('rejects an invalid Coordinator response note without a decision or activation', async (note) => {
+  const s = await scene();
+  expect((await post(s.coordinator,s.row,'decision',{decision:'Approved',note})).status).toBe(400);
+  expect((await ExtraHoursRequest.findById(s.row.id)).decision).toBe('Pending');
+  expect(await ExtraHoursEntitlement.countDocuments()).toBe(0);
+});
+it('serializes simultaneous Coordinator decisions and retains only one decision event', async () => {
+  const s=await scene();
+  const replies=await Promise.all(['Approved','Rejected'].map(decision=>post(s.coordinator,s.row,'decision',{decision,note:'Checked concurrently.'})));
+  expect(replies.map(r=>r.status).sort()).toEqual([200,409]);
+  expect((await ExtraHoursRequest.findById(s.row.id)).history).toHaveLength(2);
+  expect(await ExtraHoursCharge.countDocuments()).toBe(0);
+});
+it('rolls back a failed approval save without partial decision or history', async () => {
+  const s=await scene();
+  const save=jest.spyOn(ExtraHoursRequest.prototype,'save').mockRejectedValueOnce(new Error('simulated decision write failure'));
+  try { expect((await approve(s)).status).toBe(500); } finally { save.mockRestore(); }
+  const row=await ExtraHoursRequest.findById(s.row.id);
+  expect(row.decision).toBe('Pending');expect(row.history).toHaveLength(1);
+});
+it('allows an exact wallet balance and refuses every cross-student payment action', async () => {
+  const s=await scene();await approve(s);await payNow(s);
+  const other=await createUser('advising_student','otherpayer');
+  for(const action of ['choice','pay-wallet','checkout','confirm-gateway'])expect((await post(other,s.row,action,{option:'Next Installment'})).status).toBe(404);
+  expect(gateway.create).not.toHaveBeenCalled();
+  await Wallet.create({student:s.student._id,balance:2600});
+  expect((await post(s.student,s.row,'pay-wallet')).status).toBe(200);
+  expect((await Wallet.findOne()).balance).toBe(0);
+  expect(await Ledger.countDocuments()).toBe(1);
+});
+
 it('requires authentication and rejects Administrator/Normal Student access', async () => {
   expect((await request(app).get(base)).status).toBe(401);
   for (const role of ['administrator', 'normal_student']) {
