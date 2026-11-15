@@ -7,8 +7,9 @@ const User = require('../models/User');
 const AppError = require('../utils/AppError');
 const { ROLES } = require('../constants/roles');
 const { termLabel } = require('../utils/termRules');
-const { SWAP_STATUS, MAX_DESIRED_GROUPS } = require('../utils/swapRules');
+const { SWAP_STATUS, CLOSED_REASON, MAX_DESIRED_GROUPS } = require('../utils/swapRules');
 const { assertBeforeDeadline, isDeadlinePassed } = require('./termService');
+const { createNotification } = require('./notificationService');
 const schedules = require('./scheduleTemplateService');
 
 // Req 35-39: Normal Students' whole-schedule swap requests. A student's processed schedule is the published
@@ -238,4 +239,120 @@ async function listCompletableRequests(user) {
   return populated.map(openRequestDto);
 }
 
-module.exports = { submitRequest, listCompletableRequests, expireOverdue };
+// ---------------------------------------------------------------------------------------------------------
+// Req 37: complete a request
+// ---------------------------------------------------------------------------------------------------------
+
+const REQUEST_NOT_FOUND = 'Swap request not found.';
+const CHANGED_MEANWHILE = 'One of these schedules changed while swapping. Reload and try again.';
+
+// Writes `update` to exactly the document `filter` names, or throws: every write of the swap is conditional on
+// what assertCompletable just checked still being true.
+async function updateExactlyOne(Model, filter, update, session, message = CHANGED_MEANWHILE) {
+  const { modifiedCount } = await Model.updateOne(filter, update, { session });
+  if (modifiedCount !== 1) throw new AppError(409, message);
+}
+
+// In one transaction: re-check every rule against the database as it is now, then mark the request Completed and
+// exchange the two students' group assignments, which is what moves every lecture, tutorial and lab slot of each
+// student (a processed schedule is its group's template, Req 30). Registered courses are untouched: the two
+// groups have exactly the same ones. Seat counts are untouched too: each slot of either group loses one student
+// and gains one.
+//
+// Only the first valid completion succeeds. Two completions touching the same request, the same student or the
+// same group write the same documents, so MongoDB lets only one commit and aborts the other with a write
+// conflict. The transaction helper then retries the loser from the start, where assertCompletable sees the
+// winner's changes and refuses with the reason (already completed, your group changed, ...). Nothing is ever
+// half-applied: either every write below commits or none does.
+async function swapInSession(requestId, user, session) {
+  const request = await SwapRequest.findById(requestId).session(session);
+  if (!request) throw new AppError(404, REQUEST_NOT_FOUND);
+  const ctx = await assertCompletable(request, user._id, session);
+  const { completer, requester, completerAssignment, requesterAssignment, completerTemplate, requesterTemplate } = ctx;
+  const now = new Date();
+
+  // Claim the request; the filter is what makes it single-use.
+  await updateExactlyOne(
+    SwapRequest,
+    { _id: request._id, status: SWAP_STATUS.OPEN },
+    {
+      $set: {
+        status: SWAP_STATUS.COMPLETED,
+        completedBy: completer._id,
+        completedTemplate: completerTemplate._id,
+        completedAt: now,
+      },
+    },
+    session,
+    NOT_OPEN[SWAP_STATUS.COMPLETED],
+  );
+
+  // Serialize against a Coordinator editing or reassigning either group at the same moment (Req 29, 30 bump the
+  // same version), as Req 30's assignment does.
+  for (const template of [completerTemplate, requesterTemplate]) {
+    await updateExactlyOne(ScheduleTemplate, { _id: template._id, published: true }, { $inc: { __v: 1 } }, session);
+  }
+
+  // Exchange the assignments, each only if it is still the one checked above.
+  await updateExactlyOne(
+    ScheduleAssignment,
+    { _id: completerAssignment._id, template: completerTemplate._id },
+    { $set: { template: requesterTemplate._id } },
+    session,
+  );
+  await updateExactlyOne(
+    ScheduleAssignment,
+    { _id: requesterAssignment._id, template: requesterTemplate._id },
+    { $set: { template: completerTemplate._id } },
+    session,
+  );
+  // The __v bump is the per-student write the advising workflow also makes (lockStudent), so it always lands even
+  // when both groups have the same name (e.g. CS G1 and DMET G1), and it serializes other writes to either student.
+  await updateExactlyOne(User, { _id: completer._id, isActive: true }, { $set: { studyGroup: requesterTemplate.studyGroup }, $inc: { __v: 1 } }, session);
+  await updateExactlyOne(User, { _id: requester._id, isActive: true }, { $set: { studyGroup: completerTemplate.studyGroup }, $inc: { __v: 1 } }, session);
+
+  // The completer's own open request offered the group they just left, so it no longer stands.
+  const { modifiedCount: closedOwnRequest } = await SwapRequest.updateOne(
+    { requester: completer._id, status: SWAP_STATUS.OPEN },
+    { $set: { status: SWAP_STATUS.WITHDRAWN, closedAt: now, closedReason: CLOSED_REASON.MOVED_BY_ANOTHER_SWAP } },
+    { session },
+  );
+
+  return { ...ctx, closedOwnRequest: closedOwnRequest === 1 };
+}
+
+async function completeRequest(user, requestId) {
+  if (!isId(requestId)) throw new AppError(404, REQUEST_NOT_FOUND);
+  await expireOverdue();
+
+  let swapped;
+  try {
+    swapped = await mongoose.connection.transaction((session) => swapInSession(requestId, user, session));
+  } catch (error) {
+    // Still conflicting after the transaction helper's retries.
+    if (error?.errorLabels?.includes?.('TransientTransactionError') || error?.code === 112) {
+      throw new AppError(409, CHANGED_MEANWHILE);
+    }
+    throw error;
+  }
+
+  const { term, requester, completerTemplate, requesterTemplate, closedOwnRequest } = swapped;
+  // In-app notifications (Req 5) never block the change they describe. The requester's schedule changed without
+  // them acting, so they are told; who completed it is not said.
+  await createNotification({
+    recipient: requester._id,
+    type: 'swap',
+    message:
+      `Your ${termLabel(term)} swap request was completed. You are now in group ${completerTemplate.studyGroup}. ` +
+      'Open My schedule to see your new schedule.',
+  }).catch((error) => console.error('Could not notify the requester of a completed swap:', error));
+
+  return {
+    term: termLabel(term),
+    movedFrom: groupDto(completerTemplate),
+    movedTo: groupDto(requesterTemplate),
+    closedOwnRequest,
+  };
+}
+
+module.exports = { submitRequest, listCompletableRequests, completeRequest, expireOverdue };

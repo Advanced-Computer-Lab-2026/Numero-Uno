@@ -14,4 +14,9 @@ async function listCompletable(req, res) {
   return ok(res, { requests: await service.listCompletableRequests(req.user) });
 }
 
-module.exports = { submit, listCompletable };
+// Req 37: swap into the requester's group. Resolves with { swap: { term, movedFrom, movedTo, closedOwnRequest } }.
+async function complete(req, res) {
+  return ok(res, { swap: await service.completeRequest(req.user, req.params.id) });
+}
+
+module.exports = { submit, listCompletable, complete };
