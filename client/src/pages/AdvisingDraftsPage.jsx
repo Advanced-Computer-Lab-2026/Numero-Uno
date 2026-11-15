@@ -7,7 +7,19 @@ import SelectField from '../components/ui/SelectField'
 import FormField from '../components/ui/FormField'
 import './ExtraHoursPage.css'
 
-export default function AdvisingDraftsPage({ user, token, onSessionExpired }) {
+const TYPE_LABELS = { lecture: 'Lecture', tutorial: 'Tutorial', lab: 'Lab' }
+
+// A course's chosen lecture, tutorial and lab groups, read-only here: they are chosen on the Advising schedule draft
+// page (Req 75-78), which also marks the schedule ready for review and processes it (Req 80, 81).
+function ChosenGroups({ course }) {
+  const types = [...new Set(course.offering.slots.map((slot) => slot.type))]
+  return <ul className="draft-chosen-slots">{types.map((type) => {
+    const slot = course.offering.slots.find((item) => item.type === type && course.selectedSlots.includes(item._id))
+    return <li key={type}>{slot ? `${TYPE_LABELS[type]} ${slot.groupNumber} · ${slot.day} ${slot.startTime}–${slot.endTime} · ${slot.room}` : `${TYPE_LABELS[type]}: not chosen`}</li>
+  })}</ul>
+}
+
+export default function AdvisingDraftsPage({ user, token, onSessionExpired, onNavigate }) {
   const [options, setOptions] = useState(null)
   const [draft, setDraft] = useState(null)
   const [student, setStudent] = useState('')
@@ -38,8 +50,8 @@ export default function AdvisingDraftsPage({ user, token, onSessionExpired }) {
   const action = (name, body = {}) => run(`/advising-drafts/${draft.id}/${name}`, body)
   const extraHours = extra.reduce((sum, id) => sum + (draft?.eligibleCourses.find((c) => c.id === id)?.creditHours || 0), 0)
   return <main className="page page-top extra-hours-page"><Card wide className="extra-hours-card">
-    <h1>Advising schedules</h1>
-    <p className="subtitle">Build a draft, request any extra hours, then validate the schedule before student review.</p>
+    <h1>Extra hours &amp; reopening</h1>
+    <p className="subtitle">Add mandatory courses, request extra hours and reopen processed schedules. Lecture, tutorial and lab groups, student review and processing are on the Advising schedule draft page.</p>
     {error && <Alert tone="error">{error}</Alert>}
     {notice && <Alert tone="success">{notice}</Alert>}
     {!options && !error && <p>Loading schedules...</p>}
@@ -65,10 +77,7 @@ export default function AdvisingDraftsPage({ user, token, onSessionExpired }) {
       {draft.courses.map((c) => <section key={c.id} className="card">
         <h4>{c.code} — {c.name} · {c.creditHours} hours</h4>
         {c.extraRequest && <p>Extra hours settled and active.</p>}
-        {c.offering && [...new Set(c.offering.slots.map((s) => s.type))].map((type) => <SelectField key={type} id={`slot-${c.id}-${type}`} label={`${c.code} ${type}`} disabled={busy || draft.status !== 'Draft'} value={c.selectedSlots.find((id) => c.offering.slots.some((s) => s._id === id && s.type === type)) || ''} placeholder={`No ${type} assigned`} options={c.offering.slots.filter((s) => s.type === type).map((s) => ({ value: s._id, label: `Group ${s.groupNumber} · ${s.day} ${s.startTime}–${s.endTime} · ${s.room} · ${s.remainingCapacity} seats remaining` }))} onChange={(e) => {
-          const other = c.selectedSlots.filter((id) => !c.offering.slots.some((s) => s._id === id && s.type === type))
-          action('slots', { course: c.id, slots: e.target.value ? [...other, e.target.value] : other })
-        }} />)}
+        {c.offering && <ChosenGroups course={c} />}
         {draft.status === 'Draft' && !c.mandatory && !c.extraRequest && <Button variant="secondary" disabled={busy} onClick={() => action('remove-course', { course: c.id })}>Remove {c.code}</Button>}
       </section>)}
       {draft.status === 'Draft' && <>
@@ -84,8 +93,10 @@ export default function AdvisingDraftsPage({ user, token, onSessionExpired }) {
       </>}
       <h3>Validation issues</h3>
       {draft.issues.length ? <ul>{draft.issues.map((issue) => <li key={issue}>{issue}</li>)}</ul> : <p>No blocking course or timetable issues.</p>}
-      {draft.status === 'Draft' && <Button disabled={busy} onClick={() => action('ready')}>Mark Ready for Student Review</Button>}
-      {['Draft', 'Ready for Student Review'].includes(draft.status) && <Button disabled={busy} onClick={() => action('process')}>Process schedule</Button>}
+      {draft.status !== 'Processed' && <>
+        <p>Choose each course&apos;s groups, mark the schedule ready for student review and process it on the Advising schedule draft page.</p>
+        {onNavigate && <Button variant="secondary" onClick={() => onNavigate('advising-schedule-draft')}>Open Advising schedule draft</Button>}
+      </>}
       {draft.status === 'Processed' && <form onSubmit={(e) => { e.preventDefault(); action('reopen', { reason }) }}><FormField id="reopen-reason" label="Reason for reopening" required maxLength={2000} value={reason} onChange={(e) => setReason(e.target.value)} /><Button type="submit" disabled={busy}>Reopen as draft</Button></form>}
       <h3>Schedule history</h3><ol>{draft.history.map((h, i) => <li key={i}>{new Date(h.at).toLocaleString()} · {h.event} {h.note}</li>)}</ol>
     </>}
