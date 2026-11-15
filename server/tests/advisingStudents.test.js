@@ -5,6 +5,11 @@ setTestEnv();
 const request = require('supertest');
 const app = require('../app');
 const User = require('../models/User');
+const Course = require('../models/Course');
+const AcademicTerm = require('../models/AcademicTerm');
+const StudentCourseRecord = require('../models/StudentCourseRecord');
+const AdvisingDraft = require('../models/AdvisingDraft');
+const ExtraHoursRequest = require('../models/ExtraHoursRequest');
 const { ROLES } = require('../constants/roles');
 const { signToken } = require('../services/tokenService');
 
@@ -117,5 +122,79 @@ describe('Req 53 open a student', () => {
     expect((await get(me, `/api/advising-students/${normal.id}`)).status).toBe(404);
     expect((await get(me, '/api/advising-students/000000000000000000000000')).status).toBe(404);
     expect((await get(me, '/api/advising-students/xyz')).status).toBe(400);
+  });
+});
+
+
+describe('Req 59 advising overview', () => {
+  it('shows the calculated allowance, derived workflow status and bachelor-project eligibility', async () => {
+    const advisor = await createUser({ fullName: 'Dr. Overview', email: 'overview@guc.edu.eg', isAdvisorInSystem: true });
+    const student = await createUser({
+      fullName: 'Eligible Advisee',
+      email: 'eligible@student.guc.edu.eg',
+      role: ROLES.ADVISING_STUDENT,
+      studentId: '64-59001',
+      major: 'CS',
+      currentSemester: 5,
+      gpa: 3.7,
+      academicStanding: 'Good Standing',
+      advisor: advisor._id,
+    });
+    const term = await AcademicTerm.create({
+      season: 'Winter',
+      academicYear: '2026/2027',
+      termStart: '2026-10-01',
+      termEnd: '2027-01-31',
+      teachingStart: '2026-10-05',
+      teachingEnd: '2027-01-20',
+      advisingDeadline: '2027-01-15T23:59:00Z',
+      swapDeadline: '2027-01-15T23:59:00Z',
+    });
+    const courses = await Course.create([
+      { code: 'AS 102', name: 'English for Academic Purposes', creditHours: 2, type: 'core', majors: [{ major: 'CS', semester: 1 }], seasons: ['Winter'] },
+      { code: 'DE 202', name: 'German 2', creditHours: 4, type: 'huma', majors: [{ major: 'CS', semester: 2 }], seasons: ['Spring'] },
+      { code: 'CSEN 301', name: 'Data Structures', creditHours: 6, type: 'core', majors: [{ major: 'CS', semester: 3 }], seasons: ['Winter'] },
+      { code: 'RPW 401', name: 'Research Paper Writing', creditHours: 2, type: 'core', majors: [{ major: 'CS', semester: 4 }], seasons: ['Spring'] },
+    ]);
+
+    await StudentCourseRecord.create([
+      { student: student._id, course: courses[0]._id, academicTerm: term._id, status: 'completed' },
+      { student: student._id, course: courses[1]._id, academicTerm: term._id, status: 'completed' },
+      { student: student._id, course: courses[2]._id, academicTerm: term._id, status: 'failed' },
+      { student: student._id, course: courses[3]._id, academicTerm: term._id, status: 'completed' },
+    ]);
+    await AdvisingDraft.create({ student: student._id, academicTerm: term._id, status: 'Ready for Student Review' });
+    await ExtraHoursRequest.create({
+      student: student._id,
+      advisor: advisor._id,
+      academicTerm: term._id,
+      courses: [{ course: courses[2]._id, code: courses[2].code, name: courses[2].name, hours: 6, repeated: true }],
+      allowance: 23,
+      baseHours: 23,
+      graduatingWithinYear: false,
+      decision: 'Pending',
+    });
+
+    const pending = await get(advisor, `/api/advising-students/${student.id}`);
+    expect(pending.status).toBe(200);
+    expect(pending.body.data.student).toMatchObject({
+      creditHourAllowance: { hours: 23, standardHours: 30, probation: true, reductionPercent: 25 },
+      scheduleStatus: 'Pending Approval',
+      bachelorProjectEligibility: { eligible: true, status: 'Eligible' },
+    });
+
+    const coordinator = await createUser({ email: 'overview.coordinator@guc.edu.eg', role: ROLES.COORDINATOR });
+    const administrator = await createUser({ email: 'overview.admin@guc.edu.eg', role: ROLES.ADMINISTRATOR });
+    for (const staffUser of [coordinator, administrator]) {
+      const details = await get(staffUser, `/api/users/students/${student.id}`);
+      expect(details.status).toBe(200);
+      expect(details.body.data.student.creditHourAllowance.hours).toBe(23);
+      expect(details.body.data.student.bachelorProjectEligibility.eligible).toBe(true);
+      expect(details.body.data.student.scheduleStatus).toBe('Pending Approval');
+    }
+
+    await ExtraHoursRequest.updateMany({ student: student._id }, { $set: { decision: 'Rejected' } });
+    const settled = await get(advisor, `/api/advising-students/${student.id}`);
+    expect(settled.body.data.student.scheduleStatus).toBe('Ready for Student Review');
   });
 });

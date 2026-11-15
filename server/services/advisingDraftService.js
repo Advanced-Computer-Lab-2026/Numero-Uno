@@ -14,12 +14,7 @@ const { DAYS } = require('../utils/offeringRules');
 const id = (v) => String(v?._id || v);
 const requireId = (v) => { if (!mongoose.isObjectIdOrHexString(v)) throw new AppError(400, 'Invalid identifier.'); };
 function staff(user) { if (!['advisor', 'coordinator'].includes(user.role)) throw new AppError(403, 'Only an Advisor or Coordinator may edit advising schedules.'); }
-function standardAllowance(student) {
-  const semester = student.currentSemester;
-  if (!Number.isInteger(semester) || semester < 3) throw new AppError(409, 'An advising credit-hour allowance requires semester 3 or later.');
-  const normal = semester <= 4 ? 34 : semester <= 6 ? 30 : semester === 7 ? 28 : 24;
-  return student.gpa >= 3.7 || /probation/i.test(student.academicStanding || '') ? Math.ceil(normal * .75) : normal;
-}
+const { standardAllowance } = require('../utils/advisingCreditHours');
 async function context(studentId, termId, session) {
   requireId(studentId); requireId(termId);
   const queries = [

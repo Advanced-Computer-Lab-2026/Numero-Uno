@@ -7,6 +7,7 @@ const Course = require('../models/Course');
 const AcademicTerm = require('../models/AcademicTerm');
 const StudentCourseRecord = require('../models/StudentCourseRecord');
 const { SEASONS } = require('../utils/termRules');
+const { getAdvisingOverview } = require('./advisingStudentOverviewService');
 
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -242,6 +243,7 @@ async function getAdvisingStudent(id) {
 
   return {
     ...toDetails(student),
+    ...await getAdvisingOverview(student),
     completedHours,
     academicHistory: {
       completedCourses,
