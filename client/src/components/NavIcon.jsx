@@ -101,6 +101,12 @@ const ICONS = {
       <path d="M17 15.5V17l1 1" />
     </>
   ),
+  'swap-requests': (
+    <>
+      <path d="M4 8h14l-4-4" />
+      <path d="M20 16H6l4 4" />
+    </>
+  ),
   wallet: (
     <>
       <rect x="3" y="6" width="18" height="14" rx="2" />
