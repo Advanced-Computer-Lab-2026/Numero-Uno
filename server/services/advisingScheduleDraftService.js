@@ -18,23 +18,33 @@ async function resolveId(id, staff) {
   if (await Draft.exists({ _id:id })) return id;
   const legacy = await Legacy.findById(id);
   if (!legacy) throw new AppError(404,'Schedule draft not found.');
-  let canonicalId;
-  await mongoose.connection.transaction(async(session)=>{
-    await User.updateOne({_id:legacy.student},{$inc:{__v:1}},{session});
-    const existing = await Draft.findOne({student:legacy.student,academicTerm:legacy.academicTerm}).session(session);
-    const offerings = await Offering.find({_id:{$in:legacy.entries.map(e=>e.offering)}}).session(session);
-    if (offerings.length!==legacy.entries.length) throw new AppError(409,'A legacy offering is missing. Repair the original draft before importing it.');
-    if(existing){
-      if(legacy.entries.some(e=>!existing.courses.some(c=>idOf(c.offering)===idOf(e.offering)))) throw new AppError(409,'Two existing draft versions contain different course selections. Neither has been overwritten; reconcile them before importing.');
-      canonicalId=existing.id;return;
+  const existing = await Draft.findOne({student:legacy.student,academicTerm:legacy.academicTerm});
+  const offerings = await Offering.find({_id:{$in:legacy.entries.map(e=>e.offering)}});
+  if (offerings.length!==legacy.entries.length) throw new AppError(409,'A legacy offering is missing. Repair the original draft before importing it.');
+  const legacyOfferingIds = new Set(legacy.entries.map((entry)=>idOf(entry.offering)));
+  if(existing && [...legacyOfferingIds].some(offeringId=>!existing.courses.some(course=>idOf(course.offering)===offeringId))) {
+    throw new AppError(409,'Two existing draft versions contain different course selections. Neither has been overwritten; reconcile them before importing.');
+  }
+  let canonical = existing;
+  if (!canonical) {
+    try {
+      canonical = await Draft.findOneAndUpdate(
+        {student:legacy.student,academicTerm:legacy.academicTerm},
+        {$setOnInsert:{_id:legacy._id,student:legacy.student,academicTerm:legacy.academicTerm,
+          courses:offerings.map(o=>({course:o.course,offering:o._id,slots:[]})),
+          history:[{actor:staff._id,event:'Imported existing course draft',note:'Original legacy record retained.'}]}},
+        {upsert:true,new:true,runValidators:true,setDefaultsOnInsert:true},
+      );
+    } catch (error) {
+      // The unique student/term index makes concurrent migrations converge on one canonical draft.
+      if (error.code !== 11000) throw error;
+      canonical = await Draft.findOne({student:legacy.student,academicTerm:legacy.academicTerm});
+      if (!canonical || [...legacyOfferingIds].some(offeringId=>!canonical.courses.some(course=>idOf(course.offering)===offeringId))) throw error;
     }
-    const [created]=await Draft.create([{_id:legacy._id,student:legacy.student,academicTerm:legacy.academicTerm,
-      courses:offerings.map(o=>({course:o.course,offering:o._id,slots:[]})),
-      history:[{actor:staff._id,event:'Imported existing course draft',note:'Original legacy record retained.'}]}],{session});
-    await User.updateOne({_id:legacy.student},{$set:{scheduleStatus:'Draft',blockingStep:'Advisor review'}},{session});
-    canonicalId=created.id;
-  });
-  return canonicalId;
+  }
+  // Keep the operation retryable: if this write fails, the canonical draft already exists and a retry repairs status.
+  await User.updateOne({_id:legacy.student},{$set:{scheduleStatus:'Draft',blockingStep:'Advisor review'}});
+  return canonical.id;
 }
 const offeringDto = (course) => ({id:course.offering.id,course:{id:course.id,code:course.code,name:course.name,creditHours:course.creditHours,prerequisites:course.prerequisites||[]},
   remainingSlots:course.offering.slots.reduce((sum,s)=>sum+Math.max(0,s.remainingCapacity),0),
@@ -76,6 +86,13 @@ async function getEligibleCourses(id,staff){
   if(view.status!=='Draft')return [];
   return view.eligibleCourses.filter(c=>!c.mandatory&&!view.courses.some(e=>e.id===c.id)).map(offeringDto);
 }
+// Req 63: surface mandatory retakes with an offering in this term so staff can select them first.
+async function getMandatoryCourses(id,staff){
+  const view=await core.get(staff,await resolveId(id,staff));
+  if(view.status!=='Draft')return [];
+  const selected=new Set(view.courses.map((course)=>course.id));
+  return view.mandatoryCourses.filter((course)=>course.offering&&!selected.has(course.id)).map(offeringDto);
+}
 async function selectedOffering(id,offeringId,staff){
   const canonicalId=await resolveId(id,staff);
   if(!mongoose.isObjectIdOrHexString(offeringId))throw new AppError(400,'Choose a valid course offering.');
@@ -88,9 +105,15 @@ async function addNonMandatoryCourse(id,offeringId,staff){
   if(!(await getEligibleCourses(canonicalId,staff)).some(o=>o.id===offering.id))throw new AppError(409,'This course is not currently eligible for this draft.');
   return describe(await core.mutate(staff,canonicalId,'add-course',{course:idOf(offering.course)}));
 }
+async function addMandatoryCourse(id,offeringId,staff){
+  const {canonicalId,offering}=await selectedOffering(id,offeringId,staff);
+  const candidates=await getMandatoryCourses(canonicalId,staff);
+  if(!candidates.some((course)=>course.id===offering.id&&course.course.id===idOf(offering.course)))throw new AppError(409,'This mandatory course has no published offering in the selected term.');
+  return describe(await core.mutate(staff,canonicalId,'add-course',{course:idOf(offering.course)}));
+}
 async function removeNonMandatoryCourse(id,offeringId,staff){
   const {canonicalId,offering}=await selectedOffering(id,offeringId,staff);
   return describe(await core.mutate(staff,canonicalId,'remove-course',{course:idOf(offering.course)}));
 }
 async function saveDraft(id,staff){return describe(await core.mutate(staff,await resolveId(id,staff),'save'));}
-module.exports={getContext,createDraft,getDraft,getEligibleCourses,addNonMandatoryCourse,removeNonMandatoryCourse,saveDraft,resolveCanonicalId:resolveId};
+module.exports={getContext,createDraft,getDraft,getEligibleCourses,getMandatoryCourses,addMandatoryCourse,addNonMandatoryCourse,removeNonMandatoryCourse,saveDraft,resolveCanonicalId:resolveId};

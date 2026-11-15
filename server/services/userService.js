@@ -3,6 +3,7 @@ const { ROLES, STUDENT_ROLES } = require('../constants/roles');
 const AppError = require('../utils/AppError');
 const mongoose = require('mongoose');
 const { studentWorkflowStatus } = require('../utils/workflowRules');
+const { getAdvisingOverview } = require('./advisingStudentOverviewService');
 
 const MIN_SEMESTER = 1;
 const MAX_SEMESTER = 10;
@@ -110,7 +111,9 @@ async function getStudentById(id) {
     ? await User.findOne({ _id: id, role: { $in: STUDENT_ROLES } }).populate('advisor', 'fullName email')
     : null;
   if (!student) throw new AppError(404, 'Student not found.');
-  return toStudentDetails(student);
+  const details = toStudentDetails(student);
+  if (student.role === ROLES.ADVISING_STUDENT) Object.assign(details, await getAdvisingOverview(student));
+  return details;
 }
 
 // Req 8: the values the directory's filter dropdowns offer: advisors in the advising system, plus the

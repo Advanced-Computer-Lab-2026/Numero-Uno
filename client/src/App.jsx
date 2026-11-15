@@ -84,7 +84,7 @@ function App() {
       )}
       {/* Req 16 & 18: only administrators get these header links; the server rejects anyone else too. */}
       {page === 'advising-drafts' && ['advisor', 'coordinator'].includes(session.user.role) && (
-        <AdvisingDraftsPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
+        <AdvisingDraftsPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} onNavigate={setPage} />
       )}
       {page === 'terms' && session.user.role === 'administrator' && (
         <TermsPage token={session.token} onSessionExpired={handleSessionExpired} />

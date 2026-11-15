@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   addDraftCourse,
+  addMandatoryDraftCourse,
   createAdvisingScheduleDraft,
   getAdvisingScheduleContext,
   getAdvisingScheduleDraft,
   getEligibleDraftCourses,
+  getMandatoryDraftCourses,
   markDraftReadyForReview,
   processAdvisingSchedule,
   removeDraftCourse,
@@ -56,6 +58,7 @@ function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
   const [termId, setTermId] = useState('')
   const [draft, setDraft] = useState(null)
   const [eligible, setEligible] = useState([])
+  const [mandatory, setMandatory] = useState([])
   const [preferences, setPreferences] = useState(null)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState(null)
@@ -96,12 +99,14 @@ function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
   }, [notice])
 
   const refreshDraft = async (id) => {
-    const [{ draft: nextDraft }, { courses }] = await Promise.all([
+    const [{ draft: nextDraft }, { courses }, { courses: mandatoryCourses }] = await Promise.all([
       getAdvisingScheduleDraft(token, id),
       getEligibleDraftCourses(token, id),
+      getMandatoryDraftCourses(token, id),
     ])
     setDraft(nextDraft)
     setEligible(courses)
+    setMandatory(mandatoryCourses)
     setPreferences(nextDraft.preferences)
   }
 
@@ -140,6 +145,7 @@ function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
   const slotsEntry = draft?.entries.find((entry) => entry.offering.id === slotsFor) ?? null
   // Req 76-78, 80: courses and slots change only while the schedule is a draft.
   const editable = draft?.status === 'draft'
+  const mandatorySelected = draft?.entries.filter((entry) => entry.mandatory).length ?? 0
   const missing = draft && editable ? stillNeeded(draft) : []
   // A confirmation only stands while the schedule is still in the status it was asked in.
   const confirmFor = (confirming === 'ready' && editable) || (confirming === 'process' && draft?.status === 'ready_for_review') ? confirming : null
@@ -200,7 +206,7 @@ function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
         <div><span>Extra hours</span><strong>{draft.creditHours.extra ?? '—'}</strong></div>
         <div><span>Remaining hours</span><strong>{draft.creditHours.remaining ?? '—'}</strong></div>
       </section>
-      {draft.creditHours.allowed === null && <p className="field-hint">The standard allowance is defined for students in semester 3 and above.</p>}
+      {draft.creditHours.allowed === null && <p className="field-hint">A verified allowance is unavailable for this student profile. Non-mandatory courses cannot be added until it can be calculated.</p>}
       {draft.creditHours.extra > 0 && <Alert tone="info">Active approved extra hours: {draft.creditHours.extra}.</Alert>}
       <section className="records-section" aria-labelledby="draft-preferences-heading">
         <h3 id="draft-preferences-heading">Scheduling preferences</h3>
@@ -218,9 +224,14 @@ function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
       </section>
     </Card>
     {editable && <Card wide className="card-draft">
+      <h2>Mandatory courses</h2>
+      <p className="field-hint">Select mandatory retakes first. They consume the student&apos;s available credit hours. Other courses stay unavailable until every offered mandatory course has been selected.</p>
+      {mandatory.length === 0
+        ? <p>{mandatorySelected > 0 ? 'All available mandatory courses are selected.' : 'No unselected mandatory courses are offered in this term.'}</p>
+        : <div className="account-table-wrap"><table className="account-table"><thead><tr><th>Code</th><th>Course</th><th>Credit hours</th><th>Action</th></tr></thead><tbody>{mandatory.map((offering) => <tr key={offering.id}><th scope="row">{offering.course.code}</th><td>{offering.course.name}</td><td>{offering.course.creditHours}</td><td><Button size="sm" disabled={busy} onClick={() => mutate(() => addMandatoryDraftCourse(token, draft.id, offering.id), `${offering.course.code} added as a mandatory course.`)}>Add mandatory course</Button></td></tr>)}</tbody></table></div>}
       <h2>Eligible courses for {draft.term.label}</h2>
-      <p className="field-hint">Only published offerings within the student&apos;s major and semester progression are listed. Completed, current, mandatory, already selected and prerequisite-blocked courses are excluded.</p>
-      {eligible.length === 0 ? <p>No other eligible courses are available for this student and term.</p> : <div className="account-table-wrap"><table className="account-table"><thead><tr><th>Code</th><th>Course</th><th>Credit hours</th><th>Prerequisites</th><th>Action</th></tr></thead><tbody>{eligible.map((offering) => <tr key={offering.id}><th scope="row">{offering.course.code}</th><td>{offering.course.name}</td><td>{offering.course.creditHours}</td><td>{offering.course.prerequisites.length ? offering.course.prerequisites.map((item) => item.code).join(', ') : 'None'}</td><td><Button size="sm" disabled={busy} onClick={() => mutate(() => addDraftCourse(token, draft.id, offering.id), `${offering.course.code} added to draft.`)}>Add course</Button></td></tr>)}</tbody></table></div>}
+      <p className="field-hint">Other published, progression-eligible courses are shown here. Select all mandatory courses first; available credit hours and any active approved extra hours are enforced by the server.</p>
+      {eligible.length === 0 ? <p>No other eligible courses are available for this student and term.</p> : <div className="account-table-wrap"><table className="account-table"><thead><tr><th>Code</th><th>Course</th><th>Credit hours</th><th>Prerequisites</th><th>Action</th></tr></thead><tbody>{eligible.map((offering) => <tr key={offering.id}><th scope="row">{offering.course.code}</th><td>{offering.course.name}</td><td>{offering.course.creditHours}</td><td>{offering.course.prerequisites.length ? offering.course.prerequisites.map((item) => item.code).join(', ') : 'None'}</td><td><Button size="sm" disabled={busy || mandatory.length > 0 || draft.creditHours.allowed === null || offering.course.creditHours > draft.creditHours.remaining} onClick={() => mutate(() => addDraftCourse(token, draft.id, offering.id), `${offering.course.code} added to draft.`)}>Add course</Button></td></tr>)}</tbody></table></div>}
     </Card>}
   </>}
   </main>

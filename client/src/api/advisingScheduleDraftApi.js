@@ -6,6 +6,9 @@ export const createAdvisingScheduleDraft = (token, studentId, academicTermId) =>
   request(BASE, { method: 'POST', token, body: { studentId, academicTermId } })
 export const getAdvisingScheduleDraft = (token, id) => request(`${BASE}/${encodeURIComponent(id)}`, { token })
 export const getEligibleDraftCourses = (token, id) => request(`${BASE}/${encodeURIComponent(id)}/eligible-courses`, { token })
+export const getMandatoryDraftCourses = (token, id) => request(`${BASE}/${encodeURIComponent(id)}/mandatory-courses`, { token })
+export const addMandatoryDraftCourse = (token, id, offeringId) =>
+  request(`${BASE}/${encodeURIComponent(id)}/mandatory-courses`, { method: 'POST', token, body: { offeringId } })
 export const addDraftCourse = (token, id, offeringId) =>
   request(`${BASE}/${encodeURIComponent(id)}/courses`, { method: 'POST', token, body: { offeringId } })
 export const removeDraftCourse = (token, id, offeringId) =>

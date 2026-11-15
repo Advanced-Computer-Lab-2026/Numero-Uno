@@ -26,7 +26,15 @@ describe('advisor advising-student directory', () => {
     const fetchMock = vi.fn()
     fetchMock.mockResolvedValueOnce(response({ success: true, data: { students, filterOptions } }))
     fetchMock.mockResolvedValueOnce(response({ success: true, data: { students: [students[0]], filterOptions } }))
-    fetchMock.mockResolvedValueOnce(response({ success: true, data: { student: { ...students[0], gpa: 2.5, major: 'CS', advisingReason: 'Failed course' } } }))
+    fetchMock.mockResolvedValueOnce(response({ success: true, data: { student: {
+      ...students[0],
+      gpa: 2.5,
+      major: 'CS',
+      advisingReason: 'Failed course',
+      creditHourAllowance: { hours: 34, standardHours: 34, probation: false, reductionPercent: 0 },
+      bachelorProjectEligibility: { eligible: true, status: 'Eligible', reason: 'All courses are complete.' },
+      scheduleStatus: 'Ready for Student Review',
+    } } }))
     vi.stubGlobal('fetch', fetchMock)
     seedSession({ user: advisorUser })
 
@@ -41,6 +49,9 @@ describe('advisor advising-student directory', () => {
 
     await user.click(screen.getByRole('button', { name: 'Open Mariam Mine' }))
     expect(await screen.findByText('Failed course', { selector: 'dd' })).toBeInTheDocument()
+    expect(await screen.findByText('34 hours', { selector: 'dd' })).toBeInTheDocument()
+    expect(await screen.findByText('Eligible — All courses are complete.', { selector: 'dd' })).toBeInTheDocument()
+    expect(await screen.findByText('Ready for Student Review', { selector: 'dd' })).toBeInTheDocument()
     expect(fetchMock.mock.calls[2][0]).toMatch(/\/advising-students\/s1$/)
   })
 
