@@ -56,7 +56,7 @@ const courseSlots = {
   ],
 }
 
-const stubApi = (slots = () => response(courseSlots)) => {
+const stubApi = ({ slots = () => response(courseSlots), choose = () => response('Route not found.', 404) } = {}) => {
   const fetchMock = vi.fn(async (url, options = {}) => {
     if (url.endsWith('/advising-schedule-drafts/context')) {
       return response({ students: [{ id: 's1', fullName: 'Ahmed Hassan', email: 'ahmed@student.guc.edu.eg', studentId: '58-1001' }], terms: [{ id: 't1', label: 'Winter 2026/2027' }] })
@@ -66,6 +66,7 @@ const stubApi = (slots = () => response(courseSlots)) => {
     if (url.endsWith('/advising-schedule-drafts/d1/eligible-courses')) return response({ courses: [] })
     if (url.endsWith('/scheduling-preferences/students/s1')) return response({ term: null, preferences: null })
     if (url.endsWith('/advising-schedule-drafts/d1/courses/o1/slots')) return slots()
+    if (/\/advising-schedule-drafts\/d1\/courses\/o1\/slots\/\w+$/.test(url) && options.method === 'PUT') return choose(url, JSON.parse(options.body))
     return response('Route not found.', 404)
   })
   vi.stubGlobal('fetch', fetchMock)
@@ -108,12 +109,78 @@ describe("Req 75: view a draft course's lecture, tutorial and lab groups", () =>
 
   it("shows the server's explanation when the groups can't be loaded", async () => {
     const user = userEvent.setup()
-    stubApi(() => response('This course is not in the draft.', 404))
+    stubApi({ slots: () => response('This course is not in the draft.', 404) })
     seedSession({ user: coordinator })
 
     const row = await openDraft(user)
     await user.click(within(row).getByRole('button', { name: 'Choose slots for CSEN 401' }))
 
     expect(await screen.findByText('This course is not in the draft.')).toBeInTheDocument()
+  })
+})
+
+const tutorial1 = courseSlots.types[1].slots[0]
+const draftWithTutorial = {
+  ...draft,
+  entries: [{ ...draft.entries[0], slots: { lecture: lecture1, tutorial: { ...tutorial1, assignedStudentCount: 4, remainingCapacity: 21 }, lab: null } }],
+}
+// After tutorial group 1 is chosen: it is the chosen one, and group 2 is free (no clash) to change to.
+const slotsWithTutorial = {
+  ...courseSlots,
+  types: [
+    courseSlots.types[0],
+    {
+      type: 'tutorial',
+      assignedSlotId: 't1',
+      slots: [
+        { ...tutorial1, assignedStudentCount: 4, remainingCapacity: 21, assigned: true },
+        { ...courseSlots.types[1].slots[1], clash: null },
+      ],
+    },
+  ],
+}
+
+describe("Req 76 & 77: choose and change a draft course's groups", () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('chooses a free group, updates the courses table, and then offers to change it', async () => {
+    const user = userEvent.setup()
+    let current = courseSlots
+    const choose = vi.fn(() => {
+      current = slotsWithTutorial
+      return response({ draft: draftWithTutorial })
+    })
+    stubApi({ slots: () => response(current), choose })
+    seedSession({ user: coordinator })
+
+    const row = await openDraft(user)
+    await user.click(within(row).getByRole('button', { name: 'Choose slots for CSEN 401' }))
+    const panel = await screen.findByRole('region', { name: 'Slots for CSEN 401 Computer Programming Lab' })
+
+    // The chosen, full and clashing groups can't be chosen.
+    expect(within(panel).queryByRole('button', { name: /Lecture 1$/ })).not.toBeInTheDocument()
+    expect(within(panel).queryByRole('button', { name: /Lecture 2$/ })).not.toBeInTheDocument()
+    expect(within(panel).queryByRole('button', { name: /Tutorial 2$/ })).not.toBeInTheDocument()
+
+    await user.click(within(panel).getByRole('button', { name: 'Choose Tutorial 1' }))
+
+    expect(await within(panel).findByText('CSEN 401 tutorial group 1 chosen.')).toBeInTheDocument()
+    expect(choose).toHaveBeenCalledWith(expect.stringMatching(/\/advising-schedule-drafts\/d1\/courses\/o1\/slots\/tutorial$/), { slotId: 't1' })
+    expect(within(screen.getByRole('row', { name: /^CSEN 401/ })).getByText('Tutorial 1 · Mon 10:15-11:45 · C7.01')).toBeInTheDocument()
+    expect(await within(panel).findByRole('button', { name: 'Change to Tutorial 2' })).toBeInTheDocument()
+  })
+
+  it("shows the server's refusal, for example when someone else took the last seat", async () => {
+    const user = userEvent.setup()
+    stubApi({ choose: () => response('CSEN 401 tutorial group 1 has 0 seats left, but 1 is needed.', 409) })
+    seedSession({ user: coordinator })
+
+    const row = await openDraft(user)
+    await user.click(within(row).getByRole('button', { name: 'Choose slots for CSEN 401' }))
+    const panel = await screen.findByRole('region', { name: 'Slots for CSEN 401 Computer Programming Lab' })
+    await user.click(within(panel).getByRole('button', { name: 'Choose Tutorial 1' }))
+
+    expect(await within(panel).findByText('CSEN 401 tutorial group 1 has 0 seats left, but 1 is needed.')).toBeInTheDocument()
+    expect(within(screen.getByRole('row', { name: /^CSEN 401/ })).getByText('Tutorial: not chosen')).toBeInTheDocument()
   })
 })

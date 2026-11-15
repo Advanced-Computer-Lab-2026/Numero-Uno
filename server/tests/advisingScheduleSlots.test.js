@@ -4,7 +4,9 @@ setTestEnv();
 
 const AdvisingScheduleDraft = require('../models/AdvisingScheduleDraft');
 const CourseOffering = require('../models/CourseOffering');
-const { as, makeScene } = require('./helpers/advisingScheduleScene');
+const User = require('../models/User');
+const { ROLES } = require('../constants/roles');
+const { as, makeScene, seatsTaken } = require('./helpers/advisingScheduleScene');
 
 beforeAll(connect);
 beforeEach(clear);
@@ -86,5 +88,119 @@ describe("Req 75: view a draft course's lecture, tutorial and lab groups", () =>
     expect((await as(student).get(path)).status).toBe(403);
     expect((await as(admin).get(path)).status).toBe(403);
     expect((await as(null).get(path)).status).toBe(401);
+  });
+});
+
+describe("Req 76 & 77: choose and change a draft course's groups", () => {
+  const choose = (user, draft, offering, type, slot) =>
+    as(user).put(`${base(draft)}/courses/${offering.id}/slots/${type}`, { slotId: slot?.id ?? slot });
+
+  it('chooses a group: the draft records it and the group gives up one seat', async () => {
+    const { coordinator, draft, programming, slotOf } = await makeScene();
+    const lecture = slotOf(programming, 'lecture', 1);
+
+    const res = await choose(coordinator, draft, programming, 'lecture', lecture);
+
+    expect(res.status).toBe(200);
+    const [entry] = res.body.data.draft.entries;
+    expect(entry.slots).toMatchObject({ lecture: { id: lecture.id, groupNumber: 1, remainingCapacity: 29 }, tutorial: null, lab: null });
+    expect(await seatsTaken(programming._id, lecture._id)).toBe(1);
+    const saved = await AdvisingScheduleDraft.findById(draft._id);
+    expect(String(saved.entries[0].lectureSlot)).toBe(lecture.id);
+    expect(String(saved.updatedBy)).toBe(coordinator.id);
+  });
+
+  it('changes a group: the new one takes a seat and the old one gets its seat back', async () => {
+    const { advisor, draft, programming, slotOf } = await makeScene();
+    const [first, second] = [slotOf(programming, 'tutorial', 1), slotOf(programming, 'tutorial', 2)];
+    expect((await choose(advisor, draft, programming, 'tutorial', first)).status).toBe(200);
+
+    const res = await choose(advisor, draft, programming, 'tutorial', second);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.draft.entries[0].slots.tutorial).toMatchObject({ id: second.id, groupNumber: 2 });
+    expect(await seatsTaken(programming._id, first._id)).toBe(0);
+    expect(await seatsTaken(programming._id, second._id)).toBe(1);
+
+    // Choosing the group that is already chosen changes nothing.
+    expect((await choose(advisor, draft, programming, 'tutorial', second)).status).toBe(200);
+    expect(await seatsTaken(programming._id, second._id)).toBe(1);
+  });
+
+  it('refuses a group that overlaps another chosen slot, and changes no seats', async () => {
+    const { coordinator, draft, programming, languages, slotOf } = await makeScene();
+    expect((await choose(coordinator, draft, languages, 'lecture', slotOf(languages, 'lecture', 1))).status).toBe(200);
+    const clashing = slotOf(programming, 'lecture', 1);
+
+    const res = await choose(coordinator, draft, programming, 'lecture', clashing);
+
+    expect(res.status).toBe(409);
+    expect(res.body.error).toBe(
+      'CSEN 401 lecture group 1 (Saturday 08:30-10:00) clashes with CSEN 403 lecture group 1 (Saturday 08:30-10:00).',
+    );
+    expect(await seatsTaken(programming._id, clashing._id)).toBe(0);
+    expect((await AdvisingScheduleDraft.findById(draft._id)).entries[0].lectureSlot).toBeNull();
+  });
+
+  it('refuses a full group', async () => {
+    const { coordinator, draft, programming, slotOf } = await makeScene();
+
+    const res = await choose(coordinator, draft, programming, 'lecture', slotOf(programming, 'lecture', 2));
+
+    expect(res.status).toBe(409);
+    expect(res.body.error).toBe('CSEN 401 lecture group 2 has 0 seats left, but 1 is needed.');
+    expect((await AdvisingScheduleDraft.findById(draft._id)).entries[0].lectureSlot).toBeNull();
+  });
+
+  it('gives the last seat to only one of two students chosen at the same moment', async () => {
+    const { coordinator, advisor, draft, programming, term, slotOf } = await makeScene();
+    const lastSeat = slotOf(programming, 'lecture', 2); // capacity 1
+    await CourseOffering.updateOne({ _id: programming._id, 'slots._id': lastSeat._id }, { $set: { 'slots.$.assignedStudentCount': 0 } });
+    const other = await User.create({
+      fullName: 'Mariam Khaled', email: 'mariam@student.guc.edu.eg', password: 'Correct-Horse-1', role: ROLES.ADVISING_STUDENT,
+      studentId: '58-1002', major: 'CS', currentSemester: 4,
+    });
+    const otherDraft = await AdvisingScheduleDraft.create({
+      student: other._id, academicTerm: term._id, entries: [{ offering: programming._id }], createdBy: advisor._id, updatedBy: advisor._id,
+    });
+
+    const results = await Promise.all([
+      choose(coordinator, draft, programming, 'lecture', lastSeat),
+      choose(advisor, otherDraft, programming, 'lecture', lastSeat),
+    ]);
+
+    expect(results.map((res) => res.status).sort()).toEqual([200, 409]);
+    expect(results.find((res) => res.status === 409).body.error).toBe('CSEN 401 lecture group 2 has 0 seats left, but 1 is needed.');
+    expect(await seatsTaken(programming._id, lastSeat._id)).toBe(1);
+    expect(await AdvisingScheduleDraft.countDocuments({ 'entries.lectureSlot': lastSeat._id })).toBe(1);
+  });
+
+  it('checks the slot type, the group, the offering and the course', async () => {
+    const { coordinator, draft, programming, languages, slotOf } = await makeScene();
+    const tutorial = slotOf(programming, 'tutorial', 1);
+
+    expect((await choose(coordinator, draft, programming, 'seminar', tutorial)).status).toBe(400);
+    expect((await choose(coordinator, draft, programming, 'lecture', 'not-an-id')).status).toBe(400);
+    const wrongType = await choose(coordinator, draft, programming, 'lecture', tutorial);
+    expect(wrongType.status).toBe(400);
+    expect(wrongType.body.error).toBe("Choose one of CSEN 401's lecture groups.");
+    expect((await choose(coordinator, draft, programming, 'lab', slotOf(languages, 'lab', 1))).status).toBe(400);
+
+    await CourseOffering.updateOne({ _id: languages._id }, { $set: { published: false } });
+    const unpublished = await choose(coordinator, draft, languages, 'lab', slotOf(languages, 'lab', 1));
+    expect(unpublished.status).toBe(409);
+    expect(unpublished.body.error).toBe("The CSEN 403 offering isn't published, so its groups can't be chosen.");
+
+    await AdvisingScheduleDraft.updateOne({ _id: draft._id }, { $pull: { entries: { offering: languages._id } } });
+    expect((await choose(coordinator, draft, languages, 'lab', slotOf(languages, 'lab', 1))).status).toBe(404);
+  });
+
+  it('is only for Advisors and Coordinators', async () => {
+    const { admin, student, draft, programming, slotOf } = await makeScene();
+    const lecture = slotOf(programming, 'lecture', 1);
+
+    expect((await choose(student, draft, programming, 'lecture', lecture)).status).toBe(403);
+    expect((await choose(admin, draft, programming, 'lecture', lecture)).status).toBe(403);
+    expect(await seatsTaken(programming._id, lecture._id)).toBe(0);
   });
 });

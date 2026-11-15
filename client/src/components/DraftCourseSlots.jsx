@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { getDraftCourseSlots } from '../api/advisingScheduleDraftApi'
+import { chooseDraftCourseSlot, getDraftCourseSlots } from '../api/advisingScheduleDraftApi'
 import Alert from './ui/Alert'
 import Button from './ui/Button'
 
@@ -15,12 +15,19 @@ function slotState(slot) {
   return 'Available'
 }
 
-// Req 75: one draft course's lecture, tutorial and lab groups, each with its day, time, room and remaining
-// seats. Give it a `key` of the course's offering id so it reloads when another course is opened.
-function DraftCourseSlots({ token, draftId, offeringId, onClose, onSessionExpired }) {
+// Req 75-77: one draft course's lecture, tutorial and lab groups, each with its day, time, room and remaining
+// seats; while the schedule is a draft, a free group can be chosen, or replace the chosen one. The server checks
+// clashes and seats again, so a refusal (someone took the last seat meanwhile) is shown here as it comes.
+// Give it a `key` of the course's offering id so it reloads when another course is opened.
+function DraftCourseSlots({ token, draftId, offeringId, editable, onChanged, onClose, onSessionExpired }) {
   const [data, setData] = useState({ phase: 'loading' })
+  const [reload, setReload] = useState(0)
+  const [busySlot, setBusySlot] = useState(null)
+  // { tone, message } after choosing a group, or null.
+  const [notice, setNotice] = useState(null)
   const titleId = useId()
   const sectionRef = useRef(null)
+  const noticeRef = useRef(null)
 
   useEffect(() => {
     let cancelled = false
@@ -36,11 +43,36 @@ function DraftCourseSlots({ token, draftId, offeringId, onClose, onSessionExpire
     return () => {
       cancelled = true
     }
-  }, [token, draftId, offeringId, onSessionExpired])
+  }, [token, draftId, offeringId, onSessionExpired, reload])
 
   useEffect(() => {
     if (data.phase !== 'loading') sectionRef.current?.focus()
   }, [data.phase])
+
+  useEffect(() => {
+    if (notice) noticeRef.current?.focus()
+  }, [notice])
+
+  const choose = async (type, slot) => {
+    setBusySlot(slot.id)
+    setNotice(null)
+    try {
+      const { draft } = await chooseDraftCourseSlot(token, draftId, offeringId, type, slot.id)
+      onChanged(draft)
+      setNotice({ tone: 'success', message: `${data.course.code} ${type} group ${slot.groupNumber} chosen.` })
+    } catch (error) {
+      if (error.status === 401) {
+        onSessionExpired(error.message)
+        return
+      }
+      setNotice({ tone: 'error', message: error.message })
+    } finally {
+      setBusySlot(null)
+      setReload((value) => value + 1)
+    }
+  }
+
+  const canChoose = (slot) => editable && data.offering.published && !slot.assigned && !slot.full && !slot.clash
 
   return (
     <section className="draft-slots" aria-labelledby={titleId} tabIndex={-1} ref={sectionRef}>
@@ -50,14 +82,22 @@ function DraftCourseSlots({ token, draftId, offeringId, onClose, onSessionExpire
           Close
         </Button>
       </div>
+      {notice && (
+        <Alert tone={notice.tone} ref={noticeRef}>
+          {notice.message}
+        </Alert>
+      )}
       {data.phase === 'loading' && <p>Loading the lecture, tutorial and lab groups…</p>}
       {data.phase === 'error' && <Alert tone="error">{data.message}</Alert>}
       {data.phase === 'loaded' && !data.offering.published && (
         <Alert tone="warning">This offering isn&apos;t published, so its groups can&apos;t be chosen.</Alert>
       )}
+      {data.phase === 'loaded' && !editable && (
+        <p className="field-hint">This schedule is no longer a draft, so its groups can&apos;t be changed here.</p>
+      )}
       {data.phase === 'loaded' && data.types.length === 0 && <p>This course has no lecture, tutorial or lab groups yet.</p>}
       {data.phase === 'loaded' &&
-        data.types.map(({ type, slots }) => (
+        data.types.map(({ type, assignedSlotId, slots }) => (
           <div key={type} className="draft-slot-type">
             <h4>{TYPE_LABELS[type]}</h4>
             <div className="account-table-wrap">
@@ -70,23 +110,40 @@ function DraftCourseSlots({ token, draftId, offeringId, onClose, onSessionExpire
                     <th>Room</th>
                     <th>Seats left</th>
                     <th>Status</th>
+                    <th>
+                      <span className="visually-hidden">Action</span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
-                  {slots.map((slot) => (
-                    <tr key={slot.id} className={slot.assigned ? 'draft-slot-chosen' : undefined}>
-                      <th scope="row">
-                        {TYPE_LABELS[type]} {slot.groupNumber}
-                      </th>
-                      <td>{slot.day}</td>
-                      <td className="nowrap">
-                        {slot.startTime}-{slot.endTime}
-                      </td>
-                      <td>{slot.room}</td>
-                      <td>{seatsLeft(slot)}</td>
-                      <td>{slotState(slot)}</td>
-                    </tr>
-                  ))}
+                  {slots.map((slot) => {
+                    const name = `${TYPE_LABELS[type]} ${slot.groupNumber}`
+                    return (
+                      <tr key={slot.id} className={slot.assigned ? 'draft-slot-chosen' : undefined}>
+                        <th scope="row">{name}</th>
+                        <td>{slot.day}</td>
+                        <td className="nowrap">
+                          {slot.startTime}-{slot.endTime}
+                        </td>
+                        <td>{slot.room}</td>
+                        <td>{seatsLeft(slot)}</td>
+                        <td>{slotState(slot)}</td>
+                        <td className="account-table-action">
+                          {canChoose(slot) && (
+                            <Button
+                              size="sm"
+                              loading={busySlot === slot.id}
+                              disabled={busySlot !== null}
+                              onClick={() => choose(type, slot)}
+                              aria-label={`${assignedSlotId ? 'Change to' : 'Choose'} ${name}`}
+                            >
+                              {assignedSlotId ? 'Change to this' : 'Choose'}
+                            </Button>
+                          )}
+                        </td>
+                      </tr>
+                    )
+                  })}
                 </tbody>
               </table>
             </div>

@@ -4,4 +4,10 @@ const { ok } = require('../utils/response');
 // Req 75
 const courseSlots = async (req, res) => ok(res, await service.getCourseSlots(req.params.id, req.params.offeringId));
 
-module.exports = { courseSlots };
+// Req 76 & 77
+const setSlot = async (req, res) => {
+  const { id, offeringId, type } = req.params;
+  return ok(res, { draft: await service.setCourseSlot(id, offeringId, type, req.body?.slotId, req.user) });
+};
+
+module.exports = { courseSlots, setSlot };

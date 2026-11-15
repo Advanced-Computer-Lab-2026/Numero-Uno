@@ -16,3 +16,7 @@ export const saveAdvisingScheduleDraft = (token, id) =>
 // Req 75: a draft course's lecture, tutorial and lab groups with remaining seats.
 export const getDraftCourseSlots = (token, id, offeringId) =>
   request(`${BASE}/${encodeURIComponent(id)}/courses/${encodeURIComponent(offeringId)}/slots`, { token })
+
+// Req 76 & 77: choose or change a draft course's lecture, tutorial or lab group. Resolves with { draft }.
+export const chooseDraftCourseSlot = (token, id, offeringId, type, slotId) =>
+  request(`${BASE}/${encodeURIComponent(id)}/courses/${encodeURIComponent(offeringId)}/slots/${encodeURIComponent(type)}`, { method: 'PUT', token, body: { slotId } })

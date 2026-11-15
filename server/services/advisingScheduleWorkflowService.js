@@ -3,8 +3,9 @@ const AdvisingScheduleDraft = require('../models/AdvisingScheduleDraft');
 const AppError = require('../utils/AppError');
 const { SLOT_TYPES } = require('../utils/offeringRules');
 const { timesOverlap } = require('../utils/templateRules');
-const { entryOfferingId, slotDto, describeSlot } = require('../utils/advisingScheduleRules');
-const { SLOT_FIELDS } = require('./seatService');
+const { assertEditable, entryOfferingId, slotDto, describeSlot } = require('../utils/advisingScheduleRules');
+const { SLOT_FIELDS, applySlotDeltas } = require('./seatService');
+const { getDraft } = require('./advisingScheduleDraftService');
 
 // Req 75-81 on an advising student's schedule draft (Req 62, Ziad Khaled's draft service): choosing each course's
 // lecture, tutorial and lab group, then marking the schedule ready for the student's review and processing it.
@@ -13,6 +14,18 @@ const DRAFT_NOT_FOUND = 'Schedule draft not found.';
 const COURSE_NOT_IN_DRAFT = 'This course is not in the draft.';
 
 const isId = (value) => mongoose.isObjectIdOrHexString(value);
+
+// Every change to a draft and its seats is one transaction: the seat counts and the draft are saved together or
+// not at all. Two edits of the same draft at once are retried by MongoDB one after the other; a draft saved by
+// someone else in between (optimistic concurrency) is reported instead of overwritten.
+async function inTransaction(work) {
+  try {
+    await mongoose.connection.transaction(work);
+  } catch (error) {
+    if (error.name === 'VersionError') throw new AppError(409, 'This schedule changed while saving. Reload and try again.');
+    throw error;
+  }
+}
 
 const DRAFT_POPULATE = {
   path: 'entries.offering',
@@ -85,4 +98,44 @@ async function getCourseSlots(id, offeringId) {
   };
 }
 
-module.exports = { getCourseSlots };
+// Req 76 & 77: choose a course's lecture, tutorial or lab group, or change it to another one. The new group must
+// be of that type in the course's published offering and must not overlap any other chosen slot; it takes one of
+// its seats (refused when none is left, so the last seat can't be given twice) and the old group gets its seat
+// back. Choosing the group that is already chosen changes nothing.
+async function setCourseSlot(id, offeringId, type, slotId, staff) {
+  if (!SLOT_TYPES.includes(type)) throw new AppError(400, 'Slot type must be lecture, tutorial or lab.');
+  if (!isId(slotId)) throw new AppError(400, 'Choose a group.');
+
+  await inTransaction(async (session) => {
+    const draft = await loadDraft(id, session);
+    assertEditable(draft);
+    const entry = findEntry(draft, offeringId);
+    const { offering } = entry;
+    const { code } = offering.course;
+    if (!offering.published) throw new AppError(409, `The ${code} offering isn't published, so its groups can't be chosen.`);
+
+    const slot = offering.slots.id(slotId);
+    if (!slot || slot.type !== type) throw new AppError(400, `Choose one of ${code}'s ${type} groups.`);
+
+    const field = SLOT_FIELDS[type];
+    const current = entry[field] ? String(entry[field]) : null;
+    if (current === slot.id) return;
+
+    const clash = clashWith(slot, chosenSlots(draft, { offeringId: offering.id, type }));
+    if (clash) {
+      throw new AppError(409, `${describeSlot(code, slot)} clashes with ${describeSlot(clash.code, clash.slot)}.`);
+    }
+
+    const deltas = new Map([[`${offering.id}:${slot.id}`, 1]]);
+    if (current) deltas.set(`${offering.id}:${current}`, -1);
+    await applySlotDeltas(deltas, session);
+
+    entry[field] = slot._id;
+    draft.updatedBy = staff._id;
+    await draft.save({ session });
+  });
+
+  return getDraft(id);
+}
+
+module.exports = { getCourseSlots, setCourseSlot };
