@@ -669,5 +669,9 @@ module.exports = {
   assignStudents,
   getStudentSchedule,
   getRegisteredCourses,
-  getEligibleSwapGroups
+  getEligibleSwapGroups,
+  // Shared with swapRequestService (Req 35-39), so a swap sees the same group, schedule and courses as Req 31-34.
+  SCHEDULE_POPULATE,
+  describeTemplate,
+  currentTemplateOf,
 };
