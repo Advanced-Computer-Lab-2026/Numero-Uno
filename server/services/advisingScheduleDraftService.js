@@ -29,6 +29,7 @@ async function resolveId(id, staff) {
     const [created]=await Draft.create([{_id:legacy._id,student:legacy.student,academicTerm:legacy.academicTerm,
       courses:offerings.map(o=>({course:o.course,offering:o._id,slots:[]})),
       history:[{actor:staff._id,event:'Imported existing course draft',note:'Original legacy record retained.'}]}],{session});
+    await User.updateOne({_id:legacy.student},{$set:{scheduleStatus:'Draft',blockingStep:'Advisor review'}},{session});
     canonicalId=created.id;
   });
   return canonicalId;

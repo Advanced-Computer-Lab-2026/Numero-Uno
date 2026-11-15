@@ -220,6 +220,7 @@ it('main course-draft API and extra-hours settlement share one schedule and cann
 });
 it('imports an existing main draft once while retaining its original record and prevents a second independent draft', async () => {
   const s=await scene(); await Draft.deleteMany();
+  await User.updateOne({_id:s.student._id},{$set:{scheduleStatus:'Processed'}});
   const Legacy=require('../models/AdvisingScheduleDraft');
   const legacy=await Legacy.create({student:s.student._id,academicTerm:s.term._id,createdBy:s.advisor._id,updatedBy:s.advisor._id,entries:[{offering:s.offerings[0]._id}]});
   const url=`/api/advising-schedule-drafts/${legacy.id}`;
@@ -229,6 +230,7 @@ it('imports an existing main draft once while retaining its original record and 
   expect((await get(s.coordinator,`${base}/${legacy.id}`)).body.data.draft.selectedHours).toBe(7);
   expect((await get(s.advisor,url)).status).toBe(200);
   expect(await Draft.countDocuments()).toBe(1);expect(await Legacy.countDocuments()).toBe(1);
+  expect((await User.findById(s.student._id)).scheduleStatus).toBe('Draft');
   expect((await post(s.advisor,base,{student:s.student.id,academicTerm:s.term.id})).status).toBe(409);
 });
 it('does not silently overwrite two pre-existing draft versions with different selections', async () => {
