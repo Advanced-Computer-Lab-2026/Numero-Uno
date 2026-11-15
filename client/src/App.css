@@ -796,6 +796,40 @@
   }
 }
 
+/* --- Draft course slots (Req 75-78) --- */
+
+.draft-chosen-slots {
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 2px;
+  font-size: 13px;
+}
+
+.draft-slots {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-muted);
+}
+
+.draft-slots:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.draft-slot-type h4 {
+  margin: 0 0 8px;
+}
+
+.draft-slot-chosen {
+  background: var(--accent-bg);
+}
+
 /* --- Course catalogue (Req 19) --- */
 
 /* The catalogue table needs more room than the usual data card. (Three classes, so it wins over .card-wide.) */

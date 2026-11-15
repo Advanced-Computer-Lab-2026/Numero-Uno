@@ -9,12 +9,23 @@ import {
 } from '../api/advisingScheduleDraftApi'
 import { getStudentPreferences } from '../api/schedulingPreferenceApi'
 import { labelOf, describePreference } from '../utils/preferenceTypes'
+import { slotText } from '../utils/templateRules'
+import DraftCourseSlots from '../components/DraftCourseSlots'
 import Alert from '../components/ui/Alert'
 import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
 import SelectField from '../components/ui/SelectField'
 
 const dateTime = (value) => value ? new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : ''
+
+const TYPE_LABELS = { lecture: 'Lecture', tutorial: 'Tutorial', lab: 'Lab' }
+
+// Req 75-78: the lecture, tutorial and lab group chosen for a draft course, or which ones are still missing.
+function ChosenSlots({ entry }) {
+  const types = entry.offering.slotTypes ?? []
+  if (types.length === 0) return <p className="field-hint">No groups offered yet.</p>
+  return <ul className="draft-chosen-slots">{types.map((type) => <li key={type}>{entry.slots?.[type] ? slotText(entry.slots[type]) : `${TYPE_LABELS[type]}: not chosen`}</li>)}</ul>
+}
 
 function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
   const [context, setContext] = useState({ status: 'loading' })
@@ -25,6 +36,8 @@ function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
   const [preferences, setPreferences] = useState(null)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState(null)
+  // Req 75: the course (offering id) whose slots are open, or null.
+  const [slotsFor, setSlotsFor] = useState(null)
   const headingRef = useRef(null)
   const noticeRef = useRef(null)
 
@@ -94,6 +107,9 @@ function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
     }
   }
 
+  // Closes by itself when that course leaves the draft or another draft is opened.
+  const slotsEntry = draft?.entries.find((entry) => entry.offering.id === slotsFor) ?? null
+
   const studentOptions = context.status === 'loaded' ? context.students.map((student) => ({ value: student.id, label: `${student.fullName} (${student.studentId || student.email})` })) : []
   const termOptions = context.status === 'loaded' ? context.terms.map((term) => ({ value: term.id, label: term.label })) : []
   return <main className="page page-top stacked-page"><Card wide>
@@ -137,7 +153,9 @@ function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
       </section>
       <section className="records-section" aria-labelledby="draft-courses-heading">
         <h3 id="draft-courses-heading">Courses in draft</h3>
-        {draft.entries.length === 0 ? <p>No courses selected yet.</p> : <div className="account-table-wrap"><table className="account-table"><thead><tr><th>Code</th><th>Course</th><th>Hours</th><th>Type</th><th>Action</th></tr></thead><tbody>{draft.entries.map((entry) => <tr key={entry.offering.id}><th scope="row">{entry.offering.course.code}</th><td>{entry.offering.course.name}</td><td>{entry.offering.course.creditHours}</td><td>{entry.mandatory ? 'Mandatory' : 'Elective / other'}</td><td>{entry.mandatory ? 'Required course' : <Button size="sm" variant="destructive" disabled={busy} onClick={() => mutate(() => removeDraftCourse(token, draft.id, entry.offering.id), `${entry.offering.course.code} removed from draft.`)}>Remove</Button>}</td></tr>)}</tbody></table></div>}
+        {draft.entries.length === 0 ? <p>No courses selected yet.</p> : <div className="account-table-wrap"><table className="account-table"><thead><tr><th>Code</th><th>Course</th><th>Hours</th><th>Type</th><th>Slots</th><th>Action</th></tr></thead><tbody>{draft.entries.map((entry) => <tr key={entry.offering.id}><th scope="row">{entry.offering.course.code}</th><td>{entry.offering.course.name}</td><td>{entry.offering.course.creditHours}</td><td>{entry.mandatory ? 'Mandatory' : 'Elective / other'}</td><td><ChosenSlots entry={entry} /><Button size="sm" variant="secondary" onClick={() => setSlotsFor(entry.offering.id)} aria-label={`Choose slots for ${entry.offering.course.code}`}>Choose slots</Button></td><td>{entry.mandatory ? 'Required course' : <Button size="sm" variant="destructive" disabled={busy} onClick={() => mutate(() => removeDraftCourse(token, draft.id, entry.offering.id), `${entry.offering.course.code} removed from draft.`)}>Remove</Button>}</td></tr>)}</tbody></table></div>}
+        {/* Req 75: the chosen course's lecture, tutorial and lab groups */}
+        {slotsEntry && <DraftCourseSlots key={slotsEntry.offering.id} token={token} draftId={draft.id} offeringId={slotsEntry.offering.id} onClose={() => setSlotsFor(null)} onSessionExpired={onSessionExpired} />}
       </section>
     </Card>
     <Card wide>

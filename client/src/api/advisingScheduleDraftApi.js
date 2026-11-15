@@ -12,3 +12,7 @@ export const removeDraftCourse = (token, id, offeringId) =>
   request(`${BASE}/${encodeURIComponent(id)}/courses/${encodeURIComponent(offeringId)}`, { method: 'DELETE', token })
 export const saveAdvisingScheduleDraft = (token, id) =>
   request(`${BASE}/${encodeURIComponent(id)}/save`, { method: 'PATCH', token, body: {} })
+
+// Req 75: a draft course's lecture, tutorial and lab groups with remaining seats.
+export const getDraftCourseSlots = (token, id, offeringId) =>
+  request(`${BASE}/${encodeURIComponent(id)}/courses/${encodeURIComponent(offeringId)}/slots`, { token })

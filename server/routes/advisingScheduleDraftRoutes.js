@@ -1,5 +1,6 @@
 const express = require('express');
 const controller = require('../controllers/advisingScheduleDraftController');
+const workflow = require('../controllers/advisingScheduleWorkflowController');
 const { authenticate, authorize } = require('../middleware/auth');
 const { ROLES } = require('../constants/roles');
 
@@ -12,4 +13,6 @@ router.get('/:id/eligible-courses', controller.eligible);
 router.post('/:id/courses', controller.add);
 router.delete('/:id/courses/:offeringId', controller.remove);
 router.patch('/:id/save', controller.save);
+// Req 75: a course's lecture, tutorial and lab groups with remaining seats.
+router.get('/:id/courses/:offeringId/slots', workflow.courseSlots);
 module.exports = router;

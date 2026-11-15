@@ -1,11 +1,15 @@
 const mongoose = require('mongoose');
 
 // Req 62, 71, 72 and 74: one editable advising schedule per student and academic term.
-// Slots are intentionally absent: Req 75-78 own their selection and capacity workflow.
+// Req 75-78: each course's chosen lecture, tutorial and lab group (a slot of its offering, or null when not
+// chosen yet), named like a schedule template's entries. Every chosen slot holds one of its seats.
 const entrySchema = new mongoose.Schema(
   {
     offering: { type: mongoose.Schema.Types.ObjectId, ref: 'CourseOffering', required: true },
     mandatory: { type: Boolean, default: false },
+    lectureSlot: { type: mongoose.Schema.Types.ObjectId, default: null },
+    tutorialSlot: { type: mongoose.Schema.Types.ObjectId, default: null },
+    labSlot: { type: mongoose.Schema.Types.ObjectId, default: null },
   },
   { _id: false },
 );

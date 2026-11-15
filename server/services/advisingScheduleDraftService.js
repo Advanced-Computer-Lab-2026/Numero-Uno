@@ -9,6 +9,9 @@ const { getStudentPreferences } = require('./schedulingPreferenceService');
 const AppError = require('../utils/AppError');
 const { ROLES } = require('../constants/roles');
 const { termLabel } = require('../utils/termRules');
+const { SLOT_TYPES } = require('../utils/offeringRules');
+const { slotDto } = require('../utils/advisingScheduleRules');
+const { SLOT_FIELDS } = require('./seatService');
 
 const standardHoursForSemester = (semester) => {
   if (semester >= 3 && semester <= 4) return 34;
@@ -44,7 +47,15 @@ const offeringDto = (offering) => ({
   id: offering.id,
   course: courseDto(offering.course),
   remainingSlots: offering.slots.reduce((total, slot) => total + Math.max(0, slot.maxCapacity - slot.assignedStudentCount), 0),
+  // Req 75-78: the slot types the course needs a group of.
+  slotTypes: SLOT_TYPES.filter((type) => offering.slots.some((slot) => slot.type === type)),
 });
+
+// Req 75-78: the lecture, tutorial and lab group chosen for a draft course (null when not chosen yet).
+const chosenSlotsDto = (entry) =>
+  Object.fromEntries(
+    SLOT_TYPES.map((type) => [type, (entry[SLOT_FIELDS[type]] && slotDto(entry.offering.slots.id(entry[SLOT_FIELDS[type]]))) || null]),
+  );
 
 async function findDraft(id) {
   if (!isId(id)) throw new AppError(404, 'Schedule draft not found.');
@@ -74,7 +85,7 @@ async function draftDto(draft) {
     },
     term: { id: draft.academicTerm.id, label: termLabel(draft.academicTerm), season: draft.academicTerm.season, academicYear: draft.academicTerm.academicYear },
     preferences: preferenceDto(preference),
-    entries: entries.map((entry) => ({ offering: offeringDto(entry.offering), mandatory: entry.mandatory })),
+    entries: entries.map((entry) => ({ offering: offeringDto(entry.offering), mandatory: entry.mandatory, slots: chosenSlotsDto(entry) })),
     updatedAt: draft.updatedAt,
   };
 }
