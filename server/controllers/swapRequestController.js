@@ -19,4 +19,14 @@ async function complete(req, res) {
   return ok(res, { swap: await service.completeRequest(req.user, req.params.id) });
 }
 
-module.exports = { submit, listCompletable, complete };
+// Req 38: resolves with { submitted: [...], completed: [...] }.
+async function listMine(req, res) {
+  return ok(res, await service.listOwnRequests(req.user));
+}
+
+// Req 39: resolves with { request } (now Withdrawn).
+async function withdraw(req, res) {
+  return ok(res, { request: await service.withdrawRequest(req.user, req.params.id) });
+}
+
+module.exports = { submit, listCompletable, complete, listMine, withdraw };

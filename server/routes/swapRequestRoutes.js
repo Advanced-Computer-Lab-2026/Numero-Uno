@@ -10,6 +10,8 @@ router.use(authenticate, authorize(ROLES.NORMAL_STUDENT));
 
 router.post('/', controller.submit); // Req 35
 router.get('/open', controller.listCompletable); // Req 36
+router.get('/mine', controller.listMine); // Req 38
 router.post('/:id/complete', controller.complete); // Req 37
+router.post('/:id/withdraw', controller.withdraw); // Req 39
 
 module.exports = router;

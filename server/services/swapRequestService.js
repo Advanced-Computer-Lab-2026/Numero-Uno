@@ -60,6 +60,17 @@ const ownRequestDto = (request) => ({
   closedAt: request.closedAt,
 });
 
+// Req 38: a request someone else made that the signed-in student completed. `tookGroup` is the requester's
+// group they moved into; `leftGroup` the one they gave up. The requester is not identified here either.
+const completedByMeDto = (request) => ({
+  id: request.id,
+  status: request.status,
+  term: request.academicTerm?.season ? termLabel(request.academicTerm) : null,
+  tookGroup: groupDto(request.currentTemplate),
+  leftGroup: groupDto(request.completedTemplate),
+  completedAt: request.completedAt,
+});
+
 // Req 36: an open request as a student who could complete it sees it. The requester's identity (name, email,
 // student ID, user id) is never included: only their group, its complete schedule and the groups they want.
 const openRequestDto = (request) => ({
@@ -355,4 +366,57 @@ async function completeRequest(user, requestId) {
   };
 }
 
-module.exports = { submitRequest, listCompletableRequests, completeRequest, expireOverdue };
+// ---------------------------------------------------------------------------------------------------------
+// Req 38 & 39: the student's own requests
+// ---------------------------------------------------------------------------------------------------------
+
+// Req 38: the requests the student submitted (any status, newest first, each with its group details) and those
+// of other students they completed (newest first). Only ever the signed-in student's: the query names them.
+async function listOwnRequests(user) {
+  await expireOverdue();
+  const [submitted, completed] = await Promise.all([
+    SwapRequest.find({ requester: user._id }).populate(REQUEST_POPULATE).sort({ createdAt: -1, _id: -1 }),
+    SwapRequest.find({ completedBy: user._id, status: SWAP_STATUS.COMPLETED })
+      .populate([
+        { path: 'academicTerm', select: 'season academicYear' },
+        { path: 'currentTemplate', select: 'major semester studyGroup' },
+        { path: 'completedTemplate', select: 'major semester studyGroup' },
+      ])
+      .sort({ completedAt: -1, _id: -1 }),
+  ]);
+  return { submitted: submitted.map(ownRequestDto), completed: completed.map(completedByMeDto) };
+}
+
+const CANNOT_WITHDRAW = Object.freeze({
+  [SWAP_STATUS.COMPLETED]: 'This request has already been completed, so it can no longer be withdrawn.',
+  [SWAP_STATUS.WITHDRAWN]: 'This request has already been withdrawn.',
+  [SWAP_STATUS.EXPIRED]: 'This request has expired, so it can no longer be withdrawn.',
+});
+
+// Req 39: withdraw one of the student's own open requests. One conditional write: it only matches the student's
+// own request while it is still Open, so it can't race a completion (Req 37) into a half state; whichever writes
+// first wins and the other is refused. Another student's request answers exactly like one that doesn't exist.
+async function withdrawRequest(user, requestId) {
+  if (!isId(requestId)) throw new AppError(404, REQUEST_NOT_FOUND);
+  await expireOverdue(); // a request past the swap deadline is Expired, not withdrawable
+
+  const withdrawn = await SwapRequest.findOneAndUpdate(
+    { _id: requestId, requester: user._id, status: SWAP_STATUS.OPEN },
+    { $set: { status: SWAP_STATUS.WITHDRAWN, closedAt: new Date() } },
+    { returnDocument: 'after' },
+  ).populate(REQUEST_POPULATE);
+  if (withdrawn) return ownRequestDto(withdrawn);
+
+  const own = await SwapRequest.findOne({ _id: requestId, requester: user._id }).select('status');
+  if (!own) throw new AppError(404, REQUEST_NOT_FOUND);
+  throw new AppError(409, CANNOT_WITHDRAW[own.status] ?? 'This request can no longer be withdrawn.');
+}
+
+module.exports = {
+  submitRequest,
+  listCompletableRequests,
+  completeRequest,
+  listOwnRequests,
+  withdrawRequest,
+  expireOverdue,
+};
