@@ -135,6 +135,67 @@ async function mutate(user, draftId, action, body = {}) {
   if (action === 'slots') { await workflow.setCourseSlotList(draftId, body.course, body.slots); return get(user, draftId); }
   if (action === 'ready') { await workflow.markReady(draftId, user); return get(user, draftId); }
   if (action === 'process') { await workflow.processSchedule(draftId, user); return get(user, draftId); }
+  // Adding a course only mutates one draft document. Use a version-checked atomic update so local standalone
+  // MongoDB works too; slot reservations and other multi-document workflows still use transactions below.
+  if (action === 'add-course') {
+    const draft = await load(draftId);
+    const ctx = await context(draft.student, draft.academicTerm);
+    editable(draft, ctx);
+    requireId(body.course);
+    const course = ctx.eligible.find((candidate) => candidate.id === body.course);
+    if (!course) throw new AppError(409, 'Course is not eligible or has no published offering.');
+    if (draft.courses.some((entry) => id(entry.course) === body.course)) throw new AppError(409, 'Course is already selected.');
+    if (!ctx.mandatory.has(body.course) && [...ctx.mandatory].some((mandatory) => !draft.courses.some((entry) => id(entry.course) === mandatory))) {
+      throw new AppError(409, 'Select all mandatory courses before other courses.');
+    }
+    if (!ctx.mandatory.has(body.course)) {
+      if (ctx.allowance === null) throw new AppError(409, 'The student profile has no verified credit-hour allowance. Complete the profile before adding non-mandatory courses.');
+      if (selectedHours(draft, ctx) + course.creditHours > Math.min(34, ctx.allowance + ctx.active.reduce((sum, entitlement) => sum + entitlement.hours, 0))) {
+        throw new AppError(409, 'Request and settle extra hours before adding this course.');
+      }
+    }
+    const changed = await Draft.updateOne(
+      { _id: draft._id, __v: draft.__v },
+      { $push: { courses: { course: course._id, offering: ctx.offered.get(course.id)._id, slots: [] } }, $inc: { __v: 1 } },
+    );
+    if (!changed.modifiedCount) throw new AppError(409, 'The draft changed while you were adding this course. Reload it and try again.');
+    await User.updateOne({ _id: draft.student }, { $set: { scheduleStatus: 'Draft', blockingStep: 'Advisor review' } });
+    return get(user, draftId);
+  }
+  // Removing an unscheduled course changes only the draft document. Keep it usable with standalone MongoDB;
+  // removing courses with reserved seats remains transactional so seat counts cannot drift from the draft.
+  if (action === 'remove-course') {
+    const draft = await load(draftId);
+    const ctx = await context(draft.student, draft.academicTerm);
+    editable(draft, ctx);
+    requireId(body.course);
+    const entry = draft.courses.find((candidate) => id(candidate.course) === body.course);
+    if (!entry) throw new AppError(404, 'Selected course not found.');
+    if (ctx.mandatory.has(body.course) || entry.extraRequest) throw new AppError(409, 'Mandatory or settled extra courses require their removal/cancellation flow.');
+    if (entry.slots.length > 0) {
+      await mongoose.connection.transaction(async (session) => {
+        const current = await load(draftId, session);
+        const currentEntry = current.courses.find((candidate) => id(candidate.course) === body.course);
+        if (!currentEntry) throw new AppError(404, 'Selected course not found.');
+        await User.updateOne({ _id: current.student }, { $inc: { __v: 1 } }, { session });
+        const transactionContext = await context(current.student, current.academicTerm, session);
+        editable(current, transactionContext);
+        if (transactionContext.mandatory.has(body.course) || currentEntry.extraRequest) throw new AppError(409, 'Mandatory or settled extra courses require their removal/cancellation flow.');
+        await release(currentEntry, session);
+        current.courses = current.courses.filter((candidate) => id(candidate.course) !== body.course);
+        await current.save({ session });
+        await User.updateOne({ _id: current.student }, { $set: { scheduleStatus: current.status, blockingStep: 'Advisor review' } }, { session });
+      });
+      return get(user, draftId);
+    }
+    const changed = await Draft.updateOne(
+      { _id: draft._id, __v: draft.__v },
+      { $pull: { courses: { course: body.course } }, $inc: { __v: 1 } },
+    );
+    if (!changed.modifiedCount) throw new AppError(409, 'The draft changed while you were removing this course. Reload it and try again.');
+    await User.updateOne({ _id: draft.student }, { $set: { scheduleStatus: 'Draft', blockingStep: 'Advisor review' } });
+    return get(user, draftId);
+  }
   await mongoose.connection.transaction(async (session) => {
     let draft = await load(draftId, session);
     await User.updateOne({ _id: draft.student }, { $inc: { __v: 1 } }, { session });
@@ -145,19 +206,7 @@ async function mutate(user, draftId, action, body = {}) {
       draft.status = 'Draft'; draft.history.push({ actor: user._id, event: 'Reopened', note: reason });
     } else {
       editable(draft, ctx);
-      if (action === 'add-course') {
-        requireId(body.course); const course = ctx.eligible.find((c) => c.id === body.course);
-        if (!course) throw new AppError(409, 'Course is not eligible or has no published offering.');
-        if (draft.courses.some((e) => id(e.course) === body.course)) throw new AppError(409, 'Course is already selected.');
-        if (!ctx.mandatory.has(body.course) && [...ctx.mandatory].some((m) => !draft.courses.some((e) => id(e.course) === m))) throw new AppError(409, 'Select all mandatory courses before other courses.');
-        if (selectedHours(draft, ctx) + course.creditHours > Math.min(34, ctx.allowance + ctx.active.reduce((sum, a) => sum + a.hours, 0))) throw new AppError(409, 'Request and settle extra hours before adding this course.');
-        draft.courses.push({ course: course._id, offering: ctx.offered.get(course.id)._id });
-      } else if (action === 'remove-course') {
-        requireId(body.course); const entry = draft.courses.find((e) => id(e.course) === body.course);
-        if (!entry) throw new AppError(404, 'Selected course not found.');
-        if (ctx.mandatory.has(body.course) || entry.extraRequest) throw new AppError(409, 'Mandatory or settled extra courses require their removal/cancellation flow.');
-        await release(entry, session); draft.courses = draft.courses.filter((e) => id(e.course) !== body.course);
-      } else if (action === 'save') {
+      if (action === 'save') {
         draft.history.push({ actor: user._id, event: 'Draft saved' });
       } else throw new AppError(400, 'Unknown schedule action.');
     }
