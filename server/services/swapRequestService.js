@@ -1,10 +1,14 @@
 const mongoose = require('mongoose');
 const SwapRequest = require('../models/SwapRequest');
 const AcademicTerm = require('../models/AcademicTerm');
+const ScheduleAssignment = require('../models/ScheduleAssignment');
+const ScheduleTemplate = require('../models/ScheduleTemplate');
+const User = require('../models/User');
 const AppError = require('../utils/AppError');
+const { ROLES } = require('../constants/roles');
 const { termLabel } = require('../utils/termRules');
 const { SWAP_STATUS, MAX_DESIRED_GROUPS } = require('../utils/swapRules');
-const { assertBeforeDeadline } = require('./termService');
+const { assertBeforeDeadline, isDeadlinePassed } = require('./termService');
 const schedules = require('./scheduleTemplateService');
 
 // Req 35-39: Normal Students' whole-schedule swap requests. A student's processed schedule is the published
@@ -12,6 +16,10 @@ const schedules = require('./scheduleTemplateService');
 // Every function takes the authenticated user (from the verified token): there is no way to act as another student.
 
 const isId = (value) => mongoose.isObjectIdOrHexString(value);
+const sameId = (a, b) => String(a?._id ?? a) === String(b?._id ?? b);
+
+// A described template's course codes as one comparable value ("exact same course-code set", Req 34, 36, 37).
+const codesOf = (described) => described.courses.map((course) => course.code).sort().join('|');
 
 // ---------------------------------------------------------------------------------------------------------
 // Shapes sent to the client
@@ -51,6 +59,17 @@ const ownRequestDto = (request) => ({
   closedAt: request.closedAt,
 });
 
+// Req 36: an open request as a student who could complete it sees it. The requester's identity (name, email,
+// student ID, user id) is never included: only their group, its complete schedule and the groups they want.
+const openRequestDto = (request) => ({
+  id: request.id,
+  term: request.academicTerm?.season ? termLabel(request.academicTerm) : null,
+  swapDeadline: request.academicTerm?.swapDeadline ?? null,
+  currentGroup: offeredGroupDto(request.currentTemplate),
+  desiredGroups: request.desiredTemplates.map(groupDto).filter(Boolean),
+  createdAt: request.createdAt,
+});
+
 // ---------------------------------------------------------------------------------------------------------
 // Shared checks
 // ---------------------------------------------------------------------------------------------------------
@@ -78,6 +97,66 @@ async function processedScheduleOf(studentId) {
 
 const NO_PROCESSED_SCHEDULE = "You don't have a processed schedule yet, so there is nothing to swap.";
 const ALREADY_OPEN = 'You already have an open swap request. Withdraw it before submitting another.';
+
+const NOT_OPEN = Object.freeze({
+  [SWAP_STATUS.COMPLETED]: 'This request has already been completed by another student.',
+  [SWAP_STATUS.WITHDRAWN]: 'This request was withdrawn by the student who made it.',
+  [SWAP_STATUS.EXPIRED]: 'This request has expired: the swap deadline passed.',
+});
+
+const isActiveNormalStudent = (user) => Boolean(user) && user.role === ROLES.NORMAL_STUDENT && user.isActive;
+
+// Everything Req 36 and Req 37 require of a request and the student who would complete it, checked against the
+// database as it is now (inside the caller's transaction when `session` is given):
+//   - the request is still Open and its term's swap deadline hasn't passed
+//   - the completer isn't the requester, and both are active Normal Students
+//   - both have a processed schedule in the request's term: an assignment to a published template
+//   - the requester is still in the group the request offers, and the completer's group is one it asks for
+//   - both groups have exactly the same course codes
+// Throws an AppError saying what failed; otherwise returns both assignments and templates for the swap itself.
+async function assertCompletable(request, completerId, session = null) {
+  if (request.status !== SWAP_STATUS.OPEN) throw new AppError(409, NOT_OPEN[request.status] ?? 'This request is no longer open.');
+  if (sameId(request.requester, completerId)) throw new AppError(400, "You can't complete your own swap request.");
+
+  const term = await AcademicTerm.findById(request.academicTerm).session(session);
+  if (!term) throw new AppError(409, 'This request no longer stands: its academic term no longer exists.');
+  assertBeforeDeadline(term, 'swap');
+
+  const completer = await User.findById(completerId).session(session);
+  if (!isActiveNormalStudent(completer)) throw new AppError(403, 'Only active Normal Students can complete swap requests.');
+  const requester = await User.findById(request.requester).session(session);
+  if (!isActiveNormalStudent(requester)) {
+    throw new AppError(409, 'This request no longer stands: the student who made it can no longer swap.');
+  }
+
+  const completerAssignment = await ScheduleAssignment.findOne({ student: completer._id, academicTerm: term._id }).session(session);
+  if (!completerAssignment) throw new AppError(409, `You don't have a processed schedule in ${termLabel(term)}.`);
+  const requesterAssignment = await ScheduleAssignment.findOne({ student: requester._id, academicTerm: term._id }).session(session);
+  if (!requesterAssignment || !sameId(requesterAssignment.template, request.currentTemplate)) {
+    throw new AppError(409, 'This request no longer stands: the student who made it has since changed group.');
+  }
+  if (!request.desiredTemplates.some((id) => sameId(id, completerAssignment.template))) {
+    throw new AppError(409, 'Your group is not one of the groups this request asks for.');
+  }
+
+  const completerTemplate = await ScheduleTemplate.findById(completerAssignment.template)
+    .session(session)
+    .populate(schedules.SCHEDULE_POPULATE);
+  const requesterTemplate = await ScheduleTemplate.findById(requesterAssignment.template)
+    .session(session)
+    .populate(schedules.SCHEDULE_POPULATE);
+  if (!completerTemplate?.published || !requesterTemplate?.published) {
+    throw new AppError(409, 'Both schedules must be processed before they can be swapped.');
+  }
+  if (!sameId(completerTemplate.academicTerm, term) || !sameId(requesterTemplate.academicTerm, term)) {
+    throw new AppError(409, 'Both schedules must be in the same term.');
+  }
+  if (codesOf(schedules.describeTemplate(completerTemplate)) !== codesOf(schedules.describeTemplate(requesterTemplate))) {
+    throw new AppError(409, "You and the student who made this request don't have exactly the same courses.");
+  }
+
+  return { term, completer, requester, completerAssignment, requesterAssignment, completerTemplate, requesterTemplate };
+}
 
 // body.desiredGroupIds: the ids of one or more groups (schedule templates) to move to, without repeats.
 function parseDesiredGroups(value) {
@@ -125,4 +204,38 @@ async function submitRequest(user, body) {
   return ownRequestDto(await SwapRequest.findById(request._id).populate(REQUEST_POPULATE));
 }
 
-module.exports = { submitRequest, expireOverdue };
+// ---------------------------------------------------------------------------------------------------------
+// Req 36: open requests the student could complete
+// ---------------------------------------------------------------------------------------------------------
+
+// Open requests of the student's current term that ask for the student's current group, other than their own, each
+// still passing every Req 37 check (so a request the student would only be refused on is never offered). Oldest
+// first, the order in which they were made.
+async function listCompletableRequests(user) {
+  await expireOverdue();
+  const mine = await processedScheduleOf(user._id);
+  if (!mine || isDeadlinePassed(mine.term, 'swap')) return [];
+
+  const candidates = await SwapRequest.find({
+    status: SWAP_STATUS.OPEN,
+    academicTerm: mine.term._id,
+    desiredTemplates: mine.template._id,
+    requester: { $ne: user._id },
+  }).sort({ createdAt: 1, _id: 1 });
+
+  const completable = [];
+  for (const request of candidates) {
+    try {
+      await assertCompletable(request, user._id);
+      completable.push(request._id);
+    } catch (error) {
+      if (!(error instanceof AppError)) throw error; // a request that no longer stands is simply not offered
+    }
+  }
+  const populated = await SwapRequest.find({ _id: { $in: completable } })
+    .populate(REQUEST_POPULATE)
+    .sort({ createdAt: 1, _id: 1 });
+  return populated.map(openRequestDto);
+}
+
+module.exports = { submitRequest, listCompletableRequests, expireOverdue };

@@ -9,4 +9,9 @@ async function submit(req, res) {
   return ok(res, { request: await service.submitRequest(req.user, req.body) }, 201);
 }
 
-module.exports = { submit };
+// Req 36: open requests the signed-in student could complete, without the requesters' identities.
+async function listCompletable(req, res) {
+  return ok(res, { requests: await service.listCompletableRequests(req.user) });
+}
+
+module.exports = { submit, listCompletable };

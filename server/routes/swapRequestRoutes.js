@@ -9,5 +9,6 @@ const router = express.Router();
 router.use(authenticate, authorize(ROLES.NORMAL_STUDENT));
 
 router.post('/', controller.submit); // Req 35
+router.get('/open', controller.listCompletable); // Req 36
 
 module.exports = router;
