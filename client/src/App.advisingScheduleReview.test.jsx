@@ -85,6 +85,10 @@ describe('Req 80 & 81: mark a schedule ready for review, then process it', () =>
     expect(screen.getByText('Draft', { selector: '.status-badge' })).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Mark ready for student review' }))
+    // It asks first, because the schedule can't be edited afterwards.
+    expect(screen.getByText("Send this schedule to Ahmed Hassan for review? They'll see it, and it can't be edited here any more.")).toBeInTheDocument()
+    expect(fetchMock).not.toHaveBeenCalledWith(expect.stringMatching(/\/ready$/), expect.anything())
+    await user.click(screen.getByRole('button', { name: 'Mark ready' }))
 
     expect(await screen.findByText("Marked ready for Ahmed Hassan's review. The student can now see this schedule.")).toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/\/advising-schedule-drafts\/d1\/ready$/), expect.objectContaining({ method: 'POST' }))
@@ -97,6 +101,8 @@ describe('Req 80 & 81: mark a schedule ready for review, then process it', () =>
     expect(screen.queryByRole('button', { name: 'Mark ready for student review' })).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Process schedule' }))
+    expect(screen.getByText('Process this schedule? Ahmed Hassan gets the final version. Changing it later needs a reopen with a reason.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Process now' }))
 
     expect(await screen.findByText('Schedule processed. Ahmed Hassan can now view and print it.')).toBeInTheDocument()
     expect(screen.getByText('Processed', { selector: '.status-badge' })).toBeInTheDocument()
@@ -111,10 +117,47 @@ describe('Req 80 & 81: mark a schedule ready for review, then process it', () =>
 
     await openDraft(user)
     await user.click(screen.getByRole('button', { name: 'Mark ready for student review' }))
+    await user.click(screen.getByRole('button', { name: 'Mark ready' }))
 
     expect(await screen.findByText("This schedule isn't ready for review yet. Choose a lab group for CSEN 403.")).toBeInTheDocument()
     expect(screen.getByText('Draft', { selector: '.status-badge' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Mark ready for student review' })).toBeInTheDocument()
+  })
+
+  it('lists what is still needed and keeps the button off until it is chosen', async () => {
+    const user = userEvent.setup()
+    const incomplete = { ...draft, entries: [{ ...draft.entries[0], slots: { lecture, tutorial: null, lab: null } }] }
+    const fetchMock = vi.fn(async (url, options = {}) => {
+      if (url.endsWith('/advising-schedule-drafts/context')) {
+        return response({ students: [{ id: 's1', fullName: 'Ahmed Hassan', email: 'ahmed@student.guc.edu.eg', studentId: '58-1001' }], terms: [{ id: 't1', label: 'Winter 2026/2027' }] })
+      }
+      if (url.endsWith('/advising-schedule-drafts') && options.method === 'POST') return response({ draft: incomplete })
+      if (url.endsWith('/advising-schedule-drafts/d1')) return response({ draft: incomplete })
+      if (url.endsWith('/advising-schedule-drafts/d1/eligible-courses')) return response({ courses: [] })
+      if (url.endsWith('/scheduling-preferences/students/s1')) return response({ term: null, preferences: null })
+      return response('Route not found.', 404)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    seedSession({ user: advisorUser })
+
+    await openDraft(user)
+
+    expect(screen.getByText('Still needed before review: Tutorial for CSEN 401.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Mark ready for student review' })).toBeDisabled()
+  })
+
+  it('does nothing when the confirmation is cancelled', async () => {
+    const user = userEvent.setup()
+    const fetchMock = stubDraftApi()
+    seedSession({ user: advisorUser })
+
+    await openDraft(user)
+    await user.click(screen.getByRole('button', { name: 'Mark ready for student review' }))
+    await user.click(screen.getByRole('button', { name: 'Keep editing' }))
+
+    expect(screen.queryByText(/Send this schedule to Ahmed Hassan for review\?/)).not.toBeInTheDocument()
+    expect(fetchMock).not.toHaveBeenCalledWith(expect.stringMatching(/\/ready$/), expect.anything())
+    expect(screen.getByText('Draft', { selector: '.status-badge' })).toBeInTheDocument()
   })
 })
 

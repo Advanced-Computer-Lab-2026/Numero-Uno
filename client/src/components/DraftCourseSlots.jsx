@@ -34,10 +34,13 @@ function DraftCourseSlots({ token, draftId, offeringId, editable, onChanged, onC
     let cancelled = false
     getDraftCourseSlots(token, draftId, offeringId)
       .then((result) => {
-        if (!cancelled) setData({ ...result, phase: 'loaded' })
+        if (cancelled) return
+        setData({ ...result, phase: 'loaded' })
+        setBusySlot(null) // a choice's buttons stay busy until the groups show its result
       })
       .catch((error) => {
         if (cancelled) return
+        setBusySlot(null)
         if (error.status === 401) onSessionExpired(error.message)
         else setData({ phase: 'error', message: error.message })
       })
@@ -70,10 +73,9 @@ function DraftCourseSlots({ token, draftId, offeringId, editable, onChanged, onC
         return
       }
       setNotice({ tone: 'error', message: error.message })
-    } finally {
-      setBusySlot(null)
-      setReload((value) => value + 1)
     }
+    // Reload the groups either way: their seats may have changed, by this choice or someone else's.
+    setReload((value) => value + 1)
   }
 
   const canChoose = (slot) => editable && data.offering.published && !slot.assigned && !slot.full && !slot.clash
@@ -99,20 +101,25 @@ function DraftCourseSlots({ token, draftId, offeringId, editable, onChanged, onC
       {data.phase === 'loaded' && !editable && (
         <p className="field-hint">This schedule is no longer a draft, so its groups can&apos;t be changed here.</p>
       )}
-      {data.phase === 'loaded' && data.types.length === 0 && <p>This course has no lecture, tutorial or lab groups yet.</p>}
+      {data.phase === 'loaded' && data.types.length === 0 && (
+        <p>
+          This course has no lecture, tutorial or lab groups yet. An Administrator needs to add them to its offering in
+          Course offerings.
+        </p>
+      )}
       {data.phase === 'loaded' &&
         data.types.map(({ type, assignedSlotId, slots }) => (
           <div key={type} className="draft-slot-type">
             <h4>{TYPE_LABELS[type]}</h4>
             <div className="account-table-wrap">
-              <table className="account-table">
+              <table className="account-table stack-on-mobile">
                 <thead>
                   <tr>
                     <th>Group</th>
                     <th>Day</th>
                     <th>Time</th>
                     <th>Room</th>
-                    <th>Seats left</th>
+                    <th className="nowrap">Seats left</th>
                     <th>Status</th>
                     <th>
                       <span className="visually-hidden">Action</span>
@@ -124,18 +131,20 @@ function DraftCourseSlots({ token, draftId, offeringId, editable, onChanged, onC
                     const name = `${TYPE_LABELS[type]} ${slot.groupNumber}`
                     return (
                       <tr key={slot.id} className={slot.assigned ? 'draft-slot-chosen' : undefined}>
-                        <th scope="row">{name}</th>
-                        <td>{slot.day}</td>
-                        <td className="nowrap">
+                        <th scope="row" className="nowrap">{name}</th>
+                        <td data-label="Day">{slot.day}</td>
+                        <td data-label="Time" className="nowrap">
                           {slot.startTime}-{slot.endTime}
                         </td>
-                        <td>{slot.room}</td>
-                        <td>{seatsLeft(slot)}</td>
-                        <td>{slotState(slot)}</td>
+                        <td data-label="Room">{slot.room}</td>
+                        <td data-label="Seats left" className="nowrap">{seatsLeft(slot)}</td>
+                        <td data-label="Status">{slotState(slot)}</td>
                         <td className="account-table-action">
+                          {/* Secondary on purpose: the page's one primary action is marking the schedule ready. */}
                           {canChoose(slot) && (
                             <Button
                               size="sm"
+                              variant="secondary"
                               loading={busySlot === slot.id}
                               disabled={busySlot !== null}
                               onClick={() => change(type, slot)}
