@@ -30,6 +30,9 @@ function SwapRequestsPage({ token, onSessionExpired }) {
   const [state, setState] = useState({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [notice, setNotice] = useState(null) // { tone, message } after an action, or null
+  // True from the moment an action (submit, withdraw, swap) starts until the page has reloaded after it. Meanwhile
+  // every other action waits, as on the Notifications page, so two requests can't overlap or act on stale data.
+  const [busy, setBusy] = useState(false)
   const headingRef = useRef(null)
   const noticeRef = useRef(null)
 
@@ -75,29 +78,36 @@ function SwapRequestsPage({ token, onSessionExpired }) {
     setAttempt((n) => n + 1)
   }
 
-  // Re-fetch after an action, keeping the current content on screen, then show the outcome.
+  // Re-fetch after an action, keeping the current content on screen, then show the outcome and free the page.
   const refresh = async (outcome) => {
     try {
       setState({ status: 'loaded', ...(await load()) })
     } catch (error) {
+      setBusy(false)
       if (error.status === 401) {
         onSessionExpired(error.message)
         return
       }
       setState({ status: 'error', message: error.message })
     }
+    setBusy(false)
     setNotice({ ...outcome }) // a fresh object, so the same message twice still refocuses
   }
 
   // Runs one action. A stale refusal reloads the page with the reason on top; any other failure is thrown to the
-  // confirmation or form that started it, which stays open for a retry.
+  // confirmation that started it, which stays open for a retry.
   const runAction = async (action, describeSuccess) => {
+    setBusy(true)
     let result
     try {
       result = await action()
     } catch (error) {
-      if (error.status === 401) return onSessionExpired(error.message)
+      if (error.status === 401) {
+        setBusy(false)
+        return onSessionExpired(error.message)
+      }
       if (STALE.includes(error.status)) return refresh({ tone: 'error', message: error.message })
+      setBusy(false)
       throw error
     }
     return refresh({ tone: 'success', message: describeSuccess(result) })
@@ -159,7 +169,7 @@ function SwapRequestsPage({ token, onSessionExpired }) {
         {loaded && state.week.term && (
           <>
             <h2 className="section-heading">Your swap request</h2>
-            {ownOpen && <OwnSwapRequest request={ownOpen} onWithdraw={() => withdraw(ownOpen)} />}
+            {ownOpen && <OwnSwapRequest request={ownOpen} onWithdraw={() => withdraw(ownOpen)} disabled={busy} />}
             {!ownOpen && state.groups.length === 0 && (
               <Alert tone="info">No other group in {state.week.term} has exactly your courses, so there is no group to swap into.</Alert>
             )}
@@ -171,6 +181,8 @@ function SwapRequestsPage({ token, onSessionExpired }) {
                 groups={state.groups}
                 onSubmitted={handleSubmitted}
                 onSessionExpired={onSessionExpired}
+                disabled={busy}
+                onBusyChange={setBusy}
               />
             )}
 
@@ -178,7 +190,7 @@ function SwapRequestsPage({ token, onSessionExpired }) {
             {state.open.length === 0 ? (
               <p>No open request asks for your group, {state.week.group.studyGroup}, right now.</p>
             ) : (
-              <OpenSwapRequestList requests={state.open} myGroup={state.week.group} onComplete={complete} />
+              <OpenSwapRequestList requests={state.open} myGroup={state.week.group} onComplete={complete} disabled={busy} />
             )}
 
             <h2 className="section-heading">History</h2>

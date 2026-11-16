@@ -291,6 +291,37 @@ describe('Req 35-39: Swap requests', () => {
       expect(await screen.findByText('Swap completed. You are now in group G1, and your weekly schedule has changed.')).toBeInTheDocument()
     })
 
+    it('holds every other action while a swap is running, then frees them', async () => {
+      const user = userEvent.setup()
+      let finish
+      const secondRequest = { ...openRequest, id: 'r3', currentGroup: group('g3', 'G3', tutorial3) }
+      stubApi(
+        baseRoutes({
+          'GET /swap-requests/open': () => response({ requests: [openRequest, secondRequest] }),
+          'POST /swap-requests/r1/complete': () =>
+            new Promise((resolve) => {
+              finish = () => resolve(response('Something went wrong on our side. Please try again.', 500))
+            }),
+        }),
+      )
+      seedSession({ user: normalStudent })
+      await openSwapRequests(user)
+
+      await user.click(await screen.findByRole('button', { name: 'Swap into group G1' }))
+      await user.click(within(screen.getByRole('region', { name: /Swap your schedule/ })).getByRole('button', { name: 'Swap into group G1' }))
+
+      expect(await screen.findByRole('button', { name: 'Swapping...' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Swap into group G3' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Submit swap request' })).toBeDisabled()
+      expect(screen.getByRole('checkbox', { name: 'CS · Semester 3 · Group G1' })).toBeDisabled()
+
+      finish()
+
+      expect(await within(screen.getByRole('region', { name: /Swap your schedule/ })).findByRole('alert')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Swap into group G3' })).toBeEnabled()
+      expect(screen.getByRole('button', { name: 'Submit swap request' })).toBeEnabled()
+    })
+
     it('keeps the confirmation open with the reason when the server fails', async () => {
       const user = userEvent.setup()
       stubApi(

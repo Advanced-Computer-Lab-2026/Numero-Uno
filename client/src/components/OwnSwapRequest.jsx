@@ -4,8 +4,9 @@ import ConfirmAction from './ConfirmAction'
 import Badge from './ui/Badge'
 
 // Req 38 & 39: the student's open swap request, with what it offers and asks for, and Withdraw.
-// onWithdraw() runs the request (see ConfirmAction for how its outcome is shown).
-function OwnSwapRequest({ request, onWithdraw }) {
+// onWithdraw() runs the request (see ConfirmAction for how its outcome is shown); `disabled` while another action
+// on the page runs.
+function OwnSwapRequest({ request, onWithdraw, disabled }) {
   const wanted = groupNames(request.desiredGroups)
   return (
     <section className="schedule-swap-group" aria-label="Your open swap request">
@@ -38,6 +39,7 @@ function OwnSwapRequest({ request, onWithdraw }) {
           confirmLabel="Withdraw request"
           loadingText="Withdrawing..."
           variant="destructive"
+          disabled={disabled}
           onConfirm={onWithdraw}
         >
           <p>

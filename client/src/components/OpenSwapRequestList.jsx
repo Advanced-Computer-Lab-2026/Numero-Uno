@@ -6,7 +6,8 @@ import GroupCoursesTable from './GroupCoursesTable'
 // schedule and the groups it asks for, never who made it, and a confirmed "Swap into group ..." action.
 //   myGroup      — the student's current group, to say where the other student goes
 //   onComplete(request) — runs the swap (see ConfirmAction for how its outcome is shown)
-function OpenSwapRequestList({ requests, myGroup, onComplete }) {
+//   disabled     — another action on the page is running
+function OpenSwapRequestList({ requests, myGroup, onComplete, disabled }) {
   return requests.map((request) => {
     const target = request.currentGroup.studyGroup
     return (
@@ -27,6 +28,7 @@ function OpenSwapRequestList({ requests, myGroup, onComplete }) {
             title={`Swap your schedule for group ${target}'s?`}
             confirmLabel={`Swap into group ${target}`}
             loadingText="Swapping..."
+            disabled={disabled}
             onConfirm={() => onComplete(request)}
           >
             <p>

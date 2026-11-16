@@ -14,7 +14,10 @@ import Fieldset from './ui/Fieldset'
 //   groups  — the eligible groups, each { id, group, courses }
 // Calls onSubmitted(request) once the server has opened it. A refusal (the deadline passed, a request is already
 // open, a group stopped being eligible) is shown above the button and the choices stay as they were.
-function SwapRequestForm({ token, week, groups, onSubmitted, onSessionExpired }) {
+//   disabled          — another action on the page is running, so this one waits
+//   onBusyChange(b)   — tells the page a submission started (true) or failed (false), so it can hold its other
+//                       actions meanwhile; after onSubmitted the page clears it itself once it has reloaded
+function SwapRequestForm({ token, week, groups, onSubmitted, onSessionExpired, disabled = false, onBusyChange = () => {} }) {
   const [chosen, setChosen] = useState([])
   const [fieldError, setFieldError] = useState(null)
   const [error, setError] = useState(null) // { message } — a fresh object each time, so a repeat refocuses
@@ -37,11 +40,13 @@ function SwapRequestForm({ token, week, groups, onSubmitted, onSessionExpired })
       return
     }
     setSubmitting(true)
+    onBusyChange(true)
     setError(null)
     try {
       const { request } = await submitSwapRequest(token, chosen)
       onSubmitted(request)
     } catch (err) {
+      onBusyChange(false)
       if (err.status === 401) {
         onSessionExpired(err.message)
         return
@@ -50,6 +55,8 @@ function SwapRequestForm({ token, week, groups, onSubmitted, onSessionExpired })
       setSubmitting(false)
     }
   }
+
+  const locked = submitting || disabled
 
   return (
     <form className="form" onSubmit={handleSubmit} noValidate>
@@ -72,7 +79,7 @@ function SwapRequestForm({ token, week, groups, onSubmitted, onSessionExpired })
               label={groupText(group.group)}
               checked={chosen.includes(group.id)}
               onChange={(event) => toggle(group.id, event.target.checked)}
-              disabled={submitting}
+              disabled={locked}
             />
             <GroupCoursesTable courses={group.courses} />
           </div>
@@ -85,7 +92,7 @@ function SwapRequestForm({ token, week, groups, onSubmitted, onSessionExpired })
         </Alert>
       )}
       <div className="form-actions">
-        <Button type="submit" loading={submitting} loadingText="Submitting..." loadingStages>
+        <Button type="submit" loading={submitting} loadingText="Submitting..." loadingStages disabled={disabled}>
           Submit swap request
         </Button>
       </div>

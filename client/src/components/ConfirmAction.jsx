@@ -7,6 +7,8 @@ import Button from './ui/Button'
 //   label / ariaLabel  — the button that opens the confirmation
 //   title, children    — the question and what will happen
 //   confirmLabel, loadingText, variant — the confirming button
+//   disabled           — another action on the page is running: the button, and an open panel's confirming
+//                        button, wait for it (as the Notifications page does), so two requests can't overlap
 //   onConfirm()        — runs the request; resolve when done (the parent then shows the outcome, and the panel
 //                        closes if it is still on screen), or throw an error to show inside the panel, which stays
 //                        open so the student can retry or cancel
@@ -92,7 +94,14 @@ function ConfirmAction({ label, ariaLabel, title, children, confirmLabel, loadin
         </Alert>
       )}
       <div className="form-actions">
-        <Button variant={variant} onClick={confirm} loading={running} loadingText={loadingText} loadingStages>
+        <Button
+          variant={variant}
+          onClick={confirm}
+          loading={running}
+          loadingText={loadingText}
+          loadingStages
+          disabled={disabled && !running}
+        >
           {confirmLabel}
         </Button>
         <Button variant="secondary" onClick={cancel} disabled={running}>
