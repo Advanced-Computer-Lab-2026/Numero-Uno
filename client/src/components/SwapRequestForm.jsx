@@ -23,10 +23,12 @@ function SwapRequestForm({ token, week, groups, onSubmitted, onSessionExpired, d
   const [error, setError] = useState(null) // { message } — a fresh object each time, so a repeat refocuses
   const [submitting, setSubmitting] = useState(false)
   const errorRef = useRef(null)
+  const firstChoiceRef = useRef(null)
 
   useEffect(() => {
     if (error) errorRef.current?.focus()
   }, [error])
+
 
   const toggle = (id, checked) => {
     setFieldError(null)
@@ -37,6 +39,9 @@ function SwapRequestForm({ token, week, groups, onSubmitted, onSessionExpired, d
     event.preventDefault()
     if (chosen.length === 0) {
       setFieldError('Choose at least one group you want to move to.')
+      // Focus the first choice, as the course form does its first invalid field (every time, not just the first):
+      // the group's fieldset names the error (aria-describedby), so it is read out, and the choices scroll into view.
+      firstChoiceRef.current?.focus()
       return
     }
     setSubmitting(true)
@@ -72,9 +77,10 @@ function SwapRequestForm({ token, week, groups, onSubmitted, onSessionExpired, d
         hint="Only groups of the same term with exactly your courses are listed. Choose one or more."
         error={fieldError}
       >
-        {groups.map((group) => (
+        {groups.map((group, index) => (
           <div key={group.id} className="swap-group-option swap-item">
             <Checkbox
+              ref={index === 0 ? firstChoiceRef : undefined}
               id={`swap-group-${group.id}`}
               label={groupText(group.group)}
               checked={chosen.includes(group.id)}

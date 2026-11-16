@@ -143,6 +143,14 @@ describe('Req 35-39: Swap requests', () => {
       await user.click(await screen.findByRole('button', { name: 'Submit swap request' }))
 
       expect(screen.getByText('Choose at least one group you want to move to.')).toBeInTheDocument()
+      const firstChoice = screen.getByRole('checkbox', { name: 'CS · Semester 3 · Group G1' })
+      expect(firstChoice).toHaveFocus()
+      expect(screen.getByRole('group', { name: 'Groups you want to move to' })).toHaveAccessibleDescription(
+        /Choose at least one group you want to move to\./,
+      )
+      // Pressing submit again with nothing chosen brings focus back again.
+      await user.click(screen.getByRole('button', { name: 'Submit swap request' }))
+      expect(firstChoice).toHaveFocus()
       expect(fetchMock.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false)
     })
 
