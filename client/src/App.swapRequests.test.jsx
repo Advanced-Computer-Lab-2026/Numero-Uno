@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { seedSession, studentUser } from './test/helpers'
+import { formatDeadline } from './utils/termDisplay'
 
 const normalStudent = { id: 'n1', fullName: 'Nour Student', email: 'nour@student.guc.edu.eg', role: 'normal_student' }
 
@@ -65,7 +66,8 @@ const ownOpen = {
   completedAt: null,
   closedAt: null,
 }
-const NOTHING = { submitted: [], completed: [] }
+const currentTerm = { label: 'Winter 2026/2027', swapDeadline: '2026-10-08T21:59:00.000Z', swapDeadlinePassed: false }
+const NOTHING = { currentTerm, submitted: [], completed: [] }
 
 // Answers by method and URL. A route may be a function (called each time) or a list (one answer per call, the last
 // one repeating), so a test can change what the page sees after an action.
@@ -189,6 +191,32 @@ describe('Req 35-39: Swap requests', () => {
 
       expect(await screen.findByRole('alert')).toHaveTextContent('The schedule swap deadline for Winter 2026/2027 has passed.')
       expect(screen.getByRole('checkbox', { name: 'CS · Semester 3 · Group G1' })).toBeChecked()
+    })
+
+    it('shows the swap deadline before the student submits', async () => {
+      const user = userEvent.setup()
+      stubApi(baseRoutes())
+      seedSession({ user: normalStudent })
+      await openSwapRequests(user)
+
+      const deadline = screen.getByText('Swap deadline').nextElementSibling
+      expect(within(deadline).getByText(formatDeadline(currentTerm.swapDeadline))).toHaveAttribute('dateTime', currentTerm.swapDeadline)
+      expect(screen.getByRole('button', { name: 'Submit swap request' })).toBeInTheDocument()
+    })
+
+    it('once the deadline has passed, says so instead of offering the form', async () => {
+      const user = userEvent.setup()
+      stubApi(baseRoutes({ 'GET /swap-requests/mine': () => response({ ...NOTHING, currentTerm: { ...currentTerm, swapDeadlinePassed: true } }) }))
+      seedSession({ user: normalStudent })
+      await openSwapRequests(user)
+
+      expect(
+        screen.getByText(
+          `The swap deadline for Winter 2026/2027 passed on ${formatDeadline(currentTerm.swapDeadline)}. Swap requests can no longer be submitted, taken or withdrawn.`,
+        ),
+      ).toHaveClass('message-warning')
+      expect(screen.queryByRole('button', { name: 'Submit swap request' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('group', { name: 'Groups you want to move to' })).not.toBeInTheDocument()
     })
 
     it('explains when no other group has exactly the same courses', async () => {

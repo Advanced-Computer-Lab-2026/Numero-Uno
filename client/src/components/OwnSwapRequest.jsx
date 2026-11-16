@@ -1,4 +1,3 @@
-import { formatDeadline } from '../utils/termDisplay'
 import { formatSwapTime, groupNames, groupText, swapStatusTone } from '../utils/swapDisplay'
 import ConfirmAction from './ConfirmAction'
 import Badge from './ui/Badge'
@@ -23,14 +22,6 @@ function OwnSwapRequest({ request, onWithdraw, disabled }) {
         <dd>
           <time dateTime={request.createdAt}>{formatSwapTime(request.createdAt)}</time>
         </dd>
-        {request.swapDeadline && (
-          <>
-            <dt>Swap deadline</dt>
-            <dd>
-              <time dateTime={request.swapDeadline}>{formatDeadline(request.swapDeadline)}</time>
-            </dd>
-          </>
-        )}
       </dl>
       <div className="swap-actions">
         <ConfirmAction

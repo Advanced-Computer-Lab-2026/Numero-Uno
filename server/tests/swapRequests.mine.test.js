@@ -40,7 +40,20 @@ beforeEach(async () => {
 
 describe('Req 38: view my submitted and completed swap requests', () => {
   it('is empty before any request', async () => {
-    expect(await mine(me)).toEqual({ submitted: [], completed: [] });
+    expect(await mine(me)).toMatchObject({ submitted: [], completed: [] });
+  });
+
+  it("gives the current term's swap deadline, so the page can show it before the student acts", async () => {
+    expect((await mine(me)).currentTerm).toEqual({
+      label: 'Winter 2098/2099',
+      swapDeadline: '2098-10-08T21:59:00.000Z',
+      swapDeadlinePassed: false,
+    });
+
+    await expireTerm(scene.term);
+    expect((await mine(me)).currentTerm.swapDeadlinePassed).toBe(true);
+
+    expect((await mine(await createStudent())).currentTerm).toBeNull(); // no processed schedule yet
   });
 
   it('lists my requests newest first, each with its groups and status', async () => {
@@ -101,7 +114,7 @@ describe('Req 38: view my submitted and completed swap requests', () => {
   it("never shows another student's requests", async () => {
     await submit(other, [scene.groups.G1]);
 
-    expect(await mine(me)).toEqual({ submitted: [], completed: [] });
+    expect(await mine(me)).toMatchObject({ submitted: [], completed: [] });
   });
 
   it('is for Normal Students only, and needs a login', async () => {

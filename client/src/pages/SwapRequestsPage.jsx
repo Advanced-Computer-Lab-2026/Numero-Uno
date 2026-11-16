@@ -15,6 +15,7 @@ import Alert from '../components/ui/Alert'
 import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
 import { groupNames } from '../utils/swapDisplay'
+import { formatDeadline } from '../utils/termDisplay'
 
 // The refusals that mean the request changed under the student (completed or withdrawn by someone else, past the
 // deadline, no longer eligible): the page reloads to show how things are now, with the reason on top.
@@ -133,6 +134,9 @@ function SwapRequestsPage({ token, onSessionExpired }) {
   const loaded = state.status === 'loaded'
   const ownOpen = loaded ? state.mine.submitted.find((request) => request.status === 'Open') : null
   const hasHistory = loaded && (state.mine.submitted.length > 0 || state.mine.completed.length > 0)
+  // The term of the student's schedule with its swap deadline (Req 16), shown before they act.
+  const currentTerm = loaded ? state.mine.currentTerm : null
+  const deadlinePassed = Boolean(currentTerm?.swapDeadlinePassed)
 
   return (
     <main className="page page-top">
@@ -169,11 +173,25 @@ function SwapRequestsPage({ token, onSessionExpired }) {
         {loaded && state.week.term && (
           <>
             <h2 className="section-heading">Your swap request</h2>
+            {deadlinePassed && (
+              <Alert tone="warning">
+                The swap deadline for {currentTerm.label} passed on {formatDeadline(currentTerm.swapDeadline)}. Swap
+                requests can no longer be submitted, taken or withdrawn.
+              </Alert>
+            )}
+            {currentTerm && !deadlinePassed && (
+              <dl className="details">
+                <dt>Swap deadline</dt>
+                <dd>
+                  <time dateTime={currentTerm.swapDeadline}>{formatDeadline(currentTerm.swapDeadline)}</time>
+                </dd>
+              </dl>
+            )}
             {ownOpen && <OwnSwapRequest request={ownOpen} onWithdraw={() => withdraw(ownOpen)} disabled={busy} />}
-            {!ownOpen && state.groups.length === 0 && (
+            {!ownOpen && !deadlinePassed && state.groups.length === 0 && (
               <Alert tone="info">No other group in {state.week.term} has exactly your courses, so there is no group to swap into.</Alert>
             )}
-            {!ownOpen && state.groups.length > 0 && (
+            {!ownOpen && !deadlinePassed && state.groups.length > 0 && (
               <SwapRequestForm
                 key={state.mine.submitted.length} // a fresh, empty form after each new or closed request
                 token={token}

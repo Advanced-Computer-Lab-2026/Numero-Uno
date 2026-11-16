@@ -19,7 +19,8 @@ async function complete(req, res) {
   return ok(res, { swap: await service.completeRequest(req.user, req.params.id) });
 }
 
-// Req 38: resolves with { submitted: [...], completed: [...] }.
+// Req 38: resolves with { currentTerm: { label, swapDeadline, swapDeadlinePassed } | null, submitted: [...],
+// completed: [...] }.
 async function listMine(req, res) {
   return ok(res, await service.listOwnRequests(req.user));
 }

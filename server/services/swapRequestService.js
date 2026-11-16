@@ -399,7 +399,15 @@ async function completeRequest(user, requestId) {
 
 // Req 38: the requests the student submitted (any status, newest first, each with its group details) and those
 // of other students they completed (newest first). Only ever the signed-in student's: the query names them.
+// `currentTerm` is the term of the student's processed schedule with its swap deadline (Req 16), so the page can
+// say when swapping closes before the student acts; null without a processed schedule.
 async function listOwnRequests(user) {
+  const processed = await processedScheduleOf(user._id);
+  const currentTerm = processed && {
+    label: termLabel(processed.term),
+    swapDeadline: processed.term.swapDeadline,
+    swapDeadlinePassed: isDeadlinePassed(processed.term, 'swap'),
+  };
   const [submitted, completed] = await Promise.all([
     SwapRequest.find({ requester: user._id }).populate(REQUEST_POPULATE).sort({ createdAt: -1, _id: -1 }),
     SwapRequest.find({ completedBy: user._id, status: SWAP_STATUS.COMPLETED })
@@ -410,7 +418,7 @@ async function listOwnRequests(user) {
       ])
       .sort({ completedAt: -1, _id: -1 }),
   ]);
-  return { submitted: submitted.map(ownRequestDto), completed: completed.map(completedByMeDto) };
+  return { currentTerm, submitted: submitted.map(ownRequestDto), completed: completed.map(completedByMeDto) };
 }
 
 const CANNOT_WITHDRAW = Object.freeze({
