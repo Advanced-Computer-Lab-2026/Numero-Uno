@@ -272,6 +272,16 @@ async function updateExactlyOne(Model, filter, update, session, message = CHANGE
   if (modifiedCount !== 1) throw new AppError(409, message);
 }
 
+// The id of the latest-starting term the student has a group in (the one Req 31-34 show), read in `session`.
+async function latestTermOf(studentId, session) {
+  const assignments = await ScheduleAssignment.find({ student: studentId }).session(session).populate('academicTerm', 'termStart');
+  const latest = assignments.reduce(
+    (best, a) => (!best || (a.academicTerm?.termStart ?? 0) > (best.academicTerm?.termStart ?? 0) ? a : best),
+    null,
+  );
+  return latest?.academicTerm?._id ?? null;
+}
+
 // Runs `work(session)` in a MongoDB transaction. On a write conflict the helper re-runs `work` from the start, so
 // it re-reads what the other writer committed; if the conflict outlasts its retries, the student gets a 409.
 async function inTransaction(work) {
@@ -340,12 +350,18 @@ async function swapInSession(requestId, user, session) {
   );
   // The __v bump is the per-student write the advising workflow also makes (lockStudent), so it always lands even
   // when both groups have the same name (e.g. CS G1 and DMET G1), and it serializes other writes to either student.
-  await updateExactlyOne(User, { _id: completer._id, isActive: true }, { $set: { studyGroup: requesterTemplate.studyGroup }, $inc: { __v: 1 } }, session);
-  await updateExactlyOne(User, { _id: requester._id, isActive: true }, { $set: { studyGroup: completerTemplate.studyGroup }, $inc: { __v: 1 } }, session);
+  // User.studyGroup names the group of the student's latest term (as Req 31's schedule does), so a swap in an
+  // earlier term leaves it alone.
+  for (const [student, newGroup] of [[completer, requesterTemplate], [requester, completerTemplate]]) {
+    const isLatestTerm = sameId(await latestTermOf(student._id, session), ctx.term);
+    const update = { $inc: { __v: 1 }, ...(isLatestTerm && { $set: { studyGroup: newGroup.studyGroup } }) };
+    await updateExactlyOne(User, { _id: student._id, isActive: true }, update, session);
+  }
 
-  // The completer's own open request offered the group they just left, so it no longer stands.
+  // The completer's own open request offered the group they just left, so it no longer stands. Only that one: a
+  // request of theirs in another term still offers a group they are in.
   const { modifiedCount: closedOwnRequest } = await SwapRequest.updateOne(
-    { requester: completer._id, status: SWAP_STATUS.OPEN },
+    { requester: completer._id, status: SWAP_STATUS.OPEN, currentTemplate: completerTemplate._id },
     { $set: { status: SWAP_STATUS.WITHDRAWN, closedAt: now, closedReason: CLOSED_REASON.MOVED_BY_ANOTHER_SWAP } },
     { session },
   );

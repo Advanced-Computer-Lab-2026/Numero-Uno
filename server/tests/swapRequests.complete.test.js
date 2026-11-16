@@ -109,6 +109,33 @@ describe('Req 37: complete an eligible open swap request', () => {
     });
   });
 
+  it("leaves the completer's later term alone when the swap is in an earlier term", async () => {
+    // The completer also has a group, and an open request, in a later term.
+    const spring = await AcademicTerm.create({
+      season: 'Spring', academicYear: '2098/2099',
+      termStart: new Date('2099-02-07'), teachingStart: new Date('2099-02-14'), teachingEnd: new Date('2099-05-27'), termEnd: new Date('2099-06-30'),
+      advisingDeadline: new Date('2099-02-14'), swapDeadline: new Date('2099-02-21'),
+    });
+    const springGroup = (studyGroup) =>
+      ScheduleTemplate.create({ academicTerm: spring._id, major: 'CS', semester: 3, studyGroup, published: true, entries: scene.groups.G1.entries });
+    const [h1, h2] = [await springGroup('H1'), await springGroup('H2')];
+    await ScheduleAssignment.create({ student: completer._id, academicTerm: spring._id, template: h1._id });
+    await User.updateOne({ _id: completer._id }, { $set: { studyGroup: 'H1' } });
+    const springRequest = await SwapRequest.create({
+      requester: completer._id, academicTerm: spring._id, currentTemplate: h1._id, desiredTemplates: [h2._id],
+    });
+
+    const res = await complete(completer, requestId); // the Winter request, by id
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.swap.closedOwnRequest).toBe(false);
+    const winter = await ScheduleAssignment.findOne({ student: completer._id, academicTerm: scene.term._id });
+    expect(String(winter.template)).toBe(scene.groups.G1.id); // the Winter swap happened
+    expect((await User.findById(completer._id)).studyGroup).toBe('H1'); // still their latest term's group
+    expect((await User.findById(requester._id)).studyGroup).toBe('G2'); // Winter is the requester's latest term
+    expect((await SwapRequest.findById(springRequest._id)).status).toBe('Open'); // it still offers H1, which they're in
+  });
+
   describe('revalidated immediately before completing', () => {
     const expectNothingChanged = async () => {
       expect(await groupOf(requester)).toBe(scene.groups.G1.id);
