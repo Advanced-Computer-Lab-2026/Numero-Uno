@@ -1646,6 +1646,29 @@
   font-size: 17px;
 }
 
+/* Req 35-37: one request, or one eligible group with its schedule, as a list item: the same separator and spacing
+   as the Terms and Notifications lists, so each button or checkbox clearly belongs to the block it sits in. */
+.swap-item {
+  padding: 16px 0;
+  border-top: 1px solid var(--border);
+
+  > h3:first-child {
+    margin-top: 0;
+  }
+}
+
+/* Req 35: an eligible group's checkbox with its schedule underneath. */
+.swap-group-option {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Req 37, 39: a request's action (or its confirmation) below its details and schedule. */
+.swap-actions {
+  margin-top: 12px;
+}
+
 /* Home: one wide welcome panel across the page: the user's initials, a large greeting, and their account. */
 .page.page-top.home-page {
   padding: 40px 32px;

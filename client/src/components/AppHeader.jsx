@@ -21,6 +21,7 @@ const NAV_ITEMS = [
   { page: 'schedule-activity', label: 'Schedule activity', roles: ['coordinator', 'administrator'] },
   { page: 'exit-exam-requests', label: 'Exit-exam requests', roles: ['coordinator'] },
   { page: 'my-schedule', label: 'My schedule', roles: ['normal_student', 'advising_student'] },
+  { page: 'swap-requests', label: 'Swap requests', roles: ['normal_student'] },
   { page: 'wallet', label: 'My wallet', roles: ['advising_student'] },
   { page: 'extra-hours', label: 'Extra-hours requests', roles: ['advisor', 'coordinator', 'advising_student'] },
   { page: 'advising-drafts', label: 'Extra hours & reopening', roles: ['advisor', 'coordinator'] },

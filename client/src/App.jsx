@@ -15,6 +15,7 @@ import ScheduleActivityPage from './pages/ScheduleActivityPage'
 import ExitExamRequestsPage from './pages/ExitExamRequestsPage'
 import ScheduleTemplatesPage from './pages/ScheduleTemplatesPage'
 import StudentsDirectoryPage from './pages/StudentsDirectoryPage'
+import SwapRequestsPage from './pages/SwapRequestsPage'
 import TermsPage from './pages/TermsPage'
 import WalletPage from './pages/WalletPage'
 import ExtraHoursPage from './pages/ExtraHoursPage'
@@ -115,6 +116,10 @@ function App() {
       {/* Req 31-34, 49 */}
       {page === 'my-schedule' && ['normal_student', 'advising_student'].includes(session.user.role) && (
         <MySchedulePage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {/* Req 35-39 */}
+      {page === 'swap-requests' && session.user.role === 'normal_student' && (
+        <SwapRequestsPage token={session.token} onSessionExpired={handleSessionExpired} />
       )}
       {/* Req 50-53 */}
       {page === 'advising-students' && session.user.role === 'advisor' && (

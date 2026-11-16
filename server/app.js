@@ -49,6 +49,7 @@ app.use('/api/schedule-activity', scheduleActivityRoutes);
 app.use('/api/exit-exam-requests', exitExamRoutes);
 app.use('/api/graduation-plans', graduationPlanRoutes);
 app.use('/api/calendar', calendarRoutes);
+app.use('/api/swap-requests', require('./routes/swapRequestRoutes')); // Req 35-39
 
 app.use(notFound);
 app.use(errorHandler);
