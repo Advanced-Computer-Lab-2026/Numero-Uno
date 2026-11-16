@@ -261,6 +261,36 @@ describe('Req 35-39: Swap requests', () => {
       expect(screen.getByText('No open request asks for your group, G2, right now.')).toBeInTheDocument()
     })
 
+    it('after a "changed meanwhile" refusal for a request that is still listed, offers the button again', async () => {
+      const user = userEvent.setup()
+      let attempts = 0
+      stubApi(
+        baseRoutes({
+          'GET /swap-requests/open': () => response({ requests: [openRequest] }), // still open and still eligible
+          'POST /swap-requests/r1/complete': () => {
+            attempts += 1
+            return attempts === 1
+              ? response('One of these schedules changed while saving. Reload and try again.', 409)
+              : response({ swap: { term: 'Winter 2026/2027', movedFrom: ref('g2', 'G2'), movedTo: ref('g1', 'G1'), closedOwnRequest: false } })
+          },
+        }),
+      )
+      seedSession({ user: normalStudent })
+      await openSwapRequests(user)
+
+      await user.click(await screen.findByRole('button', { name: 'Swap into group G1' }))
+      await user.click(within(screen.getByRole('region', { name: /Swap your schedule/ })).getByRole('button', { name: 'Swap into group G1' }))
+
+      expect(await screen.findByText('One of these schedules changed while saving. Reload and try again.')).toHaveFocus()
+      expect(screen.queryByRole('button', { name: 'Swapping...' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('region', { name: /Swap your schedule/ })).not.toBeInTheDocument()
+
+      // Trying again works.
+      await user.click(screen.getByRole('button', { name: 'Swap into group G1' }))
+      await user.click(within(screen.getByRole('region', { name: /Swap your schedule/ })).getByRole('button', { name: 'Swap into group G1' }))
+      expect(await screen.findByText('Swap completed. You are now in group G1, and your weekly schedule has changed.')).toBeInTheDocument()
+    })
+
     it('keeps the confirmation open with the reason when the server fails', async () => {
       const user = userEvent.setup()
       stubApi(

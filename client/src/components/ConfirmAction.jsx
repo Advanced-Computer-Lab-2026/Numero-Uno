@@ -7,8 +7,9 @@ import Button from './ui/Button'
 //   label / ariaLabel  — the button that opens the confirmation
 //   title, children    — the question and what will happen
 //   confirmLabel, loadingText, variant — the confirming button
-//   onConfirm()        — runs the request; resolve when done (the parent then shows the outcome), or throw an
-//                        error to show inside the panel, which stays open so the student can retry or cancel
+//   onConfirm()        — runs the request; resolve when done (the parent then shows the outcome, and the panel
+//                        closes if it is still on screen), or throw an error to show inside the panel, which stays
+//                        open so the student can retry or cancel
 function ConfirmAction({ label, ariaLabel, title, children, confirmLabel, loadingText, variant = 'primary', disabled, onConfirm }) {
   const [open, setOpen] = useState(false)
   const [running, setRunning] = useState(false)
@@ -18,6 +19,14 @@ function ConfirmAction({ label, ariaLabel, title, children, confirmLabel, loadin
   const buttonRef = useRef(null)
   const errorRef = useRef(null)
   const refocusButton = useRef(false)
+  const mounted = useRef(false)
+
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
 
   useEffect(() => {
     if (open) panelRef.current?.focus()
@@ -54,6 +63,14 @@ function ConfirmAction({ label, ariaLabel, title, children, confirmLabel, loadin
     } catch (err) {
       setError({ message: err.message })
       setRunning(false)
+      return
+    }
+    // Done: usually the item is gone and this panel with it. If it is still listed (the page reloaded after a
+    // "changed meanwhile" refusal, say), close the panel so the button can be used again rather than staying stuck
+    // on its loading text. Focus stays with the page's outcome message.
+    if (mounted.current) {
+      setRunning(false)
+      setOpen(false)
     }
   }
 
