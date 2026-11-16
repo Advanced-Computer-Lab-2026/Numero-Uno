@@ -11,7 +11,7 @@ function OpenSwapRequestList({ requests, myGroup, onComplete, disabled }) {
   return requests.map((request) => {
     const target = request.currentGroup.studyGroup
     return (
-      <section key={request.id} className="schedule-swap-group" aria-label={`Request from group ${target}`}>
+      <section key={request.id} className="schedule-swap-group swap-item" aria-label={`Request from group ${target}`}>
         <h3>{groupText(request.currentGroup)}</h3>
         <dl className="details">
           <dt>Wants</dt>

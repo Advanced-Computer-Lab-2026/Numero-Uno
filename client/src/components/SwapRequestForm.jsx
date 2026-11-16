@@ -73,7 +73,7 @@ function SwapRequestForm({ token, week, groups, onSubmitted, onSessionExpired, d
         error={fieldError}
       >
         {groups.map((group) => (
-          <div key={group.id} className="swap-group-option">
+          <div key={group.id} className="swap-group-option swap-item">
             <Checkbox
               id={`swap-group-${group.id}`}
               label={groupText(group.group)}

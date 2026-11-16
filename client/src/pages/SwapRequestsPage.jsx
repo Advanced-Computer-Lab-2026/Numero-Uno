@@ -188,7 +188,7 @@ function SwapRequestsPage({ token, onSessionExpired }) {
 
             <h2 className="section-heading">Requests you can take</h2>
             {state.open.length === 0 ? (
-              <p>No open request asks for your group, {state.week.group.studyGroup}, right now.</p>
+              <Alert tone="info">No open request asks for your group, {state.week.group.studyGroup}, right now.</Alert>
             ) : (
               <OpenSwapRequestList requests={state.open} myGroup={state.week.group} onComplete={complete} disabled={busy} />
             )}
@@ -197,7 +197,7 @@ function SwapRequestsPage({ token, onSessionExpired }) {
             {hasHistory ? (
               <SwapHistory submitted={state.mine.submitted} completed={state.mine.completed} />
             ) : (
-              <p>You haven&apos;t submitted or taken a swap request yet.</p>
+              <Alert tone="info">You haven&apos;t submitted or taken a swap request yet.</Alert>
             )}
           </>
         )}

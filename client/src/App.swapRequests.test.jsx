@@ -421,6 +421,33 @@ describe('Req 35-39: Swap requests', () => {
     expect(cells.filter((cell) => !cell.dataset.label)).toEqual([])
   })
 
+  it('shows every "nothing here" message the same way, as an info message', async () => {
+    const user = userEvent.setup()
+    stubApi(baseRoutes({ 'GET /schedule-templates/eligible-swap-groups': () => response({ eligibleGroups: [] }) }))
+    seedSession({ user: normalStudent })
+    await openSwapRequests(user)
+
+    for (const text of [
+      'No other group in Winter 2026/2027 has exactly your courses, so there is no group to swap into.',
+      'No open request asks for your group, G2, right now.',
+      "You haven't submitted or taken a swap request yet.",
+    ]) {
+      expect(screen.getByText(text)).toHaveClass('message', 'message-info')
+    }
+  })
+
+  it('sets each request and each group to choose apart as its own list item', async () => {
+    const user = userEvent.setup()
+    stubApi(baseRoutes({ 'GET /swap-requests/open': () => response({ requests: [openRequest, { ...openRequest, id: 'r3' }] }) }))
+    seedSession({ user: normalStudent })
+    await openSwapRequests(user)
+
+    for (const request of await screen.findAllByRole('region', { name: 'Request from group G1' })) expect(request).toHaveClass('swap-item')
+    const options = screen.getAllByRole('checkbox').map((box) => box.closest('.swap-item'))
+    expect(options.every(Boolean)).toBe(true)
+    expect(within(options[0]).getAllByRole('table')).toHaveLength(1) // each checkbox with its own table only
+  })
+
   it('explains that swaps open once the student is assigned to a group', async () => {
     const user = userEvent.setup()
     stubApi(baseRoutes({ 'GET /schedule-templates/weekly': () => response({ ...week, term: null, group: null, schedule: { slots: [] } }) }))

@@ -1646,6 +1646,17 @@
   font-size: 17px;
 }
 
+/* Req 35-37: one request, or one eligible group with its schedule, as a list item: the same separator and spacing
+   as the Terms and Notifications lists, so each button or checkbox clearly belongs to the block it sits in. */
+.swap-item {
+  padding: 16px 0;
+  border-top: 1px solid var(--border);
+
+  > h3:first-child {
+    margin-top: 0;
+  }
+}
+
 /* Req 35: an eligible group's checkbox with its schedule underneath. */
 .swap-group-option {
   display: flex;
