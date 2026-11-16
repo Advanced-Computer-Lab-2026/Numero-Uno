@@ -23,15 +23,15 @@ function SwapHistory({ submitted, completed }) {
               <tbody>
                 {submitted.map((request) => (
                   <tr key={request.id}>
-                    <td>
+                    <td data-label="Submitted">
                       <time dateTime={request.createdAt}>{formatSwapTime(request.createdAt)}</time>
                     </td>
-                    <td>{request.currentGroup?.studyGroup ?? '—'}</td>
-                    <td>{groupNames(request.desiredGroups)}</td>
-                    <td>
+                    <td data-label="Your group">{request.currentGroup?.studyGroup ?? '—'}</td>
+                    <td data-label="Groups wanted">{groupNames(request.desiredGroups)}</td>
+                    <td data-label="Status">
                       <Badge tone={swapStatusTone(request.status)}>{request.status}</Badge>
                     </td>
-                    <td>{swapOutcome(request)}</td>
+                    <td data-label="Outcome">{swapOutcome(request)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -56,12 +56,12 @@ function SwapHistory({ submitted, completed }) {
               <tbody>
                 {completed.map((request) => (
                   <tr key={request.id}>
-                    <td>
+                    <td data-label="Swapped">
                       <time dateTime={request.completedAt}>{formatSwapTime(request.completedAt)}</time>
                     </td>
-                    <td>{request.leftGroup?.studyGroup ?? '—'}</td>
-                    <td>{request.tookGroup?.studyGroup ?? '—'}</td>
-                    <td>
+                    <td data-label="From group">{request.leftGroup?.studyGroup ?? '—'}</td>
+                    <td data-label="Into group">{request.tookGroup?.studyGroup ?? '—'}</td>
+                    <td data-label="Status">
                       <Badge tone={swapStatusTone(request.status)}>{request.status}</Badge>
                     </td>
                   </tr>

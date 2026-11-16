@@ -339,6 +339,27 @@ describe('Req 35-39: Swap requests', () => {
     })
   })
 
+  it('labels every table cell, so the stacked phone layout still says what each value is', async () => {
+    const user = userEvent.setup()
+    stubApi(
+      baseRoutes({
+        'GET /swap-requests/open': () => response({ requests: [openRequest] }),
+        'GET /swap-requests/mine': () =>
+          response({
+            submitted: [{ ...ownOpen, status: 'Withdrawn' }],
+            completed: [{ id: 'e', status: 'Completed', term: 'Winter 2026/2027', tookGroup: ref('g3', 'G3'), leftGroup: ref('g1', 'G1'), completedAt: '2026-09-29T10:00:00.000Z' }],
+          }),
+      }),
+    )
+    seedSession({ user: normalStudent })
+    await openSwapRequests(user)
+    await screen.findByRole('region', { name: 'Requests you took' })
+
+    const cells = screen.getAllByRole('table').flatMap((table) => [...table.querySelectorAll('tbody td, tbody th')])
+    expect(cells.length).toBeGreaterThan(20)
+    expect(cells.filter((cell) => !cell.dataset.label)).toEqual([])
+  })
+
   it('explains that swaps open once the student is assigned to a group', async () => {
     const user = userEvent.setup()
     stubApi(baseRoutes({ 'GET /schedule-templates/weekly': () => response({ ...week, term: null, group: null, schedule: { slots: [] } }) }))

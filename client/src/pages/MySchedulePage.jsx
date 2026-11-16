@@ -34,28 +34,32 @@ export function WeekTable({ slots }) {
             if (daySlots.length === 0) {
               return (
                 <tr key={day} className="schedule-day-off">
-                  <th scope="row">{day}</th>
-                  <td colSpan={4}>Day off</td>
+                  <th scope="row" data-label="Day">
+                    {day}
+                  </th>
+                  <td colSpan={4} data-label="Classes">
+                    Day off
+                  </td>
                 </tr>
               )
             }
             return daySlots.map((slot, index) => (
               <tr key={`${day}-${slot.courseCode}-${slot.type}`}>
                 {index === 0 && (
-                  <th scope="row" rowSpan={daySlots.length}>
+                  <th scope="row" rowSpan={daySlots.length} data-label="Day">
                     {day}
                   </th>
                 )}
-                <td>
+                <td data-label="Time">
                   {slot.startTime}-{slot.endTime}
                 </td>
-                <td>
+                <td data-label="Course">
                   {slot.courseCode} {slot.courseName}
                 </td>
-                <td>
+                <td data-label="Type">
                   {TYPE_LABELS[slot.type]} {slot.groupNumber}
                 </td>
-                <td>{slot.room}</td>
+                <td data-label="Room">{slot.room}</td>
               </tr>
             ))
           })}

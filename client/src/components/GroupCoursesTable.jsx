@@ -19,9 +19,13 @@ function GroupCoursesTable({ courses }) {
         <tbody>
           {courses.map((course) => (
             <tr key={course.code}>
-              <th scope="row">{course.code}</th>
+              <th scope="row" data-label="Course">
+                {course.code}
+              </th>
               {SLOT_TYPES.map((type) => (
-                <td key={type}>{course[type] ? slotText(course[type]) : '—'}</td>
+                <td key={type} data-label={TYPE_LABELS[type]}>
+                  {course[type] ? slotText(course[type]) : '—'}
+                </td>
               ))}
             </tr>
           ))}
