@@ -35,7 +35,7 @@ const toDto = (entry) => ({
 //   reason           required for a reopening, ignored for processing
 //   session          optional: pass the caller's transaction session so the entry is saved only if
 //                    the processing or reopening itself is saved
-async function record({ student, action, scheduleVersion, staff, reason }, { session } = {}) {
+async function record({ student, action, scheduleVersion, staff, reason }) {
   if (!Object.values(ACTIVITY_ACTIONS).includes(action)) {
     throw new AppError(400, 'Unknown schedule activity action.');
   }
@@ -52,8 +52,8 @@ async function record({ student, action, scheduleVersion, staff, reason }, { ses
   // Both accounts are read again here rather than trusted from the caller, so an entry can only ever
   // name a real Advising Student and a real Advisor or Coordinator.
   const [studentDoc, staffDoc] = await Promise.all([
-    User.findById(student?._id ?? student).select('fullName studentId role').session(session ?? null),
-    User.findById(staff?._id ?? staff).select('fullName email role').session(session ?? null),
+    User.findById(student?._id ?? student).select('fullName studentId role'),
+    User.findById(staff?._id ?? staff).select('fullName email role'),
   ]);
   if (!studentDoc || studentDoc.role !== ROLES.ADVISING_STUDENT) {
     throw new AppError(404, 'Advising student not found.');
@@ -62,26 +62,21 @@ async function record({ student, action, scheduleVersion, staff, reason }, { ses
     throw new AppError(403, 'Only an Advisor or a Coordinator can process or reopen a schedule.');
   }
 
-  const [entry] = await ScheduleActivity.create(
-    [
-      {
-        student: studentDoc._id,
-        studentId: studentDoc.studentId ?? '',
-        studentName: studentDoc.fullName,
-        action,
-        scheduleVersion,
-        staff: { user: staffDoc._id, fullName: staffDoc.fullName, email: staffDoc.email, role: staffDoc.role },
-        reason: action === ACTIVITY_ACTIONS.REOPENED ? trimmedReason : undefined,
-      },
-    ],
-    { session },
-  );
+  const entry = await ScheduleActivity.create({
+    student: studentDoc._id,
+    studentId: studentDoc.studentId ?? '',
+    studentName: studentDoc.fullName,
+    action,
+    scheduleVersion,
+    staff: { user: staffDoc._id, fullName: staffDoc.fullName, email: staffDoc.email, role: staffDoc.role },
+    reason: action === ACTIVITY_ACTIONS.REOPENED ? trimmedReason : undefined,
+  });
   return entry;
 }
 
 // Shorthands so the calling code reads as what happened.
-const recordProcessed = (details, options) => record({ ...details, action: ACTIVITY_ACTIONS.PROCESSED }, options);
-const recordReopened = (details, options) => record({ ...details, action: ACTIVITY_ACTIONS.REOPENED }, options);
+const recordProcessed = (details) => record({ ...details, action: ACTIVITY_ACTIONS.PROCESSED });
+const recordReopened = (details) => record({ ...details, action: ACTIVITY_ACTIONS.REOPENED });
 
 // ---- Filtering (Req 124) ---------------------------------------------------------------------------
 

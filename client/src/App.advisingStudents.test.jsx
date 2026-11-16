@@ -75,4 +75,64 @@ describe('advisor advising-student directory', () => {
     render(<App />)
     expect(screen.queryByRole('button', { name: 'Advising students' })).not.toBeInTheDocument()
   })
+
+  it('Req 118: allows an Advisor to send a probation warning email to a student on probation for two consecutive semesters', async () => {
+    const user = userEvent.setup()
+    const probationStudent = {
+      ...students[0],
+      gpa: 3.9,
+      major: 'CS',
+      academicStanding: 'Academic Probation',
+      consecutiveProbationSemesters: 2,
+      probationWarningSentAt: null,
+      advisingReason: 'Probation',
+      creditHourAllowance: { hours: 27, standardHours: 36, probation: true, reductionPercent: 25 },
+      bachelorProjectEligibility: { eligible: false, status: 'Ineligible', reason: 'Not in final semester.' },
+      scheduleStatus: 'Draft',
+    }
+    const fetchMock = vi.fn(async (url) => {
+      if (url.endsWith('/advising-students')) {
+        return response({ success: true, data: { students: [students[0]], filterOptions } })
+      }
+      if (url.endsWith('/advising-students/s1')) {
+        return response({ success: true, data: { student: probationStudent } })
+      }
+      if (url.endsWith('/advising-students/s1/probation-warning')) {
+        return response({
+          success: true,
+          data: {
+            message: 'Probation warning email sent to mariam@student.guc.edu.eg.',
+            student: {
+              ...probationStudent,
+              probationWarningSentAt: '2026-11-15T12:00:00.000Z',
+            },
+          },
+        })
+      }
+      return response({
+        success: true,
+        data: {
+          requests: [],
+          eligibility: { eligible: false, status: 'Ineligible', reason: 'Not eligible' },
+          slots: [],
+          schedule: { slots: [] },
+          student: { completedHours: 0, academicHistory: [] },
+        },
+      })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    seedSession({ user: advisorUser })
+
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Advising students' }))
+    await user.click(await screen.findByRole('button', { name: 'Open Mariam Mine' }))
+
+    const sendButton = await screen.findByRole('button', { name: 'Send probation warning email' })
+    await user.click(sendButton)
+
+    expect(await screen.findByText('Probation warning email sent to mariam@student.guc.edu.eg.')).toBeInTheDocument()
+    const warningCall = fetchMock.mock.calls.find(([url]) => url.endsWith('/advising-students/s1/probation-warning'))
+    expect(warningCall).toBeTruthy()
+    expect(warningCall[1].method).toBe('POST')
+  })
 })

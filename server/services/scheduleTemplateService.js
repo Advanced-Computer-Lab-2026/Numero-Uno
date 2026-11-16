@@ -173,8 +173,8 @@ const storedEntries = (template) =>
 // Checks every course of a template against the current offerings and returns what to store. Each offering
 // must be published, in the template's term and open to its major and semester; one group of each slot
 // type the offering has must be chosen; and no two chosen slots may overlap. Throws on the first problem.
-async function resolveEntries(entries, { academicTerm, major, semester }, session) {
-  const offerings = await CourseOffering.find({ _id: { $in: entries.map((entry) => entry.offering) } }).session(session).populate(
+async function resolveEntries(entries, { academicTerm, major, semester }) {
+  const offerings = await CourseOffering.find({ _id: { $in: entries.map((entry) => entry.offering) } }).populate(
     'course',
     'code',
   );
@@ -450,10 +450,17 @@ async function listEligibleStudents(id) {
   return students.map((student) => studentDto(student, byStudent.get(student.id)));
 }
 
+let assignmentChain = Promise.resolve();
+async function runAssignmentSequential(work) {
+  const current = assignmentChain.catch(() => {}).then(work);
+  assignmentChain = current;
+  return current;
+}
+
 // Req 30: each student's processed schedule becomes this group's published template for the term. Students
 // already in another group of the term are moved, giving up their seats there. All-or-nothing.
 async function assignStudents(id, studentIds, coordinator) {
-  const outcome = await mongoose.connection.transaction((session) => assignStudentsInSession(id, studentIds, coordinator, session));
+  const outcome = await runAssignmentSequential(() => assignStudentsSequential(id, studentIds, coordinator));
   await notifyStudents(outcome.recipientIds,
     `You are now in study group ${outcome.studyGroup} for ${outcome.term}. Your weekly schedule is ready.`);
   return {
@@ -464,7 +471,7 @@ async function assignStudents(id, studentIds, coordinator) {
   };
 }
 
-async function assignStudentsInSession(id, studentIds, coordinator, session) {
+async function assignStudentsSequential(id, studentIds, coordinator) {
   if (!isId(id)) throw new AppError(404, NOT_FOUND);
   if (!Array.isArray(studentIds) || studentIds.length === 0) throw new AppError(400, 'Choose at least one student.');
   if (studentIds.length > MAX_STUDENTS_PER_ASSIGNMENT) {
@@ -473,16 +480,16 @@ async function assignStudentsInSession(id, studentIds, coordinator, session) {
   if (!studentIds.every(isId)) throw new AppError(400, 'Invalid student id.');
   const ids = [...new Set(studentIds.map(String))];
 
-  const template = await ScheduleTemplate.findById(id).session(session).populate('academicTerm', 'season academicYear');
+  const template = await ScheduleTemplate.findById(id).populate('academicTerm', 'season academicYear');
   if (!template) throw new AppError(404, NOT_FOUND);
   if (!template.published) throw new AppError(409, 'Publish this template before assigning students to it.');
   // Serialize assignment against concurrent edits/unpublication of this same template.
-  const claim = await ScheduleTemplate.updateOne({ _id: template._id, published: true }, { $inc: { __v: 1 } }, { session });
+  const claim = await ScheduleTemplate.updateOne({ _id: template._id, published: true }, { $inc: { __v: 1 } });
   if (claim.modifiedCount !== 1) throw new AppError(409, 'The template changed. Reload and try again.');
   // The offerings may have changed since the template was published.
-  await resolveEntries(storedEntries(template), { ...template.toObject(), academicTerm: template.academicTerm._id }, session);
+  await resolveEntries(storedEntries(template), { ...template.toObject(), academicTerm: template.academicTerm._id });
 
-  const students = await User.find({ _id: { $in: ids }, role: ROLES.NORMAL_STUDENT, isActive: true }).session(session);
+  const students = await User.find({ _id: { $in: ids }, role: ROLES.NORMAL_STUDENT, isActive: true });
   if (students.length !== ids.length) {
     throw new AppError(404, 'One or more students were not found or are not active normal students.');
   }
@@ -498,7 +505,7 @@ async function assignStudentsInSession(id, studentIds, coordinator, session) {
   const existing = await ScheduleAssignment.find({
     academicTerm: template.academicTerm._id,
     student: { $in: ids },
-  }).session(session).populate('template', 'entries');
+  }).populate('template', 'entries');
   const current = new Map(existing.map((assignment) => [String(assignment.student), assignment]));
   const moving = students.filter((student) => String(current.get(student.id)?.template?._id) !== template.id);
 
@@ -508,9 +515,14 @@ async function assignStudentsInSession(id, studentIds, coordinator, session) {
     const previous = current.get(student.id)?.template;
     addDeltas(deltas, { added: newKeys, removed: previous ? slotKeys(previous.entries) : [] });
   }
-  await applySlotDeltas(deltas, session);
+  const applied = await applySlotDeltas(deltas);
 
+  try {
     if (moving.length > 0) {
+      await User.updateMany(
+        { _id: { $in: moving.map((student) => student._id) } },
+        { $set: { studyGroup: template.studyGroup, scheduleStatus: 'Schedule Assigned' } },
+      );
       await ScheduleAssignment.bulkWrite(
         moving.map((student) => ({
           updateOne: {
@@ -519,14 +531,12 @@ async function assignStudentsInSession(id, studentIds, coordinator, session) {
             upsert: true,
           },
         })),
-        { session },
-      );
-      await User.updateMany(
-        { _id: { $in: moving.map((student) => student._id) } },
-        { $set: { studyGroup: template.studyGroup, scheduleStatus: 'Schedule Assigned' } },
-        { session },
       );
     }
+  } catch (error) {
+    await revertSlotDeltas(applied);
+    throw error;
+  }
 
   return {
     assigned: moving.length,

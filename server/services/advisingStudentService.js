@@ -8,6 +8,8 @@ const AcademicTerm = require('../models/AcademicTerm');
 const StudentCourseRecord = require('../models/StudentCourseRecord');
 const { SEASONS } = require('../utils/termRules');
 const { getAdvisingOverview } = require('./advisingStudentOverviewService');
+const mailService = require('./mailService');
+const { createNotification } = require('./notificationService');
 
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -45,6 +47,8 @@ const toDetails = (student) => ({
   academicStanding: student.academicStanding ?? null,
   studyGroup: student.studyGroup ?? null,
   enrollmentStatus: student.enrollmentStatus ?? null,
+  consecutiveProbationSemesters: student.consecutiveProbationSemesters ?? 0,
+  probationWarningSentAt: student.probationWarningSentAt ?? null,
   isActive: student.isActive,
 });
 
@@ -408,6 +412,70 @@ async function getMandatoryCandidates(studentId) {
   return candidates.sort((a, b) => (a.semester ?? 99) - (b.semester ?? 99) || a.code.localeCompare(b.code));
 }
 
+// Req 118: send a warning email to the student's GUC email after remaining on probation for two consecutive
+// semesters, warning that if the student does not leave probation in the following semester, the student
+// may be exposed to termination from the university.
+async function sendProbationWarning(studentId, { consecutiveProbationSemesters } = {}) {
+  if (!mongoose.isObjectIdOrHexString(studentId)) {
+    throw new AppError(400, 'Invalid student id.');
+  }
+
+  const student = await User.findOne({ _id: studentId, role: ROLES.ADVISING_STUDENT });
+  if (!student) {
+    throw new AppError(404, 'Advising student not found.');
+  }
+
+  let semesters = student.consecutiveProbationSemesters ?? 0;
+  if (consecutiveProbationSemesters !== undefined) {
+    const parsed = Number(consecutiveProbationSemesters);
+    if (!Number.isInteger(parsed) || parsed < 0 || parsed > 10) {
+      throw new AppError(400, 'Consecutive probation semesters must be a whole number from 0 to 10.');
+    }
+    semesters = parsed;
+  }
+
+  const onProbation =
+    /probation/i.test(student.academicStanding || '') ||
+    (Number.isFinite(student.gpa) && student.gpa >= 3.7);
+  if (!onProbation || semesters < 2) {
+    throw new AppError(
+      409,
+      'A probation warning email can only be sent after the student remains on probation for at least two consecutive semesters.',
+    );
+  }
+
+  let email;
+  try {
+    email = await mailService.sendProbationWarningEmail({
+      to: student.email,
+      fullName: student.fullName,
+      studentId: student.studentId,
+      consecutiveSemesters: semesters,
+    });
+  } catch {
+    throw new AppError(503, 'The probation warning email could not be sent. Check email settings and try again.');
+  }
+
+  student.consecutiveProbationSemesters = semesters;
+  student.probationWarningSentAt = new Date();
+  if (!/probation/i.test(student.academicStanding || '')) {
+    student.academicStanding = 'Probation';
+  }
+  await student.save();
+
+  await createNotification({
+    recipient: student._id,
+    type: 'probation_warning',
+    message: `Warning: You have remained on probation for ${semesters} consecutive semesters. If you do not leave probation in the following semester, you may be exposed to termination from the university.`,
+  }).catch(() => null);
+
+  return {
+    message: `Probation warning email sent to ${student.email}.`,
+    student: await getAdvisingStudent(student.id),
+    ...(email?.delivery && { emailNotification: email.delivery }),
+  };
+}
+
 module.exports = {
   listAdvisingStudents,
   getFilterOptions,
@@ -415,4 +483,5 @@ module.exports = {
   getTranscriptAcademicYears,
   getStudentTranscript,
   getMandatoryCandidates,
+  sendProbationWarning,
 };

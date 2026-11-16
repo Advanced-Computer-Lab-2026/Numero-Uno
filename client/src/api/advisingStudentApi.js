@@ -59,3 +59,11 @@ export const getAcademicHistory = (token, studentId) =>
 // Req 61: resolves with { courses }, the failed and unattended mandatory-course candidates.
 export const getMandatoryCourses = (token, studentId) =>
   request(`/advising-students/${encodeURIComponent(studentId)}/mandatory-courses`, { token })
+
+// Req 118: sends a probation warning email to the student's GUC email after two consecutive probation semesters.
+export const sendProbationWarning = (token, studentId, consecutiveProbationSemesters = 2) =>
+  request(`/advising-students/${encodeURIComponent(studentId)}/probation-warning`, {
+    method: 'POST',
+    token,
+    body: { consecutiveProbationSemesters },
+  })

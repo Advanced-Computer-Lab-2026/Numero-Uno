@@ -65,4 +65,13 @@ async function mandatoryCourses(req, res, next) {
   }
 }
 
-module.exports = { list, details, transcriptYears, transcript, transcriptPdf, mandatoryCourses };
+// Req 118: send a warning email to an advising student after two consecutive probation semesters.
+async function probationWarning(req, res, next) {
+  try {
+    return ok(res, await advisingStudentService.sendProbationWarning(req.params.id, req.body || {}));
+  } catch (error) {
+    next(error);
+  }
+}
+
+module.exports = { list, details, transcriptYears, transcript, transcriptPdf, mandatoryCourses, probationWarning };

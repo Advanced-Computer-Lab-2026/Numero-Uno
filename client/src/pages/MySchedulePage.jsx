@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useId, useRef, useState } from 'react'
 import { getEligibleSwapGroups, getRegisteredCourses, getWeeklySchedule } from '../api/scheduleTemplateApi'
+import { recordSlotChangeNotification } from '../api/notificationApi'
 import Alert from '../components/ui/Alert'
 import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
@@ -102,6 +103,11 @@ function MySchedulePage({ user, token, onSessionExpired }) {
   const [data, setData] = useState({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [selectedCode, setSelectedCode] = useState(null)
+  const [slotChangeState, setSlotChangeState] = useState({
+    submitting: false,
+    message: null,
+    error: null,
+  })
   const headingRef = useRef(null)
 
   useEffect(() => {
@@ -131,6 +137,30 @@ function MySchedulePage({ user, token, onSessionExpired }) {
   const retry = () => {
     setData({ status: 'loading' })
     setAttempt((value) => value + 1)
+  }
+
+  const handleSlotChangeEvent = async (action, courseCode) => {
+    setSlotChangeState({ submitting: true, message: null, error: null })
+    try {
+      await recordSlotChangeNotification(token, { action, courseCode })
+      setSlotChangeState({
+        submitting: false,
+        message:
+          action === 'withdrawn'
+            ? 'Slot-change request withdrawn and your Advisor has been notified.'
+            : 'Slot-change request submitted and your Advisor has been notified.',
+        error: null,
+      })
+    } catch (error) {
+      if (error.status === 401) onSessionExpired(error.message)
+      else {
+        setSlotChangeState({
+          submitting: false,
+          message: null,
+          error: error.message,
+        })
+      }
+    }
   }
 
   const { week, registered, groups } = data
@@ -218,6 +248,35 @@ function MySchedulePage({ user, token, onSessionExpired }) {
               </table>
             </div>
             {selected && <CourseSlots course={selected} onClose={() => setSelectedCode(null)} />}
+
+            {!isNormalStudent && week.status !== 'Processed' && (
+              <section className="no-print" aria-label="Slot-change request">
+                <h2 className="section-heading">Slot-change request</h2>
+                <p className="subtitle">
+                  Notify your assigned Advisor when you submit or withdraw a slot-change request for your advising schedule.
+                </p>
+                {slotChangeState.message && <Alert tone="info">{slotChangeState.message}</Alert>}
+                {slotChangeState.error && <Alert tone="error">{slotChangeState.error}</Alert>}
+                <div className="page-actions">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={slotChangeState.submitting}
+                    onClick={() => handleSlotChangeEvent('submitted', selectedCode || registered.courses[0]?.code)}
+                  >
+                    Submit slot-change request
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={slotChangeState.submitting}
+                    onClick={() => handleSlotChangeEvent('withdrawn', selectedCode || registered.courses[0]?.code)}
+                  >
+                    Withdraw slot-change request
+                  </Button>
+                </div>
+              </section>
+            )}
 
             {isNormalStudent && (
               <div className="no-print">

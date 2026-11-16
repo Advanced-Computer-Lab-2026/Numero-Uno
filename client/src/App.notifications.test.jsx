@@ -162,4 +162,51 @@ describe('notifications page', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Home' }))
     expect(screen.getByRole('heading', { name: /^Welcome,/ })).toBeInTheDocument()
   })
+
+  it('Req 121: checks advising deadline reminders and adds created reminder notifications to the list', async () => {
+    const reminder = {
+      id: 'n-rem-1',
+      type: 'deadline_reminder',
+      message: 'Reminder before the Winter 2026/2027 advising deadline (2026-11-20): 1 assigned schedule(s) remain open — Nour OpenSchedule (61-44444).',
+      read: false,
+      createdAt: '2026-11-15T12:00:00.000Z',
+    }
+    const fetchMock = mockFetch(
+      listResponse([read]),
+      jsonResponse({
+        success: true,
+        data: {
+          remindersSent: 1,
+          remindersCreated: 1,
+          openCount: 1,
+          openSchedulesCount: 1,
+          terms: [{ id: 't1', label: 'Winter 2026/2027', advisingDeadline: '2026-11-20T00:00:00.000Z' }],
+          openSchedules: [
+            {
+              student: { id: 's1', fullName: 'Nour OpenSchedule', studentId: '61-44444', email: 'nour@student.guc.edu.eg' },
+              advisor: { id: 'u2', fullName: 'Adam Advisor', email: 'adam@guc.edu.eg' },
+              term: { id: 't1', label: 'Winter 2026/2027', advisingDeadline: '2026-11-20T00:00:00.000Z' },
+              scheduleStatus: 'Draft',
+            },
+          ],
+        },
+      }),
+      listResponse([reminder, read]),
+    )
+    seedSession({ user: advisorUser })
+    render(<App />)
+    await openNotifications()
+    await inMain().findByText('Welcome aboard.')
+
+    await userEvent.click(inMain().getByRole('button', { name: 'Check advising deadline reminders' }))
+
+    expect(
+      await inMain().findByText(/1 assigned schedule\(s\) remain open before the advising deadline/i),
+    ).toBeInTheDocument()
+    expect(inMain().getByText(reminder.message)).toBeInTheDocument()
+
+    const [url, options] = fetchMock.mock.calls[1]
+    expect(url).toMatch(/\/notifications\/deadline-reminders$/)
+    expect(options.method).toBe('POST')
+  })
 })

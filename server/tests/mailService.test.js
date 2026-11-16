@@ -91,3 +91,22 @@ it('never falls back to preview mode in production', async () => {
   process.env.NODE_ENV = 'production';
   await expect(service.sendAdvisorMembershipEmail(message())).rejects.toThrow(/not set/);
 });
+
+it('sends the Req 118 probation warning email after two consecutive probation semesters with termination warning', async () => {
+  send.mockResolvedValueOnce({ accepted: ['student@student.guc.edu.eg'], rejected: [] });
+  const result = await service.sendProbationWarningEmail({
+    to: 'student@student.guc.edu.eg',
+    fullName: 'Mariam <Probation>',
+    studentId: '64-12345',
+    consecutiveSemesters: 2,
+  });
+
+  const sent = send.mock.calls[0][0];
+  expect(sent.to).toBe('student@student.guc.edu.eg');
+  expect(sent.subject).toContain('Academic probation warning');
+  expect(sent.text).toContain('2 consecutive semesters');
+  expect(sent.text).toContain('termination from the university');
+  expect(sent.html).toContain('Mariam &lt;Probation&gt;');
+  expect(sent.html).toContain('64-12345');
+  expect(result.delivery.mode).toBe('smtp');
+});

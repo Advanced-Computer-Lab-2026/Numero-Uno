@@ -25,9 +25,9 @@ function addDeltas(deltas, { added = [], removed = [], times = 1 }) {
 
 // One slot's assignedStudentCount += delta. A seat is only taken when the slot still has room, checked in
 // the update's filter so two staff members cannot both take the last seat.
-async function changeSlotCount(key, delta, session) {
+async function changeSlotCount(key, delta) {
   const [offeringId, slotId] = key.split(':');
-  const offering = await CourseOffering.findById(offeringId).session(session).populate('course', 'code');
+  const offering = await CourseOffering.findById(offeringId).populate('course', 'code');
   const slot = offering?.slots.id(slotId);
   if (!slot) throw new AppError(409, 'A group in this schedule no longer exists. Reload and try again.');
 
@@ -38,12 +38,13 @@ async function changeSlotCount(key, delta, session) {
   const { modifiedCount } = await CourseOffering.updateOne(
     { _id: offering._id, slots: { $elemMatch: match } },
     { $inc: { 'slots.$.assignedStudentCount': delta } },
-    { session },
   );
   if (modifiedCount === 1) return;
 
   if (delta > 0) {
-    const remaining = slot.maxCapacity - slot.assignedStudentCount;
+    const refreshed = await CourseOffering.findById(offeringId);
+    const latestSlot = refreshed?.slots.id(slotId) ?? slot;
+    const remaining = Math.max(0, latestSlot.maxCapacity - latestSlot.assignedStudentCount);
     throw new AppError(
       409,
       `${offering.course?.code ?? 'A course'} ${slotLabel(slot)} has ${remaining} seat${remaining === 1 ? '' : 's'} ` +
@@ -55,16 +56,16 @@ async function changeSlotCount(key, delta, session) {
 
 // Applies every delta, or none: if one slot is full, the ones already changed are put back. Seats are freed
 // before any are taken.
-async function applySlotDeltas(deltas, session) {
+async function applySlotDeltas(deltas) {
   const ordered = [...deltas].filter(([, delta]) => delta !== 0).sort(([, a], [, b]) => a - b);
   const applied = [];
   try {
     for (const [key, delta] of ordered) {
-      await changeSlotCount(key, delta, session);
+      await changeSlotCount(key, delta);
       applied.push([key, delta]);
     }
   } catch (error) {
-    if (!session) await revertSlotDeltas(applied);
+    await revertSlotDeltas(applied);
     throw error;
   }
   return applied;

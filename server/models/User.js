@@ -66,6 +66,9 @@ const userSchema = new mongoose.Schema(
     // their graduation plan. Empty when the standard limit applies.
     approvedCreditHourLimit: { type: Number, min: 1, default: null },
     pendingRequestType: { type: String, trim: true },
+    // Req 118: consecutive probation semester count and when the warning email was sent.
+    consecutiveProbationSemesters: { type: Number, min: 0, default: 0 },
+    probationWarningSentAt: { type: Date, default: null },
   },
   { timestamps: true },
 );

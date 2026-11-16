@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { getMyNotifications, markAllNotificationsRead, markNotificationRead } from '../api/notificationApi'
+import {
+  getMyNotifications,
+  markAllNotificationsRead,
+  markNotificationRead,
+  sendDeadlineReminders,
+} from '../api/notificationApi'
 import NotificationList from '../components/NotificationList'
 import NotificationsSkeleton from '../components/NotificationsSkeleton'
 import Alert from '../components/ui/Alert'
@@ -14,15 +19,17 @@ import Card from '../components/ui/Card'
 // Marking as read keeps the list on screen (no skeleton): the button shows its loading text, then the row
 // flips to Read and the count updates. Success is also announced to screen readers (hidden status line);
 // a failure shows an error Alert. Nothing is added or removed above the list on click, so rows don't jump.
-function NotificationsPage({ token, onSessionExpired }) {
+function NotificationsPage({ user, token, onSessionExpired }) {
   const [state, setState] = useState({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
-  const [pending, setPending] = useState(null) // an id, 'all', or null
+  const [pending, setPending] = useState(null) // an id, 'all', 'reminders', or null
   const [announcement, setAnnouncement] = useState('') // success text for screen readers
   const [actionError, setActionError] = useState(null) // why the last mark-as-read failed, or null
+  const [reminderResult, setReminderResult] = useState(null) // Req 121: open schedules & reminder summary
   const headingRef = useRef(null)
   const errorRef = useRef(null)
   const itemRefs = useRef(new Map())
+  const canSendDeadlineReminders = Boolean(user && ['advisor', 'coordinator'].includes(user.role))
 
   // Arriving from the header link: start at the top of the page for keyboard and screen-reader users.
   useEffect(() => {
@@ -113,6 +120,31 @@ function NotificationsPage({ token, onSessionExpired }) {
     if (done) headingRef.current?.focus() // the button is gone now that nothing is unread
   }
 
+  // Req 121: check open assigned schedules before the advising deadline and receive/send reminders.
+  const triggerDeadlineReminders = async () => {
+    setPending('reminders')
+    setActionError(null)
+    try {
+      const summary = await sendDeadlineReminders(token)
+      const refreshed = await getMyNotifications(token)
+      setState({ status: 'loaded', ...refreshed })
+      setReminderResult(summary)
+      setAnnouncement(
+        summary.openCount > 0
+          ? `Sent ${summary.remindersSent} reminder(s) for ${summary.openCount} open assigned schedule(s).`
+          : 'No open assigned schedules before the advising deadline.',
+      )
+    } catch (error) {
+      if (error.status === 401) onSessionExpired(error.message)
+      else {
+        setAnnouncement('')
+        setActionError({ message: error.message })
+      }
+    } finally {
+      setPending(null)
+    }
+  }
+
   const isLoaded = state.status === 'loaded'
   const unreadCount = isLoaded ? state.unreadCount : 0
   let countLabel = null
@@ -143,7 +175,39 @@ function NotificationsPage({ token, onSessionExpired }) {
               Mark all as read
             </Button>
           )}
+          {canSendDeadlineReminders && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={triggerDeadlineReminders}
+              loading={pending === 'reminders'}
+              loadingText="Checking schedules..."
+              disabled={pending !== null}
+            >
+              Check advising deadline reminders
+            </Button>
+          )}
         </div>
+
+        {reminderResult && (
+          <section className="records-section" aria-label="Advising deadline reminders">
+            <p>
+              {reminderResult.openCount > 0
+                ? `${reminderResult.openCount} assigned schedule(s) remain open before the advising deadline (${reminderResult.remindersSent} reminder notification(s) recorded).`
+                : 'All assigned schedules for upcoming advising deadlines are processed.'}
+            </p>
+            {reminderResult.openSchedules?.length > 0 && (
+              <ul>
+                {reminderResult.openSchedules.map((item) => (
+                  <li key={`${item.term.id}-${item.student.id}`}>
+                    {item.student.fullName} ({item.student.studentId ?? item.student.email}) — {item.term.label} ·{' '}
+                    {item.scheduleStatus} · Advisor: {item.advisor.fullName}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
 
         <p className="visually-hidden" role="status">
           {announcement}

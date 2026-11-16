@@ -16,7 +16,7 @@ const {
   slotDto,
   describeSlot,
 } = require('../utils/advisingScheduleRules');
-const { applySlotDeltas } = require('./seatService');
+const { applySlotDeltas, revertSlotDeltas } = require('./seatService');
 const { recordProcessed } = require('./scheduleActivityService');
 const { createNotification } = require('./notificationService');
 
@@ -34,32 +34,42 @@ const COURSE_NOT_IN_DRAFT = 'This course is not in the draft.';
 const isId = (value) => mongoose.isObjectIdOrHexString(value);
 const idOf = (value) => String(value?._id ?? value);
 
-// Every change is one transaction: the seat counts and the schedule are saved together or not at all. Two edits
-// of the same schedule at once are retried by MongoDB one after the other; a schedule saved by someone else in
-// between (optimistic concurrency) is reported instead of overwritten.
-async function inTransaction(work) {
+const draftQueue = new Map();
+
+// Runs changes to one schedule sequentially without MongoDB replica-set transactions so standalone local MongoDB works.
+async function runSequential(key, work) {
+  const queueKey = String(key);
+  const previous = draftQueue.get(queueKey) ?? Promise.resolve();
+  const current = previous.catch(() => {}).then(async () => {
+    try {
+      return await work();
+    } catch (error) {
+      if (error.name === 'VersionError') throw new AppError(409, 'This schedule changed while saving. Reload and try again.');
+      throw error;
+    }
+  });
+  draftQueue.set(queueKey, current);
   try {
-    await mongoose.connection.transaction(work);
-  } catch (error) {
-    if (error.name === 'VersionError') throw new AppError(409, 'This schedule changed while saving. Reload and try again.');
-    throw error;
+    return await current;
+  } finally {
+    if (draftQueue.get(queueKey) === current) draftQueue.delete(queueKey);
   }
 }
 
-// The same per-student write the extra-hours settlement makes, so a settlement and a schedule edit for one student
-// never interleave.
-const lockStudent = (draft, session) => User.updateOne({ _id: draft.student }, { $inc: { __v: 1 } }, { session });
+const lockStudent = (draft) => User.updateOne({ _id: draft.student }, { $inc: { __v: 1 } });
 
-// The schedule, its term and the offerings of its courses (with their course), keyed by offering id. Sequential
-// reads: a transaction can't run two operations on one session at once.
-async function loadDraft(id, session = null) {
+// The schedule, its term and the offerings of its courses (with their course), keyed by offering id.
+async function loadDraft(id) {
   if (!isId(id)) throw new AppError(404, NOT_FOUND);
-  const draft = await AdvisingDraft.findById(id).session(session);
+  const draft = await AdvisingDraft.findById(id);
   if (!draft) throw new AppError(404, NOT_FOUND);
-  const term = await AcademicTerm.findById(draft.academicTerm).session(session);
-  const offerings = await CourseOffering.find({ _id: { $in: draft.courses.map((entry) => entry.offering) } })
-    .populate('course', 'code name creditHours')
-    .session(session);
+  const [term, offerings] = await Promise.all([
+    AcademicTerm.findById(draft.academicTerm),
+    CourseOffering.find({ _id: { $in: draft.courses.map((entry) => entry.offering) } }).populate(
+      'course',
+      'code name creditHours',
+    ),
+  ]);
   return { draft, term, offerings: new Map(offerings.map((offering) => [offering.id, offering])) };
 }
 
@@ -123,7 +133,7 @@ async function getCourseSlots(draftId, offeringId) {
 // Req 76-78: makes `wanted` (at most one group of each type of the course's offering) the course's chosen groups.
 // None may overlap another chosen slot of the schedule. Each newly chosen group takes one of its seats (refused
 // when none is left, so the last seat can't be given twice) and each dropped one gets its seat back.
-async function replaceSlots(loaded, entry, offering, wanted, session) {
+async function replaceSlots(loaded, entry, offering, wanted) {
   const others = allChosen(loaded).filter((item) => item.offeringId !== offering.id);
   const { code } = offering.course;
   wanted.forEach((slot, index) => {
@@ -136,15 +146,16 @@ async function replaceSlots(loaded, entry, offering, wanted, session) {
   const deltas = new Map();
   for (const slotId of next) if (!current.has(slotId)) deltas.set(`${offering.id}:${slotId}`, 1);
   for (const slotId of current) if (!next.has(slotId)) deltas.set(`${offering.id}:${slotId}`, -1);
-  await applySlotDeltas(deltas, session);
+  const applied = await applySlotDeltas(deltas);
 
   entry.slots = wanted.map((slot) => slot._id);
+  return applied;
 }
 
-// Loads the schedule for a slot change inside the transaction and checks it can still change.
-async function loadForSlotChange(draftId, session) {
-  const loaded = await loadDraft(draftId, session);
-  await lockStudent(loaded.draft, session);
+// Loads the schedule for a slot change and checks it can still change.
+async function loadForSlotChange(draftId) {
+  const loaded = await loadDraft(draftId);
+  await lockStudent(loaded.draft);
   assertEditable(loaded.draft, loaded.term);
   return loaded;
 }
@@ -161,8 +172,8 @@ async function setCourseSlot(draftId, offeringId, type, slotId) {
   if (!SLOT_TYPES.includes(type)) throw new AppError(400, 'Slot type must be lecture, tutorial or lab.');
   if (!isId(slotId)) throw new AppError(400, 'Choose a group.');
 
-  await inTransaction(async (session) => {
-    const loaded = await loadForSlotChange(draftId, session);
+  await runSequential(draftId, async () => {
+    const loaded = await loadForSlotChange(draftId);
     const { entry, offering } = findEntry(loaded, offeringId);
     assertPublished(offering);
     const slot = offering.slots.id(slotId);
@@ -170,8 +181,13 @@ async function setCourseSlot(draftId, offeringId, type, slotId) {
 
     const current = chosenOf(entry, offering);
     if (current.some((item) => item.id === slot.id)) return;
-    await replaceSlots(loaded, entry, offering, [...current.filter((item) => item.type !== type), slot], session);
-    await loaded.draft.save({ session });
+    const applied = await replaceSlots(loaded, entry, offering, [...current.filter((item) => item.type !== type), slot]);
+    try {
+      await loaded.draft.save();
+    } catch (error) {
+      await revertSlotDeltas(applied);
+      throw error;
+    }
   });
 }
 
@@ -179,15 +195,20 @@ async function setCourseSlot(draftId, offeringId, type, slotId) {
 async function removeCourseSlot(draftId, offeringId, type) {
   if (!SLOT_TYPES.includes(type)) throw new AppError(400, 'Slot type must be lecture, tutorial or lab.');
 
-  await inTransaction(async (session) => {
-    const loaded = await loadForSlotChange(draftId, session);
+  await runSequential(draftId, async () => {
+    const loaded = await loadForSlotChange(draftId);
     const { entry, offering } = findEntry(loaded, offeringId);
     const current = chosenOf(entry, offering);
     if (!current.some((item) => item.type === type)) {
       throw new AppError(404, `No ${offering.course.code} ${type} group is chosen.`);
     }
-    await replaceSlots(loaded, entry, offering, current.filter((item) => item.type !== type), session);
-    await loaded.draft.save({ session });
+    const applied = await replaceSlots(loaded, entry, offering, current.filter((item) => item.type !== type));
+    try {
+      await loaded.draft.save();
+    } catch (error) {
+      await revertSlotDeltas(applied);
+      throw error;
+    }
   });
 }
 
@@ -199,8 +220,8 @@ async function setCourseSlotList(draftId, courseId, slotIds) {
   }
   if (!slotIds.every(isId)) throw new AppError(400, 'Invalid identifier.');
 
-  await inTransaction(async (session) => {
-    const loaded = await loadForSlotChange(draftId, session);
+  await runSequential(draftId, async () => {
+    const loaded = await loadForSlotChange(draftId);
     const entry = isId(courseId) && loaded.draft.courses.find((item) => idOf(item.course) === String(courseId));
     if (!entry) throw new AppError(400, 'Choose a selected course and distinct slots.');
     const { offering } = findEntry(loaded, idOf(entry.offering));
@@ -209,8 +230,13 @@ async function setCourseSlotList(draftId, courseId, slotIds) {
     if (wanted.some((slot) => !slot) || new Set(wanted.map((slot) => slot.type)).size !== wanted.length) {
       throw new AppError(400, 'Choose at most one slot of each type.');
     }
-    await replaceSlots(loaded, entry, offering, wanted, session);
-    await loaded.draft.save({ session });
+    const applied = await replaceSlots(loaded, entry, offering, wanted);
+    try {
+      await loaded.draft.save();
+    } catch (error) {
+      await revertSlotDeltas(applied);
+      throw error;
+    }
   });
 }
 
@@ -219,13 +245,13 @@ async function setCourseSlotList(draftId, courseId, slotIds) {
 // Everything that keeps a schedule from going to the student or being processed (Req 79): missing mandatory courses
 // or groups, unpublished offerings, clashes, capacity, credit hours and inactive extra hours. Sentences, empty when
 // there is nothing to fix.
-async function blockingIssues(draft, session) {
-  const ctx = await drafts().context(draft.student, draft.academicTerm, session);
+async function blockingIssues(draft) {
+  const ctx = await drafts().context(draft.student, draft.academicTerm);
   return drafts().issuesFor(draft, ctx);
 }
 
 // An extra-hours request still waiting for the Coordinator's decision or for its payment choice (Req 83-92).
-async function unresolvedExtraHours(draft, session) {
+async function unresolvedExtraHours(draft) {
   const pending = await ExtraHoursRequest.exists({
     student: draft.student,
     academicTerm: draft.academicTerm,
@@ -233,7 +259,7 @@ async function unresolvedExtraHours(draft, session) {
       { decision: 'Pending' },
       { decision: 'Approved', settlementStatus: { $nin: ['Paid', 'Deferred to Next Installment', 'Cancelled', 'Refunded'] } },
     ],
-  }).session(session);
+  });
   return pending ? 'An extra-hours approval or settlement is unresolved.' : null;
 }
 
@@ -241,8 +267,8 @@ async function unresolvedExtraHours(draft, session) {
 // an approval or a payment choice, or an unresolved extra-hours request. Requests that later requirements add
 // (pending slot-change requests, pending mandatory-course removals) add a check here returning a sentence, or null.
 const processingBlockers = [
-  async (draft, session) => {
-    const student = await User.findById(draft.student).select('scheduleStatus').session(session);
+  async (draft) => {
+    const student = await User.findById(draft.student).select('scheduleStatus');
     return BLOCKING_WORKFLOW_STATUSES.includes(student?.scheduleStatus)
       ? `The student's schedule status is "${student.scheduleStatus}". Resolve that first.`
       : null;
@@ -250,9 +276,9 @@ const processingBlockers = [
   unresolvedExtraHours,
 ];
 
-async function firstBlockers(checks, draft, session) {
+async function firstBlockers(checks, draft) {
   const found = [];
-  for (const check of checks) found.push(await check(draft, session)); // one operation at a time on the session
+  for (const check of checks) found.push(await check(draft));
   return found.filter(Boolean);
 }
 
@@ -269,10 +295,10 @@ const termOf = (term) => (term?.season ? termLabel(term) : 'term');
 // since its courses aren't in the schedule yet.
 async function markReady(draftId, staff) {
   let loaded;
-  await inTransaction(async (session) => {
-    loaded = await loadDraft(draftId, session);
+  await runSequential(draftId, async () => {
+    loaded = await loadDraft(draftId);
     const { draft, term } = loaded;
-    await lockStudent(draft, session);
+    await lockStudent(draft);
     if (draft.status !== DRAFT_STATUS.DRAFT) {
       throw new AppError(
         409,
@@ -282,18 +308,17 @@ async function markReady(draftId, staff) {
       );
     }
     assertEditable(draft, term);
-    const issues = await blockingIssues(draft, session);
+    const issues = await blockingIssues(draft);
     if (issues.length > 0) throw new AppError(409, `This schedule isn't ready for review yet. ${issues.join(' ')}`);
-    const blockers = await firstBlockers([unresolvedExtraHours], draft, session);
+    const blockers = await firstBlockers([unresolvedExtraHours], draft);
     if (blockers.length > 0) throw new AppError(409, `This schedule isn't ready for review yet. ${blockers.join(' ')}`);
 
     draft.status = DRAFT_STATUS.READY;
     draft.history.push({ actor: staff._id, event: DRAFT_STATUS.READY });
-    await draft.save({ session });
+    await draft.save();
     await User.updateOne(
       { _id: draft.student },
       { $set: { scheduleStatus: DRAFT_STATUS.READY, blockingStep: 'Student review' } },
-      { session },
     );
   });
 
@@ -301,35 +326,34 @@ async function markReady(draftId, staff) {
 }
 
 // Req 81: a schedule that is ready for review, still valid and not waiting on anything is processed (finalized).
-// Its version goes up by one and the processing is recorded in the schedule activity history (Req 123) in the
-// same transaction. The student can then view and print the final schedule.
+// Its version goes up by one and the processing is recorded in the schedule activity history (Req 123).
+// The student can then view and print the final schedule.
 async function processSchedule(draftId, staff) {
   let loaded;
-  await inTransaction(async (session) => {
-    loaded = await loadDraft(draftId, session);
+  await runSequential(draftId, async () => {
+    loaded = await loadDraft(draftId);
     const { draft, term } = loaded;
-    await lockStudent(draft, session);
+    await lockStudent(draft);
     if (draft.status === DRAFT_STATUS.DRAFT) {
       throw new AppError(409, "Mark this schedule ready for the student's review before processing it.");
     }
     if (draft.status === DRAFT_STATUS.PROCESSED) throw new AppError(409, 'This schedule is already processed.');
     if (term?.advisingDeadline && term.advisingDeadline <= new Date()) throw new AppError(409, 'The advising deadline has passed.');
 
-    const issues = await blockingIssues(draft, session);
+    const issues = await blockingIssues(draft);
     if (issues.length > 0) throw new AppError(409, `This schedule can't be processed yet. ${issues.join(' ')}`);
-    const blockers = await firstBlockers(processingBlockers, draft, session);
+    const blockers = await firstBlockers(processingBlockers, draft);
     if (blockers.length > 0) throw new AppError(409, `This schedule can't be processed yet. ${blockers.join(' ')}`);
 
     draft.status = DRAFT_STATUS.PROCESSED;
     draft.version = (draft.version ?? 0) + 1;
     draft.history.push({ actor: staff._id, event: DRAFT_STATUS.PROCESSED });
-    await draft.save({ session });
+    await draft.save();
     await User.updateOne(
       { _id: draft.student },
       { $set: { scheduleStatus: DRAFT_STATUS.PROCESSED }, $unset: { blockingStep: '' } },
-      { session },
     );
-    await recordProcessed({ student: draft.student, scheduleVersion: draft.version, staff }, { session });
+    await recordProcessed({ student: draft.student, scheduleVersion: draft.version, staff });
   });
 
   await notifyStudent(loaded.draft, `Your ${termOf(loaded.term)} schedule is processed. You can view and print it in My schedule.`);

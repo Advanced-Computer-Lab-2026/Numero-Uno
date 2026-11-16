@@ -15,23 +15,18 @@ const id = (v) => String(v?._id || v);
 const requireId = (v) => { if (!mongoose.isObjectIdOrHexString(v)) throw new AppError(400, 'Invalid identifier.'); };
 function staff(user) { if (!['advisor', 'coordinator'].includes(user.role)) throw new AppError(403, 'Only an Advisor or Coordinator may edit advising schedules.'); }
 const { standardAllowance } = require('../utils/advisingCreditHours');
-async function context(studentId, termId, session) {
+async function context(studentId, termId) {
   requireId(studentId); requireId(termId);
-  const queries = [
-    User.findOne({ _id: studentId, role: 'advising_student', isActive: true }).session(session || null),
-    Term.findById(termId).session(session || null),
-    Record.find({ student: studentId }).populate('academicTerm').session(session || null),
-    Course.find().session(session || null),
-    Offering.find({ academicTerm: termId, published: true }).session(session || null),
-    Preference.findOne({ student: studentId, academicTerm: termId }).session(session || null),
-    ExtraHoursEntitlement.find({ student: studentId, academicTerm: termId, active: true }).session(session || null),
-    Plan.findOne({ student: studentId, status: 'accepted' }).session(session || null),
-  ];
-  // A MongoDB transaction must not run concurrent operations on one session.
-  const values = [];
-  if (session) { for (const query of queries) values.push(await query); }
-  else values.push(...await Promise.all(queries));
-  const [student, term, records, catalogue, offerings, preferences, active, plan] = values;
+  const [student, term, records, catalogue, offerings, preferences, active, plan] = await Promise.all([
+    User.findOne({ _id: studentId, role: 'advising_student', isActive: true }),
+    Term.findById(termId),
+    Record.find({ student: studentId }).populate('academicTerm'),
+    Course.find(),
+    Offering.find({ academicTerm: termId, published: true }),
+    Preference.findOne({ student: studentId, academicTerm: termId }),
+    ExtraHoursEntitlement.find({ student: studentId, academicTerm: termId, active: true }),
+    Plan.findOne({ student: studentId, status: 'accepted' }),
+  ]);
   if (!student || !term) throw new AppError(404, 'Active advising student or academic term not found.');
   const completed = new Set(records.filter((r) => r.status === 'completed').map((r) => id(r.course)));
   const current = new Set(records.filter((r) => r.status === 'current').map((r) => id(r.course)));
@@ -57,9 +52,9 @@ function editable(draft, ctx) {
   if (draft.status !== 'Draft') throw new AppError(409, 'Reopen the processed schedule before editing; a review-ready schedule is read-only.');
   if (ctx.term.advisingDeadline <= new Date()) throw new AppError(409, 'The advising deadline has passed.');
 }
-async function load(draftId, session) {
+async function load(draftId) {
   requireId(draftId);
-  const draft = await Draft.findById(draftId).session(session || null);
+  const draft = await Draft.findById(draftId);
   if (!draft) throw new AppError(404, 'Advising schedule not found.');
   return draft;
 }
@@ -173,19 +168,11 @@ async function mutate(user, draftId, action, body = {}) {
     if (!entry) throw new AppError(404, 'Selected course not found.');
     if (ctx.mandatory.has(body.course) || entry.extraRequest) throw new AppError(409, 'Mandatory or settled extra courses require their removal/cancellation flow.');
     if (entry.slots.length > 0) {
-      await mongoose.connection.transaction(async (session) => {
-        const current = await load(draftId, session);
-        const currentEntry = current.courses.find((candidate) => id(candidate.course) === body.course);
-        if (!currentEntry) throw new AppError(404, 'Selected course not found.');
-        await User.updateOne({ _id: current.student }, { $inc: { __v: 1 } }, { session });
-        const transactionContext = await context(current.student, current.academicTerm, session);
-        editable(current, transactionContext);
-        if (transactionContext.mandatory.has(body.course) || currentEntry.extraRequest) throw new AppError(409, 'Mandatory or settled extra courses require their removal/cancellation flow.');
-        await release(currentEntry, session);
-        current.courses = current.courses.filter((candidate) => id(candidate.course) !== body.course);
-        await current.save({ session });
-        await User.updateOne({ _id: current.student }, { $set: { scheduleStatus: current.status, blockingStep: 'Advisor review' } }, { session });
-      });
+      await User.updateOne({ _id: draft.student }, { $inc: { __v: 1 } });
+      await release(entry);
+      draft.courses = draft.courses.filter((candidate) => id(candidate.course) !== body.course);
+      await draft.save();
+      await User.updateOne({ _id: draft.student }, { $set: { scheduleStatus: draft.status, blockingStep: 'Advisor review' } });
       return get(user, draftId);
     }
     const changed = await Draft.updateOne(
@@ -196,66 +183,69 @@ async function mutate(user, draftId, action, body = {}) {
     await User.updateOne({ _id: draft.student }, { $set: { scheduleStatus: 'Draft', blockingStep: 'Advisor review' } });
     return get(user, draftId);
   }
-  await mongoose.connection.transaction(async (session) => {
-    let draft = await load(draftId, session);
-    await User.updateOne({ _id: draft.student }, { $inc: { __v: 1 } }, { session });
-    const ctx = await context(draft.student, draft.academicTerm, session);
-    if (action === 'reopen') {
-      const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
-      if (draft.status !== 'Processed' || !reason || reason.length > 2000) throw new AppError(409, 'A processed schedule and a reason of up to 2000 characters are required.');
-      draft.status = 'Draft'; draft.history.push({ actor: user._id, event: 'Reopened', note: reason });
-    } else {
-      editable(draft, ctx);
-      if (action === 'save') {
-        draft.history.push({ actor: user._id, event: 'Draft saved' });
-      } else throw new AppError(400, 'Unknown schedule action.');
-    }
-    await draft.save({ session });
-    await User.updateOne({ _id: draft.student }, { $set: { scheduleStatus: draft.status, blockingStep: draft.status === 'Draft' ? 'Advisor review' : '' } }, { session });
-  });
+  const draft = await load(draftId);
+  await User.updateOne({ _id: draft.student }, { $inc: { __v: 1 } });
+  const ctx = await context(draft.student, draft.academicTerm);
+  if (action === 'reopen') {
+    const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+    if (draft.status !== 'Processed' || !reason || reason.length > 2000) throw new AppError(409, 'A processed schedule and a reason of up to 2000 characters are required.');
+    draft.status = 'Draft'; draft.history.push({ actor: user._id, event: 'Reopened', note: reason });
+  } else {
+    editable(draft, ctx);
+    if (action === 'save') {
+      draft.history.push({ actor: user._id, event: 'Draft saved' });
+    } else throw new AppError(400, 'Unknown schedule action.');
+  }
+  await draft.save();
+  await User.updateOne({ _id: draft.student }, { $set: { scheduleStatus: draft.status, blockingStep: draft.status === 'Draft' ? 'Advisor review' : '' } });
   return get(user, draftId);
 }
-async function adjust(offering, slot, delta, session) {
+async function adjust(offering, slot, delta) {
   // The slot predicate compares fields on the matching element through an atomic aggregation expression.
   const query = { _id: offering, slots: { $elemMatch: { _id: slot, ...(delta < 0 ? { assignedStudentCount: { $gt: 0 } } : {}) } } };
   if (delta > 0) query.$expr = { $anyElementTrue: { $map: { input: '$slots', as: 's', in: { $and: [{ $eq: ['$$s._id', new mongoose.Types.ObjectId(id(slot))] }, { $lt: ['$$s.assignedStudentCount', '$$s.maxCapacity'] }] } } } };
-  const changed = await Offering.updateOne(query, { $inc: { 'slots.$.assignedStudentCount': delta } }, { session });
+  const changed = await Offering.updateOne(query, { $inc: { 'slots.$.assignedStudentCount': delta } });
   if (!changed.modifiedCount) throw new AppError(409, delta > 0 ? 'The slot is full or no longer available.' : 'The reserved slot cannot be released.');
 }
-async function release(entry, session) { for (const slot of entry.slots) await adjust(entry.offering, slot, -1, session); }
+async function release(entry) { for (const slot of entry.slots) await adjust(entry.offering, slot, -1); }
 async function submitExtra(user, draftId, body) {
   if (user.role !== 'advisor') throw new AppError(403, 'Only an Advisor may request extra hours.');
-  let requestId;
-  await mongoose.connection.transaction(async (session) => {
-    const draft = await load(draftId, session);
-    await User.updateOne({ _id: draft.student }, { $inc: { __v: 1 } }, { session });
-    const ctx = await context(draft.student, draft.academicTerm, session); editable(draft, ctx);
-    if (!Array.isArray(body.courses) || !body.courses.length || new Set(body.courses).size !== body.courses.length) throw new AppError(400, 'Select distinct courses for extra hours.');
-    body.courses.forEach(requireId);
-    if (body.courses.some((c) => draft.courses.some((e) => id(e.course) === c))) throw new AppError(409, 'Extra courses must not already be in the draft.');
-    const courses = body.courses.map((c) => ctx.eligible.find((item) => item.id === c));
-    if (courses.some((c) => !c)) throw new AppError(409, 'Every requested course must be academically eligible with a published offering.');
-    if (courses.some((c) => !ctx.mandatory.has(c.id)) && [...ctx.mandatory].some((m) => !draft.courses.some((e) => id(e.course) === m))) throw new AppError(409, 'Select mandatory courses before requesting non-mandatory extra courses.');
-    if (await Request.exists({ student: draft.student, academicTerm: draft.academicTerm, 'courses.course': { $in: body.courses },
-      decision: { $in: ['Pending', 'Approved'] }, settlementStatus: { $nin: ['Cancelled', 'Refunded', 'Failed'] } }).session(session)) throw new AppError(409, 'An active request already includes one of these courses.');
-    const repeated = new Set(ctx.records.filter((r) => r.status === 'failed').map((r) => id(r.course)));
-    const activeIds = new Set(ctx.active.flatMap((a) => a.courses.map(id)));
-    const snapshot = { student: draft.student, advisor: user._id, academicTerm: draft.academicTerm,
-      allowance: ctx.allowance, baseHours: draft.courses.filter((e) => !activeIds.has(id(e.course))).reduce((sum, e) => sum + ctx.all.get(id(e.course)).creditHours, 0),
-      graduatingWithinYear: ctx.graduatingWithinYear, courses: courses.map((c) => ({ course: c._id, code: c.code, name: c.name, hours: c.creditHours, repeated: repeated.has(c.id) })) };
-    const check = require('./extraHoursService').eligibility(snapshot, ctx.student, ctx.active);
-    if (!check.eligible) throw new AppError(409, check.issues.join(' '));
-    if (body.requestedHours !== check.requestedHours) throw new AppError(400, 'Requested hours must equal the selected courses’ credit hours.');
-    const [row] = await Request.create([{ ...snapshot, history: [{ actor: user._id, event: 'Submitted', at: new Date(), decision: 'Pending', settlementOption: 'None', settlementStatus: 'Not Applicable' }] }], { session });
-    requestId = row.id;
-  });
-  return require('./extraHoursService').get(user, requestId);
+  const draft = await load(draftId);
+  await User.updateOne({ _id: draft.student }, { $inc: { __v: 1 } });
+  const ctx = await context(draft.student, draft.academicTerm); editable(draft, ctx);
+  if (!Array.isArray(body.courses) || !body.courses.length || new Set(body.courses).size !== body.courses.length) throw new AppError(400, 'Select distinct courses for extra hours.');
+  body.courses.forEach(requireId);
+  if (body.courses.some((c) => draft.courses.some((e) => id(e.course) === c))) throw new AppError(409, 'Extra courses must not already be in the draft.');
+  const courses = body.courses.map((c) => ctx.eligible.find((item) => item.id === c));
+  if (courses.some((c) => !c)) throw new AppError(409, 'Every requested course must be academically eligible with a published offering.');
+  if (courses.some((c) => !ctx.mandatory.has(c.id)) && [...ctx.mandatory].some((m) => !draft.courses.some((e) => id(e.course) === m))) throw new AppError(409, 'Select mandatory courses before requesting non-mandatory extra courses.');
+  if (await Request.exists({ student: draft.student, academicTerm: draft.academicTerm, 'courses.course': { $in: body.courses },
+    decision: { $in: ['Pending', 'Approved'] }, settlementStatus: { $nin: ['Cancelled', 'Refunded', 'Failed'] } })) throw new AppError(409, 'An active request already includes one of these courses.');
+  const repeated = new Set(ctx.records.filter((r) => r.status === 'failed').map((r) => id(r.course)));
+  const activeIds = new Set(ctx.active.flatMap((a) => a.courses.map(id)));
+  const snapshot = { student: draft.student, advisor: user._id, academicTerm: draft.academicTerm,
+    allowance: ctx.allowance, baseHours: draft.courses.filter((e) => !activeIds.has(id(e.course))).reduce((sum, e) => sum + ctx.all.get(id(e.course)).creditHours, 0),
+    graduatingWithinYear: ctx.graduatingWithinYear, courses: courses.map((c) => ({ course: c._id, code: c.code, name: c.name, hours: c.creditHours, repeated: repeated.has(c.id) })) };
+  const check = require('./extraHoursService').eligibility(snapshot, ctx.student, ctx.active);
+  if (!check.eligible) throw new AppError(409, check.issues.join(' '));
+  if (body.requestedHours !== check.requestedHours) throw new AppError(400, 'Requested hours must equal the selected courses’ credit hours.');
+  const row = await Request.create({ ...snapshot, history: [{ actor: user._id, event: 'Submitted', at: new Date(), decision: 'Pending', settlementOption: 'None', settlementStatus: 'Not Applicable' }] });
+  const requestId = row.id;
+  const createdRequest = await require('./extraHoursService').get(user, requestId);
+  // Req 120: notify active Coordinators when an extra-hours request requires action.
+  await require('./notificationService').notifyCoordinatorsRequestAction({
+    category: 'extra_hours',
+    actor: user,
+    student: createdRequest.student,
+    summary: `${body.requestedHours} credit hour(s)`,
+  }).catch(() => null);
+  return createdRequest;
 }
-// Called inside the payment/deferral transaction: rollback the financial movement if the draft cannot accept the courses.
-async function activate(request, session) {
-  const draft = await Draft.findOne({ student: request.student, academicTerm: request.academicTerm }).session(session);
+// Called during payment/deferral settlement: throws if the draft cannot accept the courses so the caller can roll back.
+async function activate(request) {
+  const draft = await Draft.findOne({ student: request.student, academicTerm: request.academicTerm });
   if (!draft) return; // Legacy standalone records stay readable; newly submitted requests always have a draft.
-  const ctx = await context(draft.student, draft.academicTerm, session); editable(draft, ctx);
+  const ctx = await context(draft.student, draft.academicTerm); editable(draft, ctx);
   if (selectedHours(draft, ctx) + request.courses.reduce((sum, c) => sum + c.hours, 0) > Math.min(34, ctx.allowance + ctx.active.reduce((sum, a) => sum + a.hours, 0))) throw new AppError(409, 'The current schedule exceeds its allowed hours.');
   for (const line of request.courses) {
     if (draft.courses.some((e) => id(e.course) === id(line.course))) throw new AppError(409, 'A requested course is already in the schedule.');
@@ -263,12 +253,12 @@ async function activate(request, session) {
     draft.courses.push({ course: line.course, offering: ctx.offered.get(id(line.course))._id, extraRequest: request._id });
   }
   draft.history.push({ event: 'Extra hours activated', note: request.id });
-  await draft.save({ session });
+  await draft.save();
 }
-async function requestEligibility(row, student, active, session) {
-  const draft = await Draft.findOne({ student: row.student, academicTerm: row.academicTerm }).session(session || null);
+async function requestEligibility(row, student, active) {
+  const draft = await Draft.findOne({ student: row.student, academicTerm: row.academicTerm });
   if (!draft) return require('./extraHoursService').eligibility(row, student, active);
-  const ctx = await context(row.student, row.academicTerm, session);
+  const ctx = await context(row.student, row.academicTerm);
   const activeIds = new Set(ctx.active.flatMap((a) => a.courses.map(id)));
   const snapshot = { courses: row.courses, allowance: ctx.allowance, graduatingWithinYear: ctx.graduatingWithinYear,
     baseHours: draft.courses.filter((e) => !activeIds.has(id(e.course))).reduce((sum, e) => sum + (ctx.all.get(id(e.course))?.creditHours || 0), 0) };
@@ -282,14 +272,14 @@ async function requestEligibility(row, student, active, session) {
   check.eligible = !check.issues.length;
   return check;
 }
-async function revoke(request, session) {
-  const draft = await Draft.findOne({ student: request.student, academicTerm: request.academicTerm }).session(session);
+async function revoke(request) {
+  const draft = await Draft.findOne({ student: request.student, academicTerm: request.academicTerm });
   if (!draft) return;
   if (draft.status !== 'Draft') throw new AppError(409, 'Reopen the processed schedule before cancelling its extra courses.');
-  for (const entry of draft.courses.filter((e) => id(e.extraRequest) === request.id)) await release(entry, session);
+  for (const entry of draft.courses.filter((e) => id(e.extraRequest) === request.id)) await release(entry);
   draft.courses = draft.courses.filter((e) => id(e.extraRequest) !== request.id);
   draft.history.push({ event: 'Extra hours revoked', note: request.id });
-  await draft.save({ session });
+  await draft.save();
 }
 async function assertOfferingChange(changed) {
   const drafts = await Draft.find({ 'courses.offering': changed._id });

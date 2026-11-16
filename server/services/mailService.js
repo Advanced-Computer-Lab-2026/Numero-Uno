@@ -128,6 +128,34 @@ function sendAdvisorMembershipEmail({ to, fullName, added }) {
   });
 }
 
+// Req 118: an advising student who remains on probation for two consecutive semesters receives a warning
+// email at their GUC email address warning that failure to leave probation in the following semester may
+// expose the student to termination from the university.
+function sendProbationWarningEmail({ to, fullName, studentId, consecutiveSemesters = 2 }) {
+  const idLabel = studentId ? ` (${studentId})` : '';
+  const text = [
+    `Hello ${fullName}${idLabel},`,
+    '',
+    `You have remained on academic probation for ${consecutiveSemesters} consecutive semesters.`,
+    'Please be advised that if you do not leave probation in the following semester, you may be exposed to termination from the university.',
+    '',
+    'Please meet with your assigned academic Advisor as soon as possible to review your academic standing and study plan.',
+  ].join('\n');
+
+  const html = `
+    <p>Hello ${escapeHtml(fullName)}${studentId ? ` (${escapeHtml(studentId)})` : ''},</p>
+    <p>You have remained on <strong>academic probation for ${escapeHtml(consecutiveSemesters)} consecutive semesters</strong>.</p>
+    <p><strong>Warning:</strong> If you do not leave probation in the following semester, you may be exposed to termination from the university.</p>
+    <p>Please meet with your assigned academic Advisor as soon as possible to review your academic standing and study plan.</p>`;
+
+  return sendMail({
+    to,
+    subject: 'Academic probation warning — two consecutive semesters on probation',
+    text,
+    html,
+  });
+}
+
 const escapeHtml = (value) =>
   String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -144,4 +172,4 @@ function sendDeliveryTest(to) {
   });
 }
 
-module.exports = { sendPasswordResetOtp, sendAdvisorMembershipEmail, sendDeliveryTest };
+module.exports = { sendPasswordResetOtp, sendAdvisorMembershipEmail, sendProbationWarningEmail, sendDeliveryTest };

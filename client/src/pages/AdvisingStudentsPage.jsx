@@ -1,6 +1,6 @@
 
 import { useEffect, useRef, useState } from 'react'
-import { getAdvisingStudent, getAdvisingStudents } from '../api/advisingStudentApi'
+import { getAdvisingStudent, getAdvisingStudents, sendProbationWarning } from '../api/advisingStudentApi'
 import AcademicHistory from '../components/AcademicHistory'
 import Alert from '../components/ui/Alert'
 import Button from '../components/ui/Button'
@@ -32,6 +32,11 @@ function AdvisingStudentsPage({ user, token, onSessionExpired }) {
   const [state, setState] = useState({ status: 'loading' })
   const [options, setOptions] = useState(null)
   const [detail, setDetail] = useState(null)
+  const [probationWarningState, setProbationWarningState] = useState({
+    submitting: false,
+    message: null,
+    error: null,
+  })
   const [reloadKey, setReloadKey] = useState(0)
   const headingRef = useRef(null)
   const detailRef = useRef(null)
@@ -79,6 +84,7 @@ function AdvisingStudentsPage({ user, token, onSessionExpired }) {
 
   const open = async (student) => {
     setDetail({ status: 'loading', name: student.fullName })
+    setProbationWarningState({ submitting: false, message: null, error: null })
 
     try {
       const { student: details } = await getAdvisingStudent(token, student.id)
@@ -89,8 +95,33 @@ function AdvisingStudentsPage({ user, token, onSessionExpired }) {
     }
   }
 
+  const handleSendProbationWarning = async () => {
+    if (detail?.status !== 'loaded') return
+    setProbationWarningState({ submitting: true, message: null, error: null })
+    try {
+      const nextSemesters = Math.max(2, Number(detail.student.consecutiveProbationSemesters || 0))
+      const { student: updated, message } = await sendProbationWarning(
+        token,
+        detail.student.id,
+        nextSemesters
+      )
+      setDetail({ status: 'loaded', student: updated })
+      setProbationWarningState({ submitting: false, message, error: null })
+    } catch (error) {
+      if (error.status === 401) onSessionExpired(error.message)
+      else {
+        setProbationWarningState({
+          submitting: false,
+          message: null,
+          error: error.message,
+        })
+      }
+    }
+  }
+
   const closeDetail = () => {
     setDetail(null)
+    setProbationWarningState({ submitting: false, message: null, error: null })
     headingRef.current?.focus()
   }
 
@@ -280,6 +311,8 @@ function AdvisingStudentsPage({ user, token, onSessionExpired }) {
                   ['Current semester', detail.student.currentSemester],
                   ['GPA', detail.student.gpa],
                   ['Academic standing', detail.student.academicStanding],
+                  ['Consecutive probation semesters', detail.student.consecutiveProbationSemesters ?? 0],
+                  ['Probation warning email', detail.student.probationWarningSentAt ? `Sent ${formatTime(detail.student.probationWarningSentAt)}` : 'Not sent'],
                   ['Advisor', detail.student.advisor?.fullName ?? 'Unassigned'],
                   ['Advising reason', detail.student.advisingReason],
                   ['Credit-hour allowance', detail.student.creditHourAllowance?.hours == null ? 'Not available' : `${detail.student.creditHourAllowance.hours} hours${detail.student.creditHourAllowance.probation ? ' (25% probation reduction)' : ''}`],
@@ -295,6 +328,33 @@ function AdvisingStudentsPage({ user, token, onSessionExpired }) {
                   </div>
                 ))}
               </dl>
+
+              {/* Req 118: probation warning email after two consecutive probation semesters */}
+              {(detail.student.creditHourAllowance?.probation ||
+                /probation/i.test(detail.student.academicStanding || '')) && (
+                <section aria-label="Probation warning email">
+                  <h3>Probation warning email</h3>
+                  <p className="subtitle">
+                    Sends a warning email to {detail.student.email} after two consecutive probation semesters stating that remaining on probation in the following semester may expose the student to termination from the university.
+                  </p>
+                  {probationWarningState.message && (
+                    <Alert tone="info">{probationWarningState.message}</Alert>
+                  )}
+                  {probationWarningState.error && (
+                    <Alert tone="error">{probationWarningState.error}</Alert>
+                  )}
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={probationWarningState.submitting}
+                    onClick={handleSendProbationWarning}
+                  >
+                    {probationWarningState.submitting
+                      ? 'Sending warning email...'
+                      : 'Send probation warning email'}
+                  </Button>
+                </section>
+              )}
 
               {/* Req 54: academic history */}
               <AcademicHistory key={detail.student.id} student={detail.student} />

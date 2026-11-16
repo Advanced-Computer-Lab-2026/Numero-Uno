@@ -509,3 +509,210 @@ describe('notificationService.createNotification', () => {
     ).rejects.toThrow(/message/i);
   });
 });
+
+describe('Requirements 118, 119, 120, and 121 notifications and probation warning email', () => {
+  const AcademicTerm = require('../models/AcademicTerm');
+  const AdvisingDraft = require('../models/AdvisingDraft');
+  const advisorService = require('../services/advisorService');
+  const mailService = require('../services/mailService');
+
+  const createAdvisor = (overrides = {}) =>
+    createUser({
+      fullName: 'Dr. Ada Advisor',
+      email: 'ada.advisor@guc.edu.eg',
+      role: ROLES.ADVISOR,
+      studentId: undefined,
+      major: undefined,
+      currentSemester: undefined,
+      academicStanding: undefined,
+      scheduleStatus: undefined,
+      ...overrides,
+    });
+
+  const createCoordinator = (overrides = {}) =>
+    createUser({
+      fullName: 'Dr. Carl Coordinator',
+      email: 'carl.coordinator@guc.edu.eg',
+      role: ROLES.COORDINATOR,
+      studentId: undefined,
+      major: undefined,
+      currentSemester: undefined,
+      academicStanding: undefined,
+      scheduleStatus: undefined,
+      ...overrides,
+    });
+
+  it('Req 118: sends a probation warning email to an advising student after two consecutive probation semesters', async () => {
+    const advisor = await createAdvisor();
+    const student = await createUserA({
+      fullName: 'Mariam Probation',
+      email: 'mariam.probation@student.guc.edu.eg',
+      studentId: '61-11749',
+      gpa: 3.9,
+      academicStanding: 'Academic Probation',
+      consecutiveProbationSemesters: 2,
+    });
+
+    const spy = jest.spyOn(mailService, 'sendProbationWarningEmail').mockResolvedValue({
+      delivery: { mode: 'preview', previewUrl: 'https://ethereal.email/message/probation' },
+    });
+
+    const res = await withAuth(
+      request(app).post(`/api/advising-students/${student.id}/probation-warning`),
+      signToken(advisor),
+    ).send({ consecutiveProbationSemesters: 2 });
+
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(res.body.data.message).toMatch(/Probation warning email sent/i);
+    expect(res.body.data.student.consecutiveProbationSemesters).toBe(2);
+    expect(res.body.data.student.probationWarningSentAt).toBeTruthy();
+    expect(spy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: 'mariam.probation@student.guc.edu.eg',
+        fullName: 'Mariam Probation',
+        studentId: '61-11749',
+        consecutiveSemesters: 2,
+      }),
+    );
+
+    spy.mockRestore();
+  });
+
+  it('Req 119: notifies the Advisor when assigned an advising student or when an assigned student submits or withdraws a slot-change request', async () => {
+    const coordinator = await createCoordinator();
+    const advisor = await createAdvisor({ isAdvisorInSystem: true });
+    const student = await createUserA({
+      fullName: 'Salma Student',
+      email: 'salma@student.guc.edu.eg',
+      studentId: '61-22222',
+    });
+
+    await advisorService.assignAdvisorToStudent(student.id, advisor.id, coordinator);
+
+    const submitRes = await withAuth(
+      request(app).post('/api/notifications/slot-change'),
+      signToken(student),
+    ).send({ action: 'submitted', courseCode: 'CSEN 701' });
+    expect(submitRes.status).toBe(201);
+
+    const withdrawRes = await withAuth(
+      request(app).post('/api/notifications/slot-change'),
+      signToken(student),
+    ).send({ action: 'withdrawn', courseCode: 'CSEN 701' });
+    expect(withdrawRes.status).toBe(201);
+
+    const advisorList = await listNotifications(signToken(advisor));
+    expect(advisorList.status).toBe(200);
+    const messages = advisorList.body.data.notifications.map((n) => n.message);
+    expect(messages).toEqual([
+      'Assigned student Salma Student (61-22222) withdrew their slot-change request for CSEN 701.',
+      'Assigned student Salma Student (61-22222) submitted a slot-change request for CSEN 701.',
+      'You have been assigned advising student Salma Student (61-22222).',
+    ]);
+  });
+
+  it('Req 120: notifies all active Coordinators when graduation-plan, exit-exam, mandatory-course removal, extra-hours, or financial-reversal requests require action', async () => {
+    const coordinator = await createCoordinator();
+    const advisor = await createAdvisor();
+    const student = await createUserA({
+      fullName: 'Youssef Request',
+      email: 'youssef@student.guc.edu.eg',
+      studentId: '61-33333',
+      advisor: advisor._id,
+    });
+
+    for (const category of [
+      'graduation_plan',
+      'exit_exam',
+      'mandatory_course_removal',
+      'extra_hours',
+      'financial_reversal',
+    ]) {
+      const res = await withAuth(
+        request(app).post('/api/notifications/coordinator-request'),
+        signToken(advisor),
+      ).send({
+        category,
+        studentId: student.id,
+        summary: `Action needed for ${category}`,
+      });
+      expect(res.status).toBe(201);
+      expect(res.body.data.notifiedCount).toBe(1);
+    }
+
+    const coordList = await listNotifications(signToken(coordinator));
+    expect(coordList.status).toBe(200);
+    expect(coordList.body.data.notifications).toHaveLength(5);
+    expect(coordList.body.data.notifications.map((n) => n.type)).toEqual([
+      'financial_reversal',
+      'extra_hours',
+      'mandatory_course_removal',
+      'exit_exam',
+      'graduation_plan',
+    ]);
+  });
+
+  it('Req 121: sends deadline reminders to Advisors and Coordinators for assigned schedules that remain open before the advising deadline', async () => {
+    const advisor = await createAdvisor();
+    const coordinator = await createCoordinator();
+    const openStudent = await createUserA({
+      fullName: 'Nour OpenSchedule',
+      email: 'nour@student.guc.edu.eg',
+      studentId: '61-44444',
+      advisor: advisor._id,
+      scheduleStatus: 'Pending',
+    });
+
+    const now = Date.now();
+    const day = 24 * 60 * 60 * 1000;
+    const term = await AcademicTerm.create({
+      season: 'Winter',
+      academicYear: '2026/2027',
+      termStart: new Date(now - 10 * day),
+      teachingStart: new Date(now - 5 * day),
+      advisingDeadline: new Date(now + 3 * day),
+      swapDeadline: new Date(now + 5 * day),
+      teachingEnd: new Date(now + 60 * day),
+      termEnd: new Date(now + 75 * day),
+    });
+
+    await AdvisingDraft.create({
+      student: openStudent._id,
+      academicTerm: term._id,
+      status: 'Draft',
+      courses: [],
+    });
+
+    const advisorReminderRes = await withAuth(
+      request(app).post('/api/notifications/deadline-reminders'),
+      signToken(advisor),
+    ).send({});
+    expect(advisorReminderRes.status).toBe(200);
+    expect(advisorReminderRes.body.data.remindersCreated).toBe(1);
+    expect(advisorReminderRes.body.data.openSchedulesCount).toBe(1);
+
+    // Deduplicates if an unread reminder already exists for that student/term
+    const duplicateRes = await withAuth(
+      request(app).post('/api/notifications/deadline-reminders'),
+      signToken(advisor),
+    ).send({});
+    expect(duplicateRes.status).toBe(200);
+    expect(duplicateRes.body.data.remindersCreated).toBe(0);
+
+    const coordinatorReminderRes = await withAuth(
+      request(app).post('/api/notifications/deadline-reminders'),
+      signToken(coordinator),
+    ).send({});
+    expect(coordinatorReminderRes.status).toBe(200);
+    expect(coordinatorReminderRes.body.data.remindersCreated).toBe(1);
+
+    const advisorList = await listNotifications(signToken(advisor));
+    expect(advisorList.body.data.notifications[0]).toMatchObject({
+      type: 'deadline_reminder',
+      read: false,
+    });
+    expect(advisorList.body.data.notifications[0].message).toContain('Nour OpenSchedule (61-44444)');
+    expect(advisorList.body.data.notifications[0].message).toContain('Winter 2026');
+  });
+});

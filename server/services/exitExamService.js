@@ -4,6 +4,7 @@ const User = require('../models/User');
 const AppError = require('../utils/AppError');
 const { ROLES } = require('../constants/roles');
 const { getMandatoryCandidates } = require('./advisingStudentService');
+const { notifyCoordinatorsRequestAction } = require('./notificationService');
 
 const { EXIT_EXAM_STATUSES, OPEN_STATUSES, REASON_MAX_LENGTH, NOTE_MAX_LENGTH } = ExitExamRequest;
 
@@ -153,6 +154,12 @@ async function createRequest(studentId, { courseId, reason } = {}, advisor) {
   }
 
   // Req 120 (Ahmed ehab): notify the Coordinators here that an exit-exam request needs action.
+  await notifyCoordinatorsRequestAction({
+    category: 'exit_exam',
+    actor: advisor,
+    student,
+    summary: eligibility.course.code,
+  }).catch(() => null);
 
   return toDto(await populateRequest(ExitExamRequest.findById(created._id)));
 }
