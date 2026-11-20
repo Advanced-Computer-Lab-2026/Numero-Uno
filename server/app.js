@@ -43,6 +43,7 @@ app.use('/api/scheduling-preferences', schedulingPreferenceRoutes);
 app.use('/api/wallet', walletRoutes);
 app.use('/api/extra-hours', require('./routes/extraHoursRoutes'));
 app.use('/api/advising-drafts', require('./routes/advisingDraftRoutes'));
+app.use('/api/mandatory-course-removal-requests', require('./routes/mandatoryCourseRemovalRoutes'));
 app.use('/api/extra-hours-finance', require('./routes/extraHoursFinanceRoutes'));
 app.use('/api/advising-schedule-drafts', advisingScheduleDraftRoutes);
 app.use('/api/schedule-activity', scheduleActivityRoutes);
