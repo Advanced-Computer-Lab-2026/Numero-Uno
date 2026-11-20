@@ -47,7 +47,7 @@ async function dto(row) {
     ExtraHoursEntitlement.findOne({ request: row._id, active: true }),
     ExtraHoursEntitlement.find({ student: row.student, academicTerm: row.academicTerm, active: true, request: { $ne: row._id } }),
   ]);
-  return { id: row.id, student: person(student), advisor: person(advisor), academicTerm: String(row.academicTerm),
+  return { id: row.id, student: person(student), advisor: person(advisor), academicTerm: String(row.academicTerm), purpose: row.purpose || 'general',
     ...await require('./advisingDraftService').requestEligibility(row, student, active), decision: row.decision, responseNote: row.responseNote,
     settlementOption: row.settlementOption, settlementStatus: row.settlementStatus,
     submittedAt: row.createdAt, history: row.history, activated: !!activation, gatewayStarted: !!row.gatewaySession,
@@ -61,7 +61,7 @@ async function view(user, row) {
   const detailsAvailable = user.role !== ROLES.ADVISING_STUDENT || row.decision === 'Approved';
   if (detailsAvailable) return { ...result, detailsAvailable: true };
   // Req95 still permits the student's own status/history; Req88's course/pricing view starts at approval.
-  return { id: result.id, student: result.student, advisor: result.advisor, academicTerm: result.academicTerm,
+  return { id: result.id, student: result.student, advisor: result.advisor, academicTerm: result.academicTerm, purpose: result.purpose,
     decision: result.decision, responseNote: result.responseNote, settlementOption: result.settlementOption,
     settlementStatus: result.settlementStatus, submittedAt: result.submittedAt, history: result.history,
     detailsAvailable: false, lines: [], requestedHours: null, totalCost: null };

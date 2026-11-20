@@ -26,6 +26,7 @@ const auth = (user) => ({
   get: (path) => request(app).get(path).set('Authorization', `Bearer ${tokenFor(user)}`),
   post: (path) => request(app).post(path).set('Authorization', `Bearer ${tokenFor(user)}`),
   patch: (path) => request(app).patch(path).set('Authorization', `Bearer ${tokenFor(user)}`),
+  put: (path) => request(app).put(path).set('Authorization', `Bearer ${tokenFor(user)}`),
   delete: (path) => request(app).delete(path).set('Authorization', `Bearer ${tokenFor(user)}`),
 });
 
@@ -86,6 +87,35 @@ describe('advising schedule draft requirements 62, 70, 71, 72 and 74', () => {
     const removed = await auth(coordinator).delete(`/api/advising-schedule-drafts/${id}/courses/${availableOffering.id}`);
     expect(removed.status).toBe(200);
     expect(removed.body.data.draft.entries).toHaveLength(0);
+  });
+
+
+  it('adds the Bachelor Project for an eligible student and records the selected season', async () => {
+    const advisor = await staff(ROLES.ADVISOR);
+    const student = await User.create({ fullName: 'Eligible Student', email: 'eligible@student.guc.edu.eg', password: 'Correct-Horse-1', role: ROLES.ADVISING_STUDENT, studentId: '58-2001', major: 'CS', currentSemester: 7 });
+    const term = await AcademicTerm.create({ season: 'Winter', academicYear: '2026/2027', termStart: '2026-10-01', termEnd: '2027-01-31', teachingStart: '2026-10-05', teachingEnd: '2027-01-20', advisingDeadline: '2027-01-15T23:59:00Z', swapDeadline: '2027-01-15T23:59:00Z' });
+    const completed = await Course.create({ code: 'CSEN 101', name: 'Completed Semester One', creditHours: 4, type: 'core', majors: [{ major: 'CS', semester: 1 }], seasons: ['Winter'] });
+    await StudentCourseRecord.create({ student: student._id, course: completed._id, academicTerm: term._id, status: 'completed' });
+    const created = await auth(advisor).post('/api/advising-schedule-drafts').send({ studentId: student.id, academicTermId: term.id });
+    const id = created.body.data.draft.id;
+
+    const added = await auth(advisor).put(`/api/advising-schedule-drafts/${id}/bachelor-project`).send({ season: 'Spring' });
+    expect(added.status).toBe(200);
+    expect(added.body.data.draft.bachelorProject).toMatchObject({ season: 'Spring' });
+
+    const duplicate = await auth(advisor).put(`/api/advising-schedule-drafts/${id}/bachelor-project`).send({ season: 'Winter' });
+    expect(duplicate.status).toBe(409);
+  });
+
+  it('does not allow an ineligible student to add the Bachelor Project', async () => {
+    const advisor = await staff(ROLES.ADVISOR);
+    const student = await User.create({ fullName: 'Ineligible Student', email: 'ineligible@student.guc.edu.eg', password: 'Correct-Horse-1', role: ROLES.ADVISING_STUDENT, studentId: '58-2002', major: 'CS', currentSemester: 7 });
+    const term = await AcademicTerm.create({ season: 'Winter', academicYear: '2026/2027', termStart: '2026-10-01', termEnd: '2027-01-31', teachingStart: '2026-10-05', teachingEnd: '2027-01-20', advisingDeadline: '2027-01-15T23:59:00Z', swapDeadline: '2027-01-15T23:59:00Z' });
+    const course = await Course.create({ code: 'CSEN 102', name: 'Incomplete Semester One', creditHours: 4, type: 'core', majors: [{ major: 'CS', semester: 1 }], seasons: ['Winter'] });
+    const created = await auth(advisor).post('/api/advising-schedule-drafts').send({ studentId: student.id, academicTermId: term.id });
+    const response = await auth(advisor).put(`/api/advising-schedule-drafts/${created.body.data.draft.id}/bachelor-project`).send({ season: 'Winter' });
+    expect(response.status).toBe(409);
+    expect(response.body.error).toMatch(/not eligible/i);
   });
 
   it('permits only advisors and coordinators to manage drafts', async () => {

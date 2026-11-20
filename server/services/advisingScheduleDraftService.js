@@ -64,6 +64,7 @@ async function describe(view) {
     term:{id:term.id,label:view.term,season:term.season,academicYear:term.academicYear},
     creditHours:{selected:view.selectedHours,allowed:view.allowance,extra:view.extraHours,remaining:view.remainingHours},
     entries:view.courses.map(c=>({offering:offeringDto(c),mandatory:c.mandatory,extraRequest:c.extraRequest,slots:chosenSlotsDto(c)})),
+    bachelorProject:view.bachelorProject, bachelorProjectEligibility:view.bachelorProjectEligibility,
     preferences:view.preferences,updatedAt:stored.updatedAt};
 }
 async function getContext(){
@@ -116,4 +117,5 @@ async function removeNonMandatoryCourse(id,offeringId,staff){
   return describe(await core.mutate(staff,canonicalId,'remove-course',{course:idOf(offering.course)}));
 }
 async function saveDraft(id,staff){return describe(await core.mutate(staff,await resolveId(id,staff),'save'));}
-module.exports={getContext,createDraft,getDraft,getEligibleCourses,getMandatoryCourses,addMandatoryCourse,addNonMandatoryCourse,removeNonMandatoryCourse,saveDraft,resolveCanonicalId:resolveId};
+async function setBachelorProject(id, body, staff){return describe(await core.setBachelorProject(staff,await resolveId(id,staff),body));}
+module.exports={getContext,createDraft,getDraft,getEligibleCourses,getMandatoryCourses,addMandatoryCourse,addNonMandatoryCourse,removeNonMandatoryCourse,saveDraft,setBachelorProject,resolveCanonicalId:resolveId};

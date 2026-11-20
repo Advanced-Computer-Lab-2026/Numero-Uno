@@ -89,15 +89,18 @@ function issuesFor(draft, ctx) {
   if (!draft.courses.length) issues.push('Select at least one course.');
   return issues;
 }
-function describe(draft, ctx) {
+async function describe(draft, ctx) {
+  const bachelorProjectEligibility = await require('./advisingStudentOverviewService').getBachelorProjectEligibility(ctx.student);
   const selected = selectedHours(draft, ctx); const extra = ctx.active.reduce((sum, a) => sum + a.hours, 0);
-  const courseDto = (c) => ({ id: c.id, code: c.code, name: c.name, creditHours: c.creditHours, mandatory: ctx.mandatory.has(c.id),
+  const courseDto = (c) => ({ id: c.id, code: c.code, name: c.name, creditHours: c.creditHours, type: c.type, mandatory: ctx.mandatory.has(c.id),
     prerequisites: c.prerequisites.map((p) => ({ id: id(p), code: ctx.all.get(id(p))?.code, name: ctx.all.get(id(p))?.name })),
     offering: ctx.offered.get(c.id) && { id: ctx.offered.get(c.id).id, slots: ctx.offered.get(c.id).slots.map((s) => ({ ...s.toObject(), remainingCapacity: s.maxCapacity - s.assignedStudentCount })) } });
   return { id: draft.id, student: { id: ctx.student.id, fullName: ctx.student.fullName, studentId: ctx.student.studentId },
     academicTerm: ctx.term.id, term: `${ctx.term.season} ${ctx.term.academicYear}`, status: draft.status,
     allowance: ctx.allowance, selectedHours: selected, extraHours: extra, remainingHours: ctx.allowance === null ? null : Math.min(34, ctx.allowance + extra) - selected,
     graduatingWithinYear: ctx.graduatingWithinYear, preferences: ctx.preferences,
+    bachelorProject: draft.bachelorProject?.season ? { season: draft.bachelorProject.season, addedAt: draft.bachelorProject.addedAt } : null,
+    bachelorProjectEligibility,
     courses: draft.courses.map((e) => ({ ...courseDto(ctx.all.get(id(e.course))), selectedSlots: e.slots, extraRequest: e.extraRequest })),
     eligibleCourses: ctx.eligible.map(courseDto), mandatoryCourses: [...ctx.mandatory].map((c) => ctx.all.get(c)).filter(Boolean).map(courseDto),
     issues: issuesFor(draft, ctx), history: draft.history };
@@ -223,6 +226,25 @@ async function adjust(offering, slot, delta, session) {
   if (!changed.modifiedCount) throw new AppError(409, delta > 0 ? 'The slot is full or no longer available.' : 'The reserved slot cannot be released.');
 }
 async function release(entry, session) { for (const slot of entry.slots) await adjust(entry.offering, slot, -1, session); }
+async function setBachelorProject(user, draftId, body = {}) {
+  staff(user);
+  if (!['Winter', 'Spring'].includes(body.season)) throw new AppError(400, 'Choose Winter or Spring for the Bachelor Project.');
+  const draft = await load(draftId);
+  const ctx = await context(draft.student, draft.academicTerm);
+  editable(draft, ctx);
+  const eligibility = await require('./advisingStudentOverviewService').getBachelorProjectEligibility(ctx.student);
+  if (eligibility.eligible !== true) throw new AppError(409, `The student is not eligible for the Bachelor Project. ${eligibility.reason}`);
+  if (draft.bachelorProject?.season) throw new AppError(409, 'The Bachelor Project has already been added to this schedule.');
+  const changed = await Draft.updateOne(
+    { _id: draft._id, __v: draft.__v, status: 'Draft', 'bachelorProject.season': { $exists: false } },
+    { $set: { bachelorProject: { season: body.season, addedBy: user._id, addedAt: new Date() } },
+      $push: { history: { actor: user._id, event: 'Bachelor Project added', note: body.season } }, $inc: { __v: 1 } },
+  );
+  if (!changed.modifiedCount) throw new AppError(409, 'The schedule changed or the Bachelor Project was already added. Reload the schedule.');
+  await User.updateOne({ _id: draft.student }, { $set: { scheduleStatus: 'Draft', blockingStep: 'Advisor review' } });
+  return get(user, draftId);
+}
+
 async function submitExtra(user, draftId, body) {
   if (user.role !== 'advisor') throw new AppError(403, 'Only an Advisor may request extra hours.');
   let requestId;
@@ -235,12 +257,40 @@ async function submitExtra(user, draftId, body) {
     if (body.courses.some((c) => draft.courses.some((e) => id(e.course) === c))) throw new AppError(409, 'Extra courses must not already be in the draft.');
     const courses = body.courses.map((c) => ctx.eligible.find((item) => item.id === c));
     if (courses.some((c) => !c)) throw new AppError(409, 'Every requested course must be academically eligible with a published offering.');
+    if (body.purpose !== undefined && !['general', 'bachelor_project'].includes(body.purpose)) throw new AppError(400, 'Invalid extra-hours request purpose.');
+    const purpose = body.purpose || 'general';
+    const isBachelorProjectCourse = (course) => course.type === 'core' || (course.type === 'huma' && /german|seminar|introduction to management|project management/i.test(course.name));
+    if (purpose === 'general' && draft.bachelorProject?.season && courses.some(isBachelorProjectCourse)) {
+      throw new AppError(400, 'Use the Bachelor Project accompanying-courses request for core and approved humanities courses.');
+    }
+    if (purpose === 'bachelor_project') {
+      if (!draft.bachelorProject?.season) throw new AppError(409, 'Add the Bachelor Project to the schedule before requesting its accompanying courses.');
+      const allowedHumanities = courses.filter((course) => course.type === 'huma' && /german|seminar|introduction to management|project management/i.test(course.name));
+      const allowedCore = courses.filter((course) => course.type === 'core');
+      if (allowedHumanities.length + allowedCore.length !== courses.length) {
+        throw new AppError(400, 'Bachelor Project accompanying courses must be core courses or German, Seminar, Introduction to Management, or Project Management.');
+      }
+      const priorRequests = await Request.find({ student: draft.student, academicTerm: draft.academicTerm,
+        purpose: 'bachelor_project', decision: { $in: ['Pending', 'Approved'] },
+        settlementStatus: { $nin: ['Cancelled', 'Refunded', 'Failed'] } }).select('courses.course').session(session);
+      const alreadyRequested = new Set(priorRequests.flatMap((request) => request.courses.map((line) => id(line.course))));
+      const newIds = new Set(body.courses);
+      if ([...newIds].some((courseId) => alreadyRequested.has(courseId))) throw new AppError(409, 'A selected Bachelor Project course is already in an active request.');
+      const priorCourses = await Course.find({ _id: { $in: [...alreadyRequested] } }).select('type name').session(session);
+      const allBachelorCourses = [...priorCourses, ...courses];
+      const coreCount = allBachelorCourses.filter((course) => course.type === 'core').length;
+      const humanitiesCount = allBachelorCourses.filter((course) => course.type === 'huma' && /german|seminar|introduction to management|project management/i.test(course.name)).length;
+      if (coreCount > 2 || humanitiesCount > 2 || coreCount + humanitiesCount > 4) {
+        throw new AppError(409, 'A Bachelor Project may have at most four accompanying courses: two core courses and two approved humanities courses.');
+      }
+    }
+
     if (courses.some((c) => !ctx.mandatory.has(c.id)) && [...ctx.mandatory].some((m) => !draft.courses.some((e) => id(e.course) === m))) throw new AppError(409, 'Select mandatory courses before requesting non-mandatory extra courses.');
     if (await Request.exists({ student: draft.student, academicTerm: draft.academicTerm, 'courses.course': { $in: body.courses },
       decision: { $in: ['Pending', 'Approved'] }, settlementStatus: { $nin: ['Cancelled', 'Refunded', 'Failed'] } }).session(session)) throw new AppError(409, 'An active request already includes one of these courses.');
     const repeated = new Set(ctx.records.filter((r) => r.status === 'failed').map((r) => id(r.course)));
     const activeIds = new Set(ctx.active.flatMap((a) => a.courses.map(id)));
-    const snapshot = { student: draft.student, advisor: user._id, academicTerm: draft.academicTerm,
+    const snapshot = { student: draft.student, advisor: user._id, academicTerm: draft.academicTerm, purpose,
       allowance: ctx.allowance, baseHours: draft.courses.filter((e) => !activeIds.has(id(e.course))).reduce((sum, e) => sum + ctx.all.get(id(e.course)).creditHours, 0),
       graduatingWithinYear: ctx.graduatingWithinYear, courses: courses.map((c) => ({ course: c._id, code: c.code, name: c.name, hours: c.creditHours, repeated: repeated.has(c.id) })) };
     const check = require('./extraHoursService').eligibility(snapshot, ctx.student, ctx.active);
@@ -273,6 +323,20 @@ async function requestEligibility(row, student, active, session) {
   const snapshot = { courses: row.courses, allowance: ctx.allowance, graduatingWithinYear: ctx.graduatingWithinYear,
     baseHours: draft.courses.filter((e) => !activeIds.has(id(e.course))).reduce((sum, e) => sum + (ctx.all.get(id(e.course))?.creditHours || 0), 0) };
   const check = require('./extraHoursService').eligibility(snapshot, student, active);
+  if (row.purpose === 'bachelor_project') {
+    if (!draft.bachelorProject?.season) check.issues.push('The Bachelor Project is no longer on the schedule.');
+    const lines = row.courses.map((line) => ctx.all.get(id(line.course))).filter(Boolean);
+    const allowed = (course) => course.type === 'core' || (course.type === 'huma' && /german|seminar|introduction to management|project management/i.test(course.name));
+    if (lines.length !== row.courses.length || lines.some((course) => !allowed(course))) check.issues.push('A Bachelor Project accompanying course is no longer an approved core or humanities course.');
+    const otherRequests = await Request.find({ student: row.student, academicTerm: row.academicTerm, purpose: 'bachelor_project', _id: { $ne: row._id },
+      decision: { $in: ['Pending', 'Approved'] }, settlementStatus: { $nin: ['Cancelled', 'Refunded', 'Failed'] } }).select('courses.course').session(session || null);
+    const otherIds = [...new Set(otherRequests.flatMap((request) => request.courses.map((line) => id(line.course))))];
+    const otherCourses = await Course.find({ _id: { $in: otherIds } }).select('type name').session(session || null);
+    const combined = [...otherCourses, ...lines];
+    const coreCount = combined.filter((course) => course.type === 'core').length;
+    const humanitiesCount = combined.filter((course) => course.type === 'huma' && /german|seminar|introduction to management|project management/i.test(course.name)).length;
+    if (coreCount > 2 || humanitiesCount > 2 || coreCount + humanitiesCount > 4) check.issues.push('A Bachelor Project may have at most four accompanying courses: two core courses and two approved humanities courses.');
+  }
   if (draft.status !== 'Draft') check.issues.push('Reopen the advising schedule before approving or settling extra hours.');
   for (const line of row.courses) {
     const current = ctx.all.get(id(line.course));
@@ -312,14 +376,14 @@ async function studentSchedule(studentId, registered = false, { studentView = tr
     const student = await User.findById(studentId).select('fullName studentId');
     return { student: { id: student.id, fullName: student.fullName, studentId: student.studentId }, status: 'No schedule yet', term: null, group: null, schedule: { slots: [] }, canPrint: false };
   }
-  const ctx = await context(studentId, draft.academicTerm._id); const view = describe(draft, ctx);
+  const ctx = await context(studentId, draft.academicTerm._id); const view = await describe(draft, ctx);
   const courses = view.courses.map((c) => {
     const slots = c.offering.slots.filter((s) => c.selectedSlots.some((chosen) => id(chosen) === id(s)));
     return { ...c, lecture: slots.find((s) => s.type === 'lecture') || null, tutorial: slots.find((s) => s.type === 'tutorial') || null, lab: slots.find((s) => s.type === 'lab') || null };
   });
-  if (registered) return { term: view.term, totalCreditHours: view.selectedHours, courses };
+  if (registered) return { term: view.term, totalCreditHours: view.selectedHours, bachelorProject: view.bachelorProject, courses };
   const slots = courses.flatMap((c) => [c.lecture, c.tutorial, c.lab].filter(Boolean).map((s) => ({ ...s, courseCode: c.code, courseName: c.name, course: { code: c.code, name: c.name } })))
     .sort((a, b) => DAYS.indexOf(a.day) - DAYS.indexOf(b.day) || a.startTime.localeCompare(b.startTime));
-  return { student: view.student, status: view.status, term: view.term, group: null, advising: true, schedule: { slots }, canPrint: view.status === 'Processed' };
+  return { student: view.student, status: view.status, term: view.term, group: null, advising: true, bachelorProject: view.bachelorProject, schedule: { slots }, canPrint: view.status === 'Processed' };
 }
-module.exports = { context, issuesFor, standardAllowance, options, create, get, mutate, submitExtra, activate, revoke, assertOfferingChange, requestEligibility, studentSchedule };
+module.exports = { context, issuesFor, standardAllowance, options, create, get, mutate, setBachelorProject, submitExtra, activate, revoke, assertOfferingChange, requestEligibility, studentSchedule };
