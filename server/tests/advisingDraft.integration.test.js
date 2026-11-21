@@ -136,6 +136,34 @@ it('Req95/102 cancels a deferred charge without wallet credit and removes it fro
   expect((await get(s.student, '/api/extra-hours/installments/next')).body.data.installment.totalAmountDue).toBe(10000);
   expect((await get(s.student, `/api/extra-hours/${row.id}`)).body.data.request.settlementStatus).toBe('Cancelled');
 });
+it('Req102 cancelling a deferred charge revokes the schedule addition and keeps the record, with no wallet credit', async () => {
+  const s = await scene(); await fill(s); const row = await submit(s); await approve(s, row);
+  await UniversityInstallment.create({ student: s.student._id, dueDate: '2030-12-01', reference: 'NEXT-REVOKE', baseAmount: 10000 });
+  await post(s.student, `/api/extra-hours/${row.id}/choice`, { option: 'Next Installment' });
+  expect((await Draft.findById(s.draft.id)).courses).toHaveLength(5);
+  const charge = await ExtraHoursCharge.findOne();
+  expect((await get(s.coordinator, `/api/extra-hours-finance/records/${charge.id}`)).body.data.record.reverseAction).toBe('cancel');
+  expect((await post(s.coordinator, `/api/extra-hours-finance/${row.id}/reverse`, { reason: 'Course withdrawn.' })).status).toBe(200);
+  const draft = await Draft.findById(s.draft.id);
+  expect(draft.courses).toHaveLength(4);
+  expect(draft.courses.some((c) => String(c.course) === s.courses[5].id)).toBe(false);
+  expect(draft.history.at(-1).event).toBe('Extra hours revoked');
+  expect(await Wallet.countDocuments()).toBe(0);
+  expect(await ExtraHoursCharge.findById(charge.id)).toMatchObject({ status: 'Cancelled', reversalReason: 'Course withdrawn.' });
+});
+it('Req102 refuses a reversal while the schedule is processed, changing nothing', async () => {
+  const s = await scene(); await fill(s); const row = await submit(s); await approve(s, row);
+  await Wallet.create({ student: s.student._id, balance: 2000 });
+  await post(s.student, `/api/extra-hours/${row.id}/choice`, { option: 'Pay Now' });
+  await post(s.student, `/api/extra-hours/${row.id}/pay-wallet`);
+  await Draft.updateOne({ _id: s.draft.id }, { status: 'Processed' });
+  const charge = await ExtraHoursCharge.findOne();
+  expect((await get(s.admin, `/api/extra-hours-finance/records/${charge.id}`)).body.data.record).toMatchObject({ reverseAction: null, reverseBlockedReason: expect.stringMatching(/Reopen/) });
+  expect((await post(s.admin, `/api/extra-hours-finance/${row.id}/reverse`, { reason: 'Cancel.' })).status).toBe(409);
+  expect((await Wallet.findOne()).balance).toBe(400);
+  expect((await ExtraHoursCharge.findById(charge.id)).status).toBe('Paid');
+  expect((await Draft.findById(s.draft.id)).courses).toHaveLength(5);
+});
 it('Req87 rechecks the current draft instead of approving a stale request snapshot', async () => {
   const s = await scene(); await fill(s); const row = await submit(s);
   await User.updateOne({ _id: s.student._id }, { $set: { currentSemester: 8 } });

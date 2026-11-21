@@ -42,6 +42,17 @@
 .extra-hours-card section { margin: 24px 0; }
 .extra-hours-card section .button { margin: 0 12px 12px 0; }
 .extra-hours-card li { margin: 12px 0; overflow-wrap: anywhere; }
+.extra-hours-receipt .extra-hours-actions { margin-top: 12px; }
+.extra-hours-export { align-items: center; margin: 0 0 16px; }
+.extra-hours-receipt-document {
+  margin-top: 16px;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.extra-hours-receipt-document header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.extra-hours-receipt-document h4 { margin: 0; }
+.extra-hours-receipt-document .extra-hours-details { margin: 16px 0 0; }
 @media (max-width: 1100px) {
   .extra-hours-table, .extra-hours-table tbody { display: block; min-width: 0; }
   .extra-hours-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

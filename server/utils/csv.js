@@ -62,4 +62,19 @@ function parseCsv(text) {
   return rows;
 }
 
-module.exports = { parseCsv, CsvError };
+// One CSV cell for an export (Req 127), using the same rules as the schedule-activity export (Req 126):
+// RFC 4180 quoting, and a leading apostrophe on text that starts like a spreadsheet formula (= + - @, tab or
+// carriage return), so a spreadsheet shows it as text instead of running it. Numbers are written as they are,
+// so a negative amount would stay a number.
+function csvCell(value) {
+  if (value === null || value === undefined) return '';
+  let text = String(value);
+  if (typeof value !== 'number' && /^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+// A whole file: a header row then the rows, with \r\n line endings and a UTF-8 byte-order mark so
+// Excel keeps names and dashes intact.
+const toCsv = (header, rows) => `﻿${[header, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`;
+
+module.exports = { parseCsv, CsvError, csvCell, toCsv };

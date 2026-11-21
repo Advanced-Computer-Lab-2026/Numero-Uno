@@ -126,7 +126,7 @@ it.each(['Paid', 'Deferred to Next Installment'])('Req 87/96 refuses a Pending r
 it.each(['advisor', 'coordinator', 'advising_student', 'normal_student', 'administrator'])('enforces every extra-hours mutation permission for %s', async (role) => {
   const s = await scene();
   const actor = role === 'advisor' ? s.advisor : role === 'coordinator' ? s.coordinator : role === 'advising_student' ? s.student : await createUser(role, `matrix${role}`);
-  const allowed = { decision: 'coordinator', withdraw: 'advisor', choice: 'advising_student', 'pay-wallet': 'advising_student', checkout: 'advising_student', 'confirm-gateway': 'advising_student' };
+  const allowed = { decision: 'coordinator', withdraw: 'advisor', choice: 'advising_student', 'pay-wallet': 'advising_student', checkout: 'advising_student', 'confirm-gateway': 'advising_student', 'retry-gateway': 'advising_student' };
   for (const [action, authorizedRole] of Object.entries(allowed)) {
     if (role === authorizedRole) continue;
     expect((await post(actor, s.row, action, {})).status).toBe(403);

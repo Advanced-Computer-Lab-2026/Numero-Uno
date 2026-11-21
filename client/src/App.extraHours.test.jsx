@@ -136,3 +136,102 @@ it('shows only status and history to a student before approval, without unapprov
   expect(screen.getByRole('heading', { name: 'Status and decision history' })).toBeInTheDocument()
   expect(screen.getByRole('listitem')).toHaveTextContent('Submitted')
 })
+
+// Req 93: retry a failed or cancelled gateway payment.
+it.each(['Failed', 'Cancelled'])('offers a %s gateway payment retry and shows the new checkout link', async (settlementStatus) => {
+  const terminal = { ...row, decision: 'Approved', settlementOption: 'Pay Now', settlementStatus }
+  const retried = { ...terminal, settlementStatus: 'Awaiting Payment', gatewayStarted: true }
+  const f = await open(studentUser, terminal, [response({ request: retried, url: 'https://checkout.stripe.com/c/pay/retry' }), listing(retried)])
+  expect(screen.getByRole('region', { name: 'Retry gateway payment' })).toHaveTextContent(`was ${settlementStatus.toLowerCase()}. Nothing was charged`)
+  await userEvent.click(screen.getByRole('button', { name: 'Retry gateway payment' }))
+  expect(await screen.findByText('A new sandbox checkout is ready. Open the gateway to enter test payment details.')).toBeInTheDocument()
+  expect(f.mock.calls[1][0]).toMatch(/\/extra-hours\/request-1\/retry-gateway$/)
+  expect(f.mock.calls[1][1].method).toBe('POST')
+  expect(screen.getByRole('link', { name: 'Open secure sandbox checkout' })).toHaveAttribute('href', 'https://checkout.stripe.com/c/pay/retry')
+  expect(screen.queryByRole('button', { name: 'Retry gateway payment' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Pay EGP 2,600.00 from wallet' })).not.toBeInTheDocument()
+})
+it('warns when the retry closed the old checkout but could not open a new one', async () => {
+  const failed = { ...row, decision: 'Approved', settlementOption: 'Pay Now', settlementStatus: 'Failed' }
+  const awaiting = { ...failed, settlementStatus: 'Awaiting Payment', gatewayStarted: false }
+  await open(studentUser, failed, [response({ request: awaiting, url: null, checkoutError: 'The sandbox gateway could not be reached.' }), listing(awaiting)])
+  await userEvent.click(screen.getByRole('button', { name: 'Retry gateway payment' }))
+  const notice = await screen.findByText(/a new checkout could not be opened: The sandbox gateway could not be reached\./)
+  expect(notice).toHaveClass('message-warning')
+  expect(screen.getByRole('button', { name: 'Use sandbox gateway' })).toBeInTheDocument()
+})
+it('reports a recovered earlier payment instead of a new checkout', async () => {
+  const failed = { ...row, decision: 'Approved', settlementOption: 'Pay Now', settlementStatus: 'Failed' }
+  const paid = { ...failed, settlementStatus: 'Paid', charge: { method: 'Gateway', status: 'Paid', amount: 2600, reference: 'pi_late', confirmedAt: '2026-11-09T12:00:00Z' } }
+  await open(studentUser, failed, [response({ request: paid, url: null, recovered: true }), listing(paid)])
+  await userEvent.click(screen.getByRole('button', { name: 'Retry gateway payment' }))
+  expect(await screen.findByText(/Your earlier gateway payment went through/)).toHaveClass('message-success')
+  expect(screen.queryByRole('link', { name: 'Open secure sandbox checkout' })).not.toBeInTheDocument()
+})
+it.each([
+  ['a Coordinator', coordinator, { settlementOption: 'Pay Now', settlementStatus: 'Failed' }],
+  ['a student whose deferral was cancelled', studentUser, { settlementOption: 'Next Installment', settlementStatus: 'Cancelled',
+    charge: { method: 'Next Installment', status: 'Cancelled', amount: 2600, reference: 'DEF-X', confirmedAt: '2026-11-09T12:00:00Z' } }],
+  ['a student whose payment is awaiting', studentUser, { settlementOption: 'Pay Now', settlementStatus: 'Awaiting Payment' }],
+])('does not offer a gateway retry to %s', async (_label, who, changes) => {
+  await open(who, { ...row, decision: 'Approved', ...changes })
+  expect(screen.queryByRole('button', { name: 'Retry gateway payment' })).not.toBeInTheDocument()
+})
+
+// Req 94: view and download a payment receipt or deferred-payment confirmation.
+const paidRow = { ...row, decision: 'Approved', settlementOption: 'Pay Now', settlementStatus: 'Paid',
+  charge: { method: 'Gateway', status: 'Paid', amount: 2600, reference: 'pi_test_receipt', confirmedAt: '2026-11-09T12:00:00Z' } }
+const deferredRow = { ...row, decision: 'Approved', settlementOption: 'Next Installment', settlementStatus: 'Deferred to Next Installment',
+  charge: { method: 'Next Installment', status: 'Outstanding', amount: 2600, reference: 'DEF-TEST', confirmedAt: '2026-11-09T12:00:00Z',
+    installment: { reference: 'NEXT-TEST', dueDate: '2027-01-01' } } }
+const receiptBase = { request: 'request-1', student: { fullName: 'Test Student', studentId: '58-TEST' }, currency: 'EGP',
+  courses: [{ code: 'CSEN 301', name: 'Algorithms', hours: 1 }], requestedHours: 1, reversedAt: null }
+it('shows a paid receipt with the payment method and transaction reference', async () => {
+  const f = await open(studentUser, paidRow, [response({ receipt: { ...receiptBase, kind: 'payment_receipt', title: 'Payment receipt', status: 'Paid',
+    notice: null, paymentMethod: 'Third-party payment gateway (sandbox)', transactionReference: 'pi_test_receipt', paidAt: '2026-11-09T12:00:00Z', amountPaid: 2600 } })])
+  await userEvent.click(screen.getByRole('button', { name: 'View receipt' }))
+  const doc = await screen.findByRole('article', { name: 'Payment receipt' })
+  expect(f.mock.calls[1][0]).toMatch(/\/extra-hours\/request-1\/receipt$/)
+  expect(doc).toHaveTextContent('Third-party payment gateway (sandbox)')
+  expect(doc).toHaveTextContent('pi_test_receipt')
+  expect(doc).toHaveTextContent('EGP 2,600.00')
+  expect(within(doc).getByText('Paid')).toBeInTheDocument()
+})
+it('shows a deferred-payment confirmation that is clearly not a paid receipt', async () => {
+  await open(studentUser, deferredRow, [response({ receipt: { ...receiptBase, kind: 'deferred_payment_confirmation', title: 'Deferred-payment confirmation',
+    status: 'Outstanding', notice: 'This is not a payment receipt. The amount below has not been paid. It is due with the installment shown.',
+    confirmationReference: 'DEF-TEST', confirmationDate: '2026-11-09T12:00:00Z', deferredAmount: 2600, amountDue: 2600,
+    installment: { reference: 'NEXT-TEST', dueDate: '2027-01-01' } } })])
+  expect(screen.queryByRole('button', { name: 'View receipt' })).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'View deferred-payment confirmation' }))
+  const doc = await screen.findByRole('article', { name: 'Deferred-payment confirmation' })
+  expect(doc).toHaveTextContent('Related installment')
+  expect(doc).toHaveTextContent('NEXT-TEST')
+  expect(doc).toHaveTextContent('Amount due')
+  expect(doc).toHaveTextContent('Confirmation date')
+  expect(doc).toHaveTextContent('Outstanding · not paid')
+  expect(within(doc).getByText(/This is not a payment receipt/)).toHaveClass('message-warning')
+  expect(doc).not.toHaveTextContent(/Payment receipt|Transaction reference|Payment method|Amount paid/)
+})
+it('downloads the document as a PDF file', async () => {
+  const blob = new Blob(['%PDF-'], { type: 'application/pdf' })
+  const f = await open(studentUser, deferredRow, [{ ok: true, status: 200, blob: async () => blob }])
+  URL.createObjectURL = vi.fn(() => 'blob:receipt'); URL.revokeObjectURL = vi.fn()
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  await userEvent.click(screen.getByRole('button', { name: 'Download confirmation (PDF)' }))
+  await vi.waitFor(() => expect(click).toHaveBeenCalled())
+  expect(f.mock.calls[1][0]).toMatch(/\/extra-hours\/request-1\/receipt\/pdf$/)
+  expect(click.mock.instances[0].download).toBe('deferred-payment-confirmation-request-1.pdf')
+  expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:receipt')
+  click.mockRestore()
+})
+it('shows the server error when a receipt cannot be loaded', async () => {
+  await open(studentUser, paidRow, [response('Request not found.', 404)])
+  await userEvent.click(screen.getByRole('button', { name: 'View receipt' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Request not found.')
+})
+it('does not offer receipts to staff', async () => {
+  await open(coordinator, paidRow)
+  expect(screen.queryByRole('button', { name: 'View receipt' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /Download receipt/ })).not.toBeInTheDocument()
+})

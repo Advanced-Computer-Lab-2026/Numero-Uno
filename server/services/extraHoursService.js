@@ -87,7 +87,8 @@ async function list(user, query = {}) {
   const advisors = user.role === ROLES.COORDINATOR
     ? await User.find({ role: ROLES.ADVISOR }).select('fullName email').sort({ fullName: 1 }) : [];
   return { requests: await Promise.all(rows.map((row) => view(user, row))), advisors: advisors.map(person),
-    ...(user.role === ROLES.ADVISING_STUDENT && { nextInstallment: await installmentService.next(user) }) };
+    ...(user.role === ROLES.ADVISING_STUDENT && { nextInstallment: await installmentService.next(user),
+      paymentHistory: await require('./extraHoursFinanceService').studentHistory(user) }) };
 }
 async function get(user, id) {
   if (!mongoose.isObjectIdOrHexString(id)) throw new AppError(404, 'Request not found.');
@@ -200,18 +201,18 @@ async function checkout(user, id) {
     $or: [{ gatewaySession: { $exists: false } }, { gatewaySession: 'retry' },
       { gatewaySession: 'creating', gatewayStartedAt: { $lt: new Date(Date.now() - 60000) } }] },
     { $set: { gatewaySession: 'creating', gatewayStartedAt: new Date() } });
-  const existing = await Request.findById(id).select('+gatewaySession');
+  const existing = await Request.findById(id).select('+gatewaySession +gatewayAttempts');
   if (!claim.modifiedCount) {
     if (!existing.gatewaySession?.startsWith('cs_test_')) throw new AppError(409, 'A checkout is already being prepared. Wait for it to finish, then reload.');
     const prior = await gateway.retrieve(existing.gatewaySession);
     if (prior.payment_status === 'paid') throw new AppError(409, 'The gateway payment is complete. Click Check gateway payment to verify it.');
-    if (prior.status === 'expired') throw new AppError(409, 'This checkout has expired. No new checkout was created.');
+    if (prior.status === 'expired') throw new AppError(409, 'This checkout has expired. No new checkout was created. Click Check gateway payment to record it, then retry the payment.');
     if (!prior.url || new URL(prior.url).origin !== 'https://checkout.stripe.com') throw new AppError(502, 'Invalid sandbox checkout response.');
     return { url: prior.url };
   }
   let session;
   try {
-    session = await gateway.create(request);
+    session = await gateway.create(request, existing.gatewayAttempts?.length || 0);
     if (!session.id?.startsWith('cs_test_') || !session.url || new URL(session.url).origin !== 'https://checkout.stripe.com') {
       throw new AppError(502, 'Invalid sandbox checkout response.');
     }
@@ -250,4 +251,85 @@ async function confirmGateway(user, id) {
   }
   return settle(user, id, 'Gateway', verified);
 }
-module.exports = { list, get, decide, withdraw, choose, settle, eligibility, checkout, confirmGateway };
+// Req 93: retry a gateway payment the provider reported as Failed or Cancelled. The old checkout is
+// closed first, so it cannot be paid alongside the new one. It is kept in gatewayAttempts, and the
+// request history records the retry. Only then does the request return to Awaiting Payment.
+async function retryGateway(user, id) {
+  if (user.role !== ROLES.ADVISING_STUDENT) throw new AppError(403, 'Only the student may retry a payment.');
+  const request = await get(user, id);
+  if (request.settlementStatus === 'Paid') throw new AppError(409, 'This request is already paid. No retry is needed.');
+  if (request.settlementStatus === 'Awaiting Payment') throw new AppError(409, 'A payment is already in progress. Open the gateway or check the gateway payment instead.');
+  // A Cancelled deferred charge (Coordinator reversal) is not a gateway attempt and is never retried here.
+  if (!['Failed', 'Cancelled'].includes(request.settlementStatus) || request.decision !== 'Approved'
+    || request.settlementOption !== 'Pay Now' || request.charge) {
+    throw new AppError(409, 'Only a failed or cancelled gateway payment can be retried.');
+  }
+  const row = await Request.findById(id).select('+gatewaySession');
+  const previous = row.gatewaySession;
+  if (previous?.startsWith('cs_test_')) {
+    let prior = await gateway.retrieve(previous);
+    if (prior.payment_status !== 'paid' && prior.status === 'open') {
+      try { prior = await gateway.expire(previous); }
+      catch { prior = await gateway.retrieve(previous); } // it may have completed or expired meanwhile
+    }
+    if (prior.payment_status === 'paid') {
+      // The earlier attempt was paid after all, so record that payment instead of opening a new checkout.
+      const reopened = await Request.findOneAndUpdate({ _id: id, student: user._id, settlementStatus: request.settlementStatus, gatewaySession: previous }, {
+        $set: { settlementStatus: 'Awaiting Payment' },
+        $push: { history: event(user, 'Gateway payment found', 'The provider reports the earlier checkout as paid. Verifying it now.',
+          { decision: 'Approved', settlementOption: 'Pay Now', settlementStatus: 'Awaiting Payment' }) },
+      });
+      if (!reopened) throw new AppError(409, 'This payment has already been retried or changed. Reload the request.');
+      return { request: await confirmGateway(user, id), url: null, recovered: true };
+    }
+    if (prior.status !== 'expired') throw new AppError(502, 'The previous checkout could not be closed. No new checkout was created. Try again shortly.');
+  }
+  const outcome = request.settlementStatus;
+  const reset = await Request.findOneAndUpdate({ _id: id, student: user._id, decision: 'Approved', settlementOption: 'Pay Now',
+    settlementStatus: outcome, gatewaySession: previous ?? { $exists: false } }, {
+    $set: { settlementStatus: 'Awaiting Payment' }, $unset: { gatewaySession: 1, gatewayStartedAt: 1 },
+    $push: { gatewayAttempts: { session: previous, outcome, closedAt: new Date() },
+      history: event(user, 'Gateway payment retry', `The previous gateway attempt was ${outcome.toLowerCase()} and has been closed. A new checkout was requested.`,
+        { decision: 'Approved', settlementOption: 'Pay Now', settlementStatus: 'Awaiting Payment' }) },
+  });
+  if (!reset) throw new AppError(409, 'This payment has already been retried or changed. Reload the request.');
+  try {
+    const { url } = await checkout(user, id);
+    return { request: await get(user, id), url };
+  } catch (error) {
+    // The request remains Awaiting Payment. The student can open the gateway again or pay from the wallet when allowed.
+    return { request: await get(user, id), url: null,
+      checkoutError: error.status ? error.message : 'The new checkout could not be prepared. Try opening the gateway again.' };
+  }
+}
+const GATEWAY_LABEL = 'Third-party payment gateway (sandbox)';
+// Req 94: a paid receipt (wallet or gateway) or a deferred-payment confirmation, for the owning student only.
+// The two kinds have different titles and fields, so a deferral can never read as a paid receipt.
+async function receipt(user, id) {
+  if (user.role !== ROLES.ADVISING_STUDENT) throw new AppError(403, 'Only the student may view a payment receipt or confirmation.');
+  if (!mongoose.isObjectIdOrHexString(id)) throw new AppError(404, 'Request not found.');
+  const row = await Request.findOne({ _id: id, student: user._id });
+  if (!row) throw new AppError(404, 'Request not found.');
+  const charge = await ExtraHoursCharge.findOne({ request: row._id, student: user._id }).populate('installment');
+  if (!charge) throw new AppError(409, 'No receipt or confirmation is available until the request is paid or added to an installment.');
+  const student = await User.findById(user._id).select('fullName studentId');
+  const common = { request: row.id, student: { fullName: student?.fullName, studentId: student?.studentId ?? null },
+    courses: row.courses.map((c) => ({ code: c.code, name: c.name, hours: c.hours })),
+    requestedHours: row.courses.reduce((sum, c) => sum + c.hours, 0), currency: 'EGP', status: charge.status,
+    reversedAt: charge.reversedAt ?? null, issuedAt: new Date() };
+  if (charge.method === 'Next Installment') {
+    const installment = charge.installment && String(charge.installment.student) === String(user._id) ? charge.installment : null;
+    return { ...common, kind: 'deferred_payment_confirmation', title: 'Deferred-payment confirmation',
+      notice: charge.status === 'Cancelled'
+        ? 'This deferred charge was cancelled and is no longer due. This is not a payment receipt.'
+        : 'This is not a payment receipt. The amount below has not been paid. It is due with the installment shown.',
+      confirmationReference: charge.reference, confirmationDate: charge.createdAt,
+      deferredAmount: charge.amount, amountDue: charge.status === 'Outstanding' ? charge.amount : 0,
+      installment: installment && { reference: installment.reference, dueDate: installment.dueDate } };
+  }
+  return { ...common, kind: 'payment_receipt', title: 'Payment receipt',
+    notice: charge.status === 'Refunded' ? 'This payment was later refunded to your wallet.' : null,
+    paymentMethod: charge.method === 'Gateway' ? GATEWAY_LABEL : 'Wallet',
+    transactionReference: charge.reference, paidAt: charge.createdAt, amountPaid: charge.amount };
+}
+module.exports = { list, get, decide, withdraw, choose, settle, eligibility, checkout, confirmGateway, retryGateway, receipt };

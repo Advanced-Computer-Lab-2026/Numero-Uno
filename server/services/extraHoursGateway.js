@@ -29,7 +29,8 @@ async function call(path, body, key) {
   if (data.livemode !== false) throw new AppError(502, 'Only sandbox gateway payments are allowed.');
   return data;
 }
-async function create(request) {
+// Req 93: a retry needs a new idempotency key; reusing the first one would return the closed checkout.
+async function create(request, attempt = 0) {
   const origin = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
   const params = new URLSearchParams({ mode: 'payment', success_url: `${origin}/?extraHours=${request.id}`,
     cancel_url: `${origin}/?extraHours=${request.id}`, client_reference_id: request.id,
@@ -37,7 +38,9 @@ async function create(request) {
     'line_items[0][price_data][currency]': 'egp',
     'line_items[0][price_data][product_data][name]': `Extra-hours request ${request.id}`,
     'line_items[0][price_data][unit_amount]': String(request.totalCost * 100), 'line_items[0][quantity]': '1' });
-  return call('', params, `extra-hours-${request.id}`);
+  return call('', params, attempt ? `extra-hours-${request.id}-retry-${attempt}` : `extra-hours-${request.id}`);
 }
 const retrieve = (id) => call(`/${encodeURIComponent(id)}?expand[]=payment_intent`);
-module.exports = { create, retrieve };
+// Req 93: closes a still-open checkout so a failed attempt cannot also be paid alongside its retry.
+const expire = (id) => call(`/${encodeURIComponent(id)}/expire`, new URLSearchParams(), `expire-${id}`);
+module.exports = { create, retrieve, expire };

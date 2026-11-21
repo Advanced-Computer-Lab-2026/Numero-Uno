@@ -22,6 +22,10 @@ const schema = new Schema({
   settlementStatus: { type: String, enum: ['Not Applicable', 'Awaiting Payment Choice', 'Awaiting Payment', 'Paid', 'Deferred to Next Installment', 'Failed', 'Cancelled', 'Refunded'], default: 'Not Applicable' },
   gatewaySession: { type: String, select: false },
   gatewayStartedAt: { type: Date, select: false },
+  // Req 93: each closed gateway checkout is kept for audit when the student retries. The count also
+  // gives every new checkout its own provider idempotency key.
+  gatewayAttempts: { type: [new Schema({ session: String, outcome: { type: String, enum: ['Failed', 'Cancelled'] },
+    closedAt: { type: Date, default: Date.now } }, { _id: false })], select: false, default: undefined },
   history: [{ _id: false, event: { type: String, required: true }, note: String,
     decision: String, settlementOption: String, settlementStatus: String,
     actor: { type: Schema.Types.ObjectId, ref: 'User', required: true }, at: { type: Date, default: Date.now } }],
