@@ -13,6 +13,10 @@ export const addDraftCourse = (token, id, offeringId) =>
   request(`${BASE}/${encodeURIComponent(id)}/courses`, { method: 'POST', token, body: { offeringId } })
 export const removeDraftCourse = (token, id, offeringId) =>
   request(`${BASE}/${encodeURIComponent(id)}/courses/${encodeURIComponent(offeringId)}`, { method: 'DELETE', token })
+// Req 60: add the Bachelor Project and select its teaching season.
+export const setBachelorProjectSeason = (token, id, season) =>
+  request(`${BASE}/${encodeURIComponent(id)}/bachelor-project`, { method: 'PUT', token, body: { season } })
+
 export const saveAdvisingScheduleDraft = (token, id) =>
   request(`${BASE}/${encodeURIComponent(id)}/save`, { method: 'PATCH', token, body: {} })
 

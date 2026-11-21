@@ -23,6 +23,27 @@ const populate = (query) => query
   .populate('advisor', 'fullName email')
   .populate('response.decidedBy', 'fullName email');
 
+
+// Req 64: an Advisor may request removal only for a currently mandatory candidate assigned to them.
+async function create({ studentId, courseId, reason } = {}, advisor) {
+  if (advisor?.role !== 'advisor') throw new AppError(403, 'Only an Advisor may request mandatory-course removal.');
+  if (!mongoose.isObjectIdOrHexString(studentId) || !mongoose.isObjectIdOrHexString(courseId)) {
+    throw new AppError(400, 'Choose a valid advising student and course.');
+  }
+  const explanation = typeof reason === 'string' ? reason.trim() : '';
+  if (!explanation || explanation.length > 2000) throw new AppError(400, 'A reason of up to 2000 characters is required.');
+  const student = await User.findOne({ _id: studentId, role: 'advising_student', advisor: advisor._id });
+  if (!student) throw new AppError(404, 'Assigned advising student not found.');
+  const candidates = await require('./advisingStudentService').getMandatoryCandidates(studentId);
+  if (!candidates.some((course) => course.id === String(courseId))) {
+    throw new AppError(409, 'This course is not currently a mandatory-course candidate.');
+  }
+  const existing = await Request.findOne({ student: studentId, course: courseId, status: STATUSES.PENDING });
+  if (existing) throw new AppError(409, 'A pending removal request already exists for this course.');
+  const request = await Request.create({ student: studentId, course: courseId, advisor: advisor._id, reason: explanation });
+  return { request: dto(await populate(Request.findById(request._id))) };
+}
+
 // Req65-68: list, search, filter, and retrieve request details for Coordinators.
 async function list({ search = '', advisor = '', status = '', from = '', to = '' } = {}) {
   const filter = {};
@@ -84,4 +105,4 @@ async function decide(id, { decision, note } = {}, coordinator) {
   }
   return { request: dto(await populate(Request.findById(updated._id))) };
 }
-module.exports = { list, getById, filterOptions, decide };
+module.exports = { create, list, getById, filterOptions, decide };

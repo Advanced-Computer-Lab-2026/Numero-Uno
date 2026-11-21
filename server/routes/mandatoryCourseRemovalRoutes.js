@@ -1,7 +1,9 @@
 const router = require('express').Router();
 const { authenticate, authorize } = require('../middleware/auth');
 const controller = require('../controllers/mandatoryCourseRemovalController');
-router.use(authenticate, authorize('coordinator'));
+router.use(authenticate);
+router.post('/', authorize('advisor'), controller.create);
+router.use(authorize('coordinator'));
 router.get('/', controller.list);
 router.get('/filter-options', controller.options);
 router.get('/:id', controller.details);

@@ -29,6 +29,7 @@ import TranscriptPage from './pages/TranscriptPage'
 import AcademicRecordsPage from './pages/AcademicRecordsPage'
 import AdvisingScheduleDraftPage from './pages/AdvisingScheduleDraftPage'
 import SchedulingPreferencesPage from './pages/SchedulingPreferencesPage'
+import MandatoryCourseRemovalRequestsPage from './pages/MandatoryCourseRemovalRequestsPage'
 import './App.css'
 
 // The auth gate: signed-out users only ever get the login page, signed-in users get the header
@@ -122,8 +123,11 @@ function App() {
         <SwapRequestsPage token={session.token} onSessionExpired={handleSessionExpired} />
       )}
       {/* Req 50-53 */}
-      {page === 'advising-students' && session.user.role === 'advisor' && (
+      {page === 'advising-students' && ['advisor', 'coordinator', 'administrator'].includes(session.user.role) && (
         <AdvisingStudentsPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {page === 'mandatory-course-removals' && session.user.role === 'coordinator' && (
+        <MandatoryCourseRemovalRequestsPage token={session.token} onSessionExpired={handleSessionExpired} />
       )}
       {/* Req 55 */}
       {page === 'transcript' && ['advising_student', 'advisor', 'coordinator'].includes(session.user.role) && (

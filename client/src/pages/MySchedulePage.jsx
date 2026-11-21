@@ -179,6 +179,7 @@ function MySchedulePage({ user, token, onSessionExpired }) {
             <p className="subtitle">
               {scheduleSummary(week)}
             </p>
+            {week.bachelorProject && <p><strong>Bachelor Project:</strong> {week.bachelorProject.season}</p>}
 
             <h2 className="section-heading">Weekly schedule</h2>
             <WeekTable slots={week.schedule.slots} />

@@ -68,6 +68,7 @@ export default function ExtraHoursPage({ user, token, onSessionExpired }) {
         <dt>Student</dt><dd>{selected.student?.fullName} · {selected.student?.studentId || 'No student ID'}</dd>
         <dt>Requesting Advisor</dt><dd>{selected.advisor?.fullName}</dd>
         <dt>Submitted</dt><dd>{date(selected.submittedAt)}</dd>
+        <dt>Request purpose</dt><dd>{selected.purpose === 'bachelor_project' ? 'Bachelor Project accompanying courses' : 'General extra hours'}</dd>
         <dt>Coordinator decision</dt><dd>{selected.decision}</dd>
         <dt>Response note</dt><dd>{selected.responseNote || '—'}</dd>
         <dt>Settlement option</dt><dd>{selected.settlementOption}</dd>
