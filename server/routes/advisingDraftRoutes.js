@@ -6,6 +6,7 @@ router.use(authenticate);
 router.get('/', authorize('advisor', 'coordinator'), async (req, res) => ok(res, await service.options(req.user)));
 router.post('/', authorize('advisor', 'coordinator'), async (req, res) => ok(res, { draft: await service.create(req.user, req.body || {}) }, 201));
 router.get('/:id', authorize('advisor', 'coordinator', 'advising_student'), async (req, res) => ok(res, { draft: await service.get(req.user, req.params.id) }));
+router.post('/:id/bachelor-project', authorize('advisor', 'coordinator'), async (req, res) => ok(res, { draft: await service.setBachelorProject(req.user, req.params.id, req.body || {}) }));
 router.post('/:id/extra-hours', authorize('advisor'), async (req, res) => ok(res, { request: await service.submitExtra(req.user, req.params.id, req.body || {}) }, 201));
 router.post('/:id/:action', authorize('advisor', 'coordinator'), async (req, res) => ok(res, { draft: await service.mutate(req.user, req.params.id, req.params.action, req.body || {}) }));
 module.exports = router;

@@ -10,5 +10,6 @@ const addMandatory = async (req, res) => ok(res, { draft: await service.addManda
 const add = async (req, res) => ok(res, { draft: await service.addNonMandatoryCourse(req.params.id, req.body?.offeringId, req.user) });
 const remove = async (req, res) => ok(res, { draft: await service.removeNonMandatoryCourse(req.params.id, req.params.offeringId, req.user) });
 const save = async (req, res) => ok(res, { draft: await service.saveDraft(req.params.id, req.user) });
+const setBachelorProject = async (req, res) => ok(res, { draft: await service.setBachelorProject(req.params.id, req.body ?? {}, req.user) });
 
-module.exports = { context, create, get, eligible, mandatory, addMandatory, add, remove, save };
+module.exports = { context, create, get, eligible, mandatory, addMandatory, add, remove, save, setBachelorProject };

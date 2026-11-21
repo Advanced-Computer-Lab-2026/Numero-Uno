@@ -10,6 +10,7 @@ import {
   markDraftReadyForReview,
   processAdvisingSchedule,
   removeDraftCourse,
+  setBachelorProjectSeason,
 } from '../api/advisingScheduleDraftApi'
 import { labelOf, describePreference } from '../utils/preferenceTypes'
 import { slotText } from '../utils/templateRules'
@@ -56,6 +57,7 @@ function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
   const [context, setContext] = useState({ status: 'loading' })
   const [studentId, setStudentId] = useState('')
   const [termId, setTermId] = useState('')
+  const [bachelorProjectSeason, setBachelorProjectSeasonState] = useState('')
   const [draft, setDraft] = useState(null)
   const [eligible, setEligible] = useState([])
   const [mandatory, setMandatory] = useState([])
@@ -200,6 +202,24 @@ function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
       </div>}
       {draft.status === 'ready_for_review' && <Alert tone="info">The student can see this schedule and request slot changes. It can&apos;t be edited here any more; process it once nothing is pending.</Alert>}
       {draft.status === 'processed' && <Alert tone="info">Processed (version {draft.version}) on {dateTime(draft.processedAt)}. The student can view and print it.</Alert>}
+      <section className="records-section" aria-labelledby="bachelor-project-heading">
+        <h3 id="bachelor-project-heading">Bachelor Project</h3>
+        {draft.bachelorProject ? (
+          <p>Bachelor Project added for <strong>{draft.bachelorProject.season}</strong>.</p>
+        ) : draft.bachelorProjectEligibility?.eligible === true && editable ? (
+          <form className="extra-hours-filters" onSubmit={(event) => {
+            event.preventDefault()
+            mutate(() => setBachelorProjectSeason(token, draft.id, bachelorProjectSeason), `Bachelor Project added for ${bachelorProjectSeason}.`)
+          }}>
+            <SelectField id="bachelor-project-season" label="Bachelor Project season" value={bachelorProjectSeason}
+              onChange={(event) => setBachelorProjectSeasonState(event.target.value)} required placeholder="Choose Winter or Spring"
+              options={[{ value: 'Winter', label: 'Winter' }, { value: 'Spring', label: 'Spring' }]} />
+            <Button type="submit" disabled={busy || !bachelorProjectSeason}>Add Bachelor Project</Button>
+          </form>
+        ) : (
+          <p className="field-hint">{draft.bachelorProjectEligibility?.reason || 'Bachelor Project eligibility is unavailable.'}</p>
+        )}
+      </section>
       <section className="draft-credit-hours" aria-label="Credit hour summary">
         <div><span>Selected hours</span><strong>{draft.creditHours.selected}</strong></div>
         <div><span>Allowed hours</span><strong>{draft.creditHours.allowed ?? 'Not defined'}</strong></div>

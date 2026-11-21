@@ -27,6 +27,8 @@ export default function AdvisingDraftsPage({ user, token, onSessionExpired, onNa
   const [course, setCourse] = useState('')
   const [extra, setExtra] = useState([])
   const [reason, setReason] = useState('')
+  const [projectSeason, setProjectSeason] = useState('Winter')
+  const [projectExtras, setProjectExtras] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
@@ -71,6 +73,14 @@ export default function AdvisingDraftsPage({ user, token, onSessionExpired, onNa
       <p><strong>{draft.status}</strong> · Selected: {draft.selectedHours} · Standard allowance: {draft.allowance} · Active extra hours: {draft.extraHours} · Remaining: {draft.remainingHours}</p>
       <h3>Scheduling preferences</h3>
       {draft.preferences ? <><ol>{draft.preferences.items.map((p) => <li key={p.priority}>{p.type} {p.day} {p.startTime} {p.endTime} {p.groupNumber}</li>)}</ol><p>{draft.preferences.note}</p><p>Updated {new Date(draft.preferences.updatedAt).toLocaleString()}</p></> : <p>No preferences submitted. You can continue building the schedule.</p>}
+      <h3>Bachelor Project</h3>
+      {draft.bachelorProject ? <p>Added for {draft.bachelorProject.season}.</p> : <>
+        <p>{draft.bachelorProjectEligibility?.reason || 'Eligibility could not be determined.'}</p>
+        {draft.status === 'Draft' && draft.bachelorProjectEligibility?.eligible === true && <div className="form">
+          <SelectField id="bachelor-project-season" label="Bachelor Project season" value={projectSeason} onChange={(e) => setProjectSeason(e.target.value)} options={[{ value: 'Winter', label: 'Winter' }, { value: 'Spring', label: 'Spring' }]} />
+          <Button disabled={busy} onClick={() => run(`/advising-drafts/${draft.id}/bachelor-project`, { season: projectSeason })}>Add Bachelor Project</Button>
+        </div>}
+      </>}
       <h3>Mandatory courses</h3>
       <p>{draft.mandatoryCourses.map((c) => c.code).join(', ') || 'None'}</p>
       <h3>Selected courses</h3>
@@ -87,8 +97,9 @@ export default function AdvisingDraftsPage({ user, token, onSessionExpired, onNa
         </form>
         {user.role === 'advisor' && <section>
           <h3>Request extra hours</h3><p>Only eligible courses are listed. Prices and eligibility are checked by the server.</p>
+          {draft.bachelorProject && <label><input type="checkbox" checked={projectExtras} onChange={(e) => { setProjectExtras(e.target.checked); setExtra([]) }} /> These are Bachelor Project accompanying courses (up to two core and two approved humanities).</label>}
           {draft.eligibleCourses.filter((c) => !draft.courses.some((s) => s.id === c.id)).map((c) => <div key={c.id}><label><input type="checkbox" checked={extra.includes(c.id)} onChange={(e) => setExtra(e.target.checked ? [...extra, c.id] : extra.filter((id) => id !== c.id))} /> {c.code} · {c.creditHours} hours</label></div>)}
-          <p>Requested hours: {extraHours}</p><Button disabled={busy || !extra.length} onClick={() => action('extra-hours', { courses: extra, requestedHours: extraHours })}>Submit extra-hours request</Button>
+          <p>Requested hours: {extraHours}</p><Button disabled={busy || !extra.length} onClick={() => action('extra-hours', { courses: extra, requestedHours: extraHours, purpose: projectExtras ? 'bachelor_project' : 'general' })}>Submit extra-hours request</Button>
         </section>}
       </>}
       <h3>Validation issues</h3>

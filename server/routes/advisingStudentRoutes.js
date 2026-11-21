@@ -16,6 +16,7 @@ const ownRecordsOnly = (req, _res, next) => {
 
 const recordViewers = [ROLES.ADVISING_STUDENT, ROLES.ADVISOR, ROLES.COORDINATOR];
 const staff = [ROLES.ADVISOR, ROLES.COORDINATOR];
+const overviewViewers = [ROLES.ADVISOR, ROLES.COORDINATOR, ROLES.ADMINISTRATOR];
 
 router.use(authenticate);
 
@@ -31,7 +32,7 @@ router.get('/:id/academic-history', authorize(recordViewers), ownRecordsOnly, ad
 router.get('/:id/mandatory-courses', authorize(staff), advisingStudentController.mandatoryCourses);
 
 // Req 50-53: Advisors browse, search, filter and open advising students.
-router.get('/', authorize(ROLES.ADVISOR), advisingStudentController.list);
-router.get('/:id', authorize(ROLES.ADVISOR), advisingStudentController.details);
+router.get('/', authorize(overviewViewers), advisingStudentController.list);
+router.get('/:id', authorize(overviewViewers), advisingStudentController.details);
 
 module.exports = router;

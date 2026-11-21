@@ -40,14 +40,16 @@ async function getBachelorProjectEligibility(student) {
   }
 
   const catalogue = await Course.find({ 'majors.major': student.major }).select('code name majors').lean();
-  const required = catalogue
-    .map((course) => ({
-      id: String(course._id),
-      code: course.code,
-      name: course.name,
-      semester: course.majors.find((item) => item.major === student.major)?.semester,
-    }))
-    .filter((course) => Number.isInteger(course.semester) && course.semester >= 1 && course.semester <= 6);
+  const isEnglishCourse = (course) => /english|research paper writing/i.test(course.name) || /^RPW\b/i.test(course.code);
+  const inMajor = catalogue.map((course) => ({
+    id: String(course._id),
+    code: course.code,
+    name: course.name,
+    semester: course.majors.find((item) => item.major === student.major)?.semester,
+  }));
+  const required = inMajor.filter((course) => Number.isInteger(course.semester) && course.semester >= 1 && course.semester <= 6);
+  // Req 59/60: every English course (including RPW) must be complete, even one the curriculum places after semester 6.
+  const laterEnglish = inMajor.filter((course) => isEnglishCourse(course) && !required.some((item) => item.id === course.id));
 
   if (required.length === 0) {
     return { eligible: null, status: 'Unknown', reason: 'The semester 1–6 curriculum could not be determined.', failedCourses: [], incompleteCourses: [] };
@@ -55,7 +57,7 @@ async function getBachelorProjectEligibility(student) {
 
   const records = await StudentCourseRecord.find({
     student: student._id,
-    course: { $in: required.map((course) => course.id) },
+    course: { $in: [...required, ...laterEnglish].map((course) => course.id) },
   }).populate('academicTerm', 'termStart').lean();
 
   const recordsByCourse = new Map();
@@ -69,16 +71,19 @@ async function getBachelorProjectEligibility(student) {
   const incompleteCourses = [];
   const englishIncomplete = [];
 
-  for (const course of required) {
+  for (const course of [...required, ...laterEnglish]) {
     const latest = latestAttempt(recordsByCourse.get(course.id) ?? []);
     const state = latest?.status ?? 'not-recorded';
-    const isEnglish = /english|research paper writing/i.test(course.name) || /^RPW\b/i.test(course.code);
+    const isEnglish = isEnglishCourse(course);
 
     if (state === 'completed') continue;
 
     const item = { code: course.code, name: course.name, semester: course.semester, status: state };
-    if (state === 'failed') failedCourses.push(item);
-    else incompleteCourses.push(item);
+    // Only semester 1-6 courses count towards the "all complete, except up to two failed" rule.
+    if (required.includes(course)) {
+      if (state === 'failed') failedCourses.push(item);
+      else incompleteCourses.push(item);
+    }
 
     if (isEnglish) englishIncomplete.push(item);
   }
@@ -105,6 +110,36 @@ async function getBachelorProjectEligibility(student) {
     failedCourses,
     incompleteCourses,
   };
+}
+
+// Req 59: why the student is being advised, calculated from the record. A transfer can't be derived from course
+// records, so it comes from the stored advisingReason when that mentions a transfer.
+async function getAdvisingReasons(student) {
+  const reasons = [];
+  if (student.gpa >= 3.7 || /probation/i.test(student.academicStanding || '')) reasons.push('Probation');
+
+  const records = await StudentCourseRecord.find({ student: student._id }).populate('academicTerm', 'season academicYear termStart').lean();
+  const byCourse = new Map();
+  for (const record of records) {
+    const key = String(record.course);
+    if (!byCourse.has(key)) byCourse.set(key, []);
+    byCourse.get(key).push(record);
+  }
+  const failedPerSeason = new Map();
+  let unattended = false;
+  for (const list of byCourse.values()) {
+    const latest = latestAttempt(list);
+    if (latest?.status === 'unattended') unattended = true;
+    if (latest?.status === 'failed' && latest.academicTerm) {
+      const key = `${latest.academicTerm.academicYear}|${latest.academicTerm.season}`;
+      failedPerSeason.set(key, (failedPerSeason.get(key) ?? 0) + 1);
+    }
+  }
+  if ([...failedPerSeason.values()].some((count) => count > 2)) reasons.push('More than two failed courses in a season');
+  if (unattended) reasons.push('Unattended courses');
+  if (!student.major || /undeclared/i.test(student.major)) reasons.push('Undeclared major');
+  if (/transfer/i.test(student.advisingReason || '')) reasons.push('Transfer from another major/university');
+  return reasons;
 }
 
 async function getScheduleStatus(student) {
@@ -145,16 +180,18 @@ async function getScheduleStatus(student) {
 }
 
 async function getAdvisingOverview(student) {
-  const [bachelorProjectEligibility, scheduleStatus] = await Promise.all([
+  const [bachelorProjectEligibility, scheduleStatus, advisingReasons] = await Promise.all([
     getBachelorProjectEligibility(student),
     getScheduleStatus(student),
+    getAdvisingReasons(student),
   ]);
 
   return {
     creditHourAllowance: getCreditHourAllowance(student),
     scheduleStatus,
+    advisingReasons,
     bachelorProjectEligibility,
   };
 }
 
-module.exports = { getAdvisingOverview, getCreditHourAllowance, getBachelorProjectEligibility, getScheduleStatus };
+module.exports = { getAdvisingReasons, getAdvisingOverview, getCreditHourAllowance, getBachelorProjectEligibility, getScheduleStatus, latestAttempt };

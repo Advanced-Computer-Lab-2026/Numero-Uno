@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { getAcademicHistory, getMandatoryCourses, getTranscriptStudents } from '../api/advisingStudentApi'
+import { createMandatoryCourseRemovalRequest } from '../api/mandatoryCourseRemovalApi'
 import AcademicHistory from '../components/AcademicHistory'
 import StudentPreferences from '../components/StudentPreferences'
 import Alert from '../components/ui/Alert'
@@ -79,6 +80,9 @@ function AcademicRecordsPage({ user, token, onSessionExpired }) {
   const [selectedId, setSelectedId] = useState(isAdvisingStudent ? user.id : '')
   // { status: 'loading' } | { status: 'loaded', student, candidates } | { status: 'error', message }
   const [record, setRecord] = useState(null)
+  const [removalCourse, setRemovalCourse] = useState(null)
+  const [removalReason, setRemovalReason] = useState('')
+  const [removalNotice, setRemovalNotice] = useState('')
 
   // Advisors and Coordinators choose the student.
   useEffect(() => {
@@ -138,6 +142,17 @@ function AcademicRecordsPage({ user, token, onSessionExpired }) {
   }
 
   const student = record?.status === 'loaded' ? record.student : null
+  const submitRemoval = async (event) => {
+    event.preventDefault()
+    try {
+      await createMandatoryCourseRemovalRequest(token, { studentId: student.id, courseId: removalCourse, reason: removalReason })
+      setRemovalNotice('Mandatory-course removal request submitted to the Coordinator.')
+      setRemovalCourse(null); setRemovalReason('')
+    } catch (err) {
+      if (err.status === 401) onSessionExpired?.(err.message)
+      else setRemovalNotice(err.message)
+    }
+  }
 
   return (
     <main className="page page-top stacked-page">
@@ -220,6 +235,16 @@ function AcademicRecordsPage({ user, token, onSessionExpired }) {
                 Failed and unattended courses are mandatory unless an approved removal applies.
               </p>
               <MandatoryCandidates courses={record.candidates} />
+              {user.role === 'advisor' && record.candidates.length > 0 && <>
+                <h4>Request mandatory-course removal</h4>
+                <p className="field-hint">Only valid exceptional cases should be submitted. The Coordinator makes the final decision.</p>
+                {removalNotice && <Alert tone="info">{removalNotice}</Alert>}
+                <SelectField id="removal-course" label="Course" value={removalCourse || ''} onChange={(e) => setRemovalCourse(e.target.value || null)} options={record.candidates.map((c) => ({ value: c.id, label: `${c.code} — ${c.name}` }))} placeholder="Choose a mandatory course" />
+                {removalCourse && <form className="form" onSubmit={submitRemoval}>
+                  <FormField id="removal-reason" label="Reason for removal" value={removalReason} onChange={(e) => setRemovalReason(e.target.value)} maxLength={2000} required />
+                  <Button type="submit" disabled={!removalReason.trim()}>Submit request</Button>
+                </form>}
+              </>}
             </section>
           )}
 

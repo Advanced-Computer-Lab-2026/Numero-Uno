@@ -16,6 +16,8 @@ router.post('/:id/mandatory-courses', controller.addMandatory);
 router.post('/:id/courses', controller.add);
 router.delete('/:id/courses/:offeringId', controller.remove);
 router.patch('/:id/save', controller.save);
+// Req 60: add the eligible student's Bachelor Project and choose Winter or Spring.
+router.put('/:id/bachelor-project', controller.setBachelorProject);
 // Req 75: a course's lecture, tutorial and lab groups with remaining seats.
 router.get('/:id/courses/:offeringId/slots', workflow.courseSlots);
 // Req 76 & 77: choose or change a course's lecture, tutorial or lab group ({ slotId }).

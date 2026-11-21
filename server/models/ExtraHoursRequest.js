@@ -7,6 +7,8 @@ const schema = new Schema({
   student: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
   advisor: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
   academicTerm: { type: Schema.Types.ObjectId, ref: 'AcademicTerm', required: true },
+  // Req 60 distinguishes Bachelor Project companion courses from ordinary extra-hours requests.
+  purpose: { type: String, enum: ['general', 'bachelor_project'], default: 'general' },
   courses: { type: [new Schema({
     course: { type: Schema.Types.ObjectId, ref: 'Course', required: true },
     code: { type: String, required: true }, name: { type: String, required: true },
