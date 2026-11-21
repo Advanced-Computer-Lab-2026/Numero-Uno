@@ -13,6 +13,7 @@ function setup(view = draft) {
     let data
     if (url.endsWith('/context')) data = { students: [{ id: 's1', fullName: 'Student One', studentId: '58-ONE' }], terms: [{ id: 't1', label: 'Winter 2030/2031' }] }
     else if (url.endsWith('/eligible-courses')) data = { courses: [] }
+    else if (url.endsWith('/mandatory-courses')) data = { courses: [] }
     else if (url.includes('/advising-schedule-drafts')) data = { draft: view }
     else throw new Error(`Unexpected API ${url}`)
     return { ok: true, status: 200, json: async () => ({ success: true, data }) }

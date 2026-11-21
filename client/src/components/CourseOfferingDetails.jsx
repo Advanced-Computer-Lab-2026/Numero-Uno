@@ -3,6 +3,7 @@ import { deleteCourseOffering, setOfferingPublication } from '../api/courseOffer
 import Alert from './ui/Alert'
 import Button from './ui/Button'
 import Card from './ui/Card'
+import ConfirmAction from './ConfirmAction'
 import CourseOfferingSlotForm from './CourseOfferingSlotForm'
 
 const label = (item) => item?.label ?? (item?.code ? `${item.code} — ${item.name}` : '—')
@@ -23,11 +24,11 @@ function CourseOfferingDetails({ token, offering, isAdmin, onBack, onEdit, onCha
     } finally { setWorking(false) }
   }
 
+  // Runs from the confirmation panel, which shows any error itself and stays open.
   const remove = async () => {
-    if (!window.confirm(`Delete the ${label(offering.course)} offering?`)) return
     setWorking(true); setFeedback(null)
     try { await deleteCourseOffering(token, offering.id ?? offering._id); onDeleted() }
-    catch (error) { if (error.status === 401) onSessionExpired(error.message); else setFeedback({ tone: 'error', message: error.message }) }
+    catch (error) { if (error.status === 401) onSessionExpired(error.message); else throw error }
     finally { setWorking(false) }
   }
 
@@ -54,7 +55,10 @@ function CourseOfferingDetails({ token, offering, isAdmin, onBack, onEdit, onCha
         <Button variant="secondary" onClick={onEdit}>Edit offering</Button>
         <Button variant="secondary" onClick={() => setAddingSlot((value) => !value)}>{addingSlot ? 'Cancel slot' : 'Add slot'}</Button>
         <Button variant="secondary" onClick={publish} disabled={working}>{offering.published ? 'Unpublish' : 'Publish'}</Button>
-        <Button variant="danger" onClick={remove} disabled={working}>Delete offering</Button>
+        <ConfirmAction label="Delete offering" variant="destructive" disabled={working}
+          title={`Delete the ${label(offering.course)} offering?`} confirmLabel="Delete offering" loadingText="Deleting..." onConfirm={remove}>
+          <p>The offering and all its slots are removed from {label(offering.academicTerm)}. This cannot be undone.</p>
+        </ConfirmAction>
       </div>}
     </Card>
   </main>

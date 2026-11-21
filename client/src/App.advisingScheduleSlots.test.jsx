@@ -66,6 +66,7 @@ const stubApi = ({ slots = () => response(courseSlots), choose = notStubbed, rem
     if (url.endsWith('/advising-schedule-drafts') && options.method === 'POST') return response({ draft })
     if (url.endsWith('/advising-schedule-drafts/d1')) return response({ draft })
     if (url.endsWith('/advising-schedule-drafts/d1/eligible-courses')) return response({ courses: [] })
+    if (url.endsWith('/advising-schedule-drafts/d1/mandatory-courses')) return response({ courses: [] })
     if (url.endsWith('/scheduling-preferences/students/s1')) return response({ term: null, preferences: null })
     if (url.endsWith('/advising-schedule-drafts/d1/courses/o1/slots')) return slots()
     if (/\/advising-schedule-drafts\/d1\/courses\/o1\/slots\/\w+$/.test(url) && options.method === 'PUT') return choose(url, JSON.parse(options.body))

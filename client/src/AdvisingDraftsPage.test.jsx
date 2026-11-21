@@ -24,7 +24,7 @@ it('Advisor submits selected courses and derived requested hours without browser
   await userEvent.click(screen.getByRole('button', { name: 'Submit extra-hours request' }))
   await screen.findByText('Extra-hours request submitted. The Coordinator can now review it.')
   const call = fetch.mock.calls.find(([url]) => url.endsWith('/extra-hours'))
-  expect(JSON.parse(call[1].body)).toEqual({ courses: ['c1'], requestedHours: 2 })
+  expect(JSON.parse(call[1].body)).toEqual({ courses: ['c1'], requestedHours: 2, purpose: 'general' })
 })
 it('Coordinator can build a draft but does not receive the Advisor-only request submission control', async () => {
   setup('coordinator'); await create()

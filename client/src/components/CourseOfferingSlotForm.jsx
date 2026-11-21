@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { addOfferingSlot, deleteOfferingSlot, updateOfferingSlot } from '../api/courseOfferingApi'
 import Alert from './ui/Alert'
+import ConfirmAction from './ConfirmAction'
 import Button from './ui/Button'
 import FormField from './ui/FormField'
 import SelectField from './ui/SelectField'
@@ -79,15 +80,15 @@ function CourseOfferingSlotForm({ token, offering, slot, onChanged, onSessionExp
     }
   }
 
+  // Runs from the confirmation panel, which shows any error itself and stays open.
   const remove = async () => {
-    if (!window.confirm(`Delete ${slot.type} group ${slot.groupNumber}?`)) return
     setSaving(true)
     try {
       const result = await deleteOfferingSlot(token, offering.id ?? offering._id, slot.id ?? slot._id)
       onChanged(result.offering)
     } catch (error) {
       if (error.status === 401) onSessionExpired(error.message)
-      else setFeedback({ tone: 'error', message: error.message })
+      else throw error
     } finally {
       setSaving(false)
     }
@@ -100,7 +101,10 @@ function CourseOfferingSlotForm({ token, offering, slot, onChanged, onSessionExp
       <SlotFields value={value} onChange={changeValue} disabled={saving} errors={errors} prefix={slot ? `slot-${slot.id ?? slot._id}` : 'new-slot'} />
       <div className="form-actions">
         <Button type="submit" loading={saving}>{editing ? 'Save slot' : 'Add slot'}</Button>
-        {editing && <Button type="button" variant="danger" onClick={remove} disabled={saving}>Delete slot</Button>}
+        {editing && <ConfirmAction label="Delete slot" variant="destructive" disabled={saving}
+          title={`Delete ${slot.type} group ${slot.groupNumber}?`} confirmLabel="Delete slot" loadingText="Deleting..." onConfirm={remove}>
+          <p>{slot.day}, {slot.startTime}–{slot.endTime} in room {slot.room} is removed from this offering. This cannot be undone.</p>
+        </ConfirmAction>}
       </div>
     </form>
   )

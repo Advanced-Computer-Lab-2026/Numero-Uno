@@ -41,6 +41,11 @@ describe('administrator account management', () => {
 
     const aminaRow = screen.getByRole('row', { name: /Amina Student.*Active.*Deactivate/i })
     await user.click(within(aminaRow).getByRole('button', { name: 'Deactivate' }))
+    // Deactivation is confirmed first: nothing is sent until the confirming button is pressed.
+    const confirm = screen.getByRole('region', { name: "Deactivate Amina Student's account?" })
+    expect(confirm).toHaveFocus()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    await user.click(within(confirm).getByRole('button', { name: 'Deactivate account' }))
 
     expect(await screen.findByText("Amina Student's account was deactivated.")).toBeInTheDocument()
     expect(screen.getByRole('row', { name: /Amina Student.*Inactive.*Activate/i })).toBeInTheDocument()

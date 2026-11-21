@@ -36,7 +36,8 @@ it('identifies development email previews on both addition and removal', async (
   await openPage(user)
   await user.click(screen.getByRole('button', { name: 'Add to advising system' }))
   expect(await screen.findByText(/was added.*no inbox email was delivered/)).toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: 'Remove', exact: true }))
+  await user.click(screen.getByRole('button', { name: /^Remove / }))
+  await user.click(screen.getByRole('button', { name: 'Remove advisor' }))
   expect(await screen.findByText(/was removed.*no inbox email was delivered/)).toBeInTheDocument()
 })
 
@@ -47,5 +48,5 @@ it('shows the retry explanation when SMTP fails without claiming success', async
   await user.click(screen.getByRole('button', { name: 'Add to advising system' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('Advisor membership was restored.')
   expect(screen.getByRole('button', { name: 'Add to advising system' })).toBeEnabled()
-  expect(screen.queryByRole('button', { name: 'Remove', exact: true })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /^Remove / })).not.toBeInTheDocument()
 })

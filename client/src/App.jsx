@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useSession } from './auth/useSession'
 import AppHeader from './components/AppHeader'
+import { canOpenPage, pageLabel } from './components/navItems'
 import AccountManagementPage from './pages/AccountManagementPage'
 import AdvisingStudentsPage from './pages/AdvisingStudentsPage'
 import AdvisorAssignmentsPage from './pages/AdvisorAssignmentsPage'
@@ -36,32 +37,65 @@ import './App.css'
 
 // The auth gate: signed-out users only ever get the login page, signed-in users get the header
 // (with its links and Log out) around whichever page is showing. Pages are switched with plain state
-// rather than a router; the header links are the way between them.
+// rather than a router; the header links are the way between them. The page is mirrored in the URL hash
+// ("#/wallet"), so a reload keeps it, Back and Forward move between pages, and a page can be bookmarked.
+
+const APP_NAME = 'University Scheduling System'
 
 // Req 116: Google's OAuth flow ends with a redirect to "/?calendar=connected" (or "failed").
 const readCalendarReturn = () => new URLSearchParams(window.location.search).get('calendar')
+const readHashPage = () => decodeURIComponent(window.location.hash.replace(/^#\/?/, '')) || 'home'
 
 function App() {
   const { session, signIn, signOut } = useSession()
   // What the login screen shows above the form after being sent back to it: { tone, message } or null.
   const [loginNotice, setLoginNotice] = useState(null)
   const [calendarReturn] = useState(readCalendarReturn)
-  const [page, setPage] = useState(() => (readCalendarReturn() ? 'calendar-sync' : 'home'))
+  const [requestedPage, setRequestedPage] = useState(() => (readCalendarReturn() ? 'calendar-sync' : readHashPage()))
+  // An unknown page, or one this role can't open (an old bookmark, another user's link), shows Home.
+  const page = session && canOpenPage(requestedPage, session.user.role) ? requestedPage : 'home'
 
   // Drop the outcome from the address bar, so a reload or a later visit does not show it again.
   useEffect(() => {
-    if (calendarReturn) window.history.replaceState(null, '', window.location.pathname)
+    if (calendarReturn) window.history.replaceState(null, '', `${window.location.pathname}#/calendar-sync`)
   }, [calendarReturn])
+
+  // Back and Forward (and links typed into the address bar) change the hash.
+  useEffect(() => {
+    const sync = () => setRequestedPage(readHashPage())
+    window.addEventListener('hashchange', sync)
+    return () => window.removeEventListener('hashchange', sync)
+  }, [])
+
+  const navigate = useCallback((next) => {
+    setRequestedPage(next)
+    if (readHashPage() !== next) window.location.hash = `/${next}`
+  }, [])
+
+  // A new page starts at the top (the sidebar stays put, so the old scroll position would carry over) and names
+  // the browser tab.
+  useEffect(() => {
+    if (!session) {
+      document.title = APP_NAME
+      return
+    }
+    document.documentElement.scrollTop = 0
+    document.body.scrollTop = 0
+    const label = pageLabel(page)
+    document.title = label && page !== 'home' ? `${label} · ${APP_NAME}` : APP_NAME
+  }, [page, session])
 
   const handleLoggedIn = (newSession) => {
     setLoginNotice(null)
-    setPage('home')
     signIn(newSession)
   }
 
   const handleLogout = async () => {
     // Set first: the login page reads the notice when it mounts, which happens as soon as the session clears.
     setLoginNotice({ tone: 'success', message: 'You have been logged out.' })
+    // The next person to sign in on this browser starts at Home. (An expired session keeps the page, so signing
+    // back in returns to it.)
+    navigate('home')
     await signOut()
   }
 
@@ -79,16 +113,16 @@ function App() {
 
   return (
     <>
-      <AppHeader user={session.user} currentPage={page} onNavigate={setPage} onLogout={handleLogout} />
+      <AppHeader user={session.user} currentPage={page} onNavigate={navigate} onLogout={handleLogout} />
       {page === 'profile' && (
         <ProfilePage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
       )}
       {page === 'notifications' && (
-        <NotificationsPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} onNavigate={setPage} />
+        <NotificationsPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} onNavigate={navigate} />
       )}
       {/* Req 16 & 18: only administrators get these header links; the server rejects anyone else too. */}
       {page === 'advising-drafts' && ['advisor', 'coordinator'].includes(session.user.role) && (
-        <AdvisingDraftsPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} onNavigate={setPage} />
+        <AdvisingDraftsPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} onNavigate={navigate} />
       )}
       {page === 'terms' && session.user.role === 'administrator' && (
         <TermsPage token={session.token} onSessionExpired={handleSessionExpired} />

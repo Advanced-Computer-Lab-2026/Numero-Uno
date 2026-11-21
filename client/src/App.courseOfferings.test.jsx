@@ -26,6 +26,7 @@ function mockApi(initial = [], publicationError) {
       return response({ offering: offerings[0] }, 201)
     }
     if (path === '/course-offerings/o1' && method === 'GET') return response({ offering: offerings[0] })
+    if (path === '/course-offerings/o1' && method === 'DELETE') { offerings = []; return response({}) }
     if (path === '/course-offerings/o1/slots' && method === 'POST') {
       const slot = { ...body, _id: `s${offerings[0].slots.length + 1}`, assignedStudentCount: 0, remainingCapacity: body.maxCapacity }
       offerings = [{ ...offerings[0], slots: [...offerings[0].slots, slot] }]
@@ -149,4 +150,26 @@ it('allows parallel tutorial/lab groups in different rooms, but rejects shared r
   expect(validateSlot({ ...tutorial, type: 'lab', room: 'R2' }, [tutorial])).toEqual({})
   expect(validateSlot({ ...tutorial, room: 'r1' }, [tutorial]).time).toBeTruthy()
   expect(validateSlot({ ...tutorial, room: 'R2', type: 'lecture' }, [tutorial]).time).toBeTruthy()
+})
+
+it('asks before deleting an offering and shows the delete button as destructive', async () => {
+  const user = userEvent.setup()
+  const fetchMock = mockApi([base()])
+  await openPage(user)
+  await user.click(screen.getByRole('button', { name: 'Details' }))
+  const remove = await screen.findByRole('button', { name: 'Delete offering' })
+  expect(remove).toHaveClass('button-destructive')
+
+  await user.click(remove)
+  const confirm = screen.getByRole('region', { name: 'Delete the CSEN 301 — Data Structures offering?' })
+  expect(confirm).toHaveFocus()
+  expect(fetchMock.mock.calls.some(([, options]) => options?.method === 'DELETE')).toBe(false)
+
+  await user.click(within(confirm).getByRole('button', { name: 'Cancel' }))
+  expect(screen.getByRole('button', { name: 'Delete offering' })).toHaveFocus()
+
+  await user.click(screen.getByRole('button', { name: 'Delete offering' }))
+  await user.click(within(screen.getByRole('region', { name: /Delete the CSEN 301/ })).getByRole('button', { name: 'Delete offering' }))
+  expect(await screen.findByLabelText('Search offerings')).toBeInTheDocument()
+  expect(fetchMock.mock.calls.some(([, options]) => options?.method === 'DELETE')).toBe(true)
 })

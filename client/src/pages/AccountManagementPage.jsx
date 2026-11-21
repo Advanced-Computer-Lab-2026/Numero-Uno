@@ -3,6 +3,7 @@ import { getAccountManagementUsers, setAccountActiveStatus } from '../api/userAp
 import Alert from '../components/ui/Alert'
 import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
+import ConfirmAction from '../components/ConfirmAction'
 import { roleLabel } from '../utils/roles'
 
 // Req 10 (Administrator): account access changes are explicit, and the page keeps the user record
@@ -46,7 +47,8 @@ function AccountManagementPage({ user: currentUser, token, onSessionExpired }) {
     else headingRef.current?.focus()
   }, [notice])
 
-  const changeStatus = async (user) => {
+  // `confirmed`: run from the deactivation panel, which shows the error itself and stays open.
+  const changeStatus = async (user, confirmed = false) => {
     const nextStatus = !user.isActive
     setNotice(null)
     setUpdatingId(user.id)
@@ -59,6 +61,7 @@ function AccountManagementPage({ user: currentUser, token, onSessionExpired }) {
       setNotice(`${updated.fullName}'s account was ${updated.isActive ? 'activated' : 'deactivated'}.`)
     } catch (error) {
       if (error.status === 401) onSessionExpired(error.message)
+      else if (confirmed) throw error
       else setNotice({ error: error.message })
     } finally {
       setUpdatingId(null)
@@ -100,15 +103,27 @@ function AccountManagementPage({ user: currentUser, token, onSessionExpired }) {
                     <td className="account-table-action">
                       {user.id === currentUser?.id ? (
                         <span className="field-hint">Your account</span>
+                      ) : user.isActive ? (
+                        <ConfirmAction
+                          label="Deactivate"
+                          variant="destructive"
+                          disabled={updatingId !== null}
+                          title={`Deactivate ${user.fullName}'s account?`}
+                          confirmLabel="Deactivate account"
+                          loadingText="Deactivating..."
+                          onConfirm={() => changeStatus(user, true)}
+                        >
+                          <p>They can&apos;t sign in until the account is activated again. Their records and history are kept.</p>
+                        </ConfirmAction>
                       ) : (
                         <Button
                           size="sm"
-                          variant={user.isActive ? 'destructive' : 'secondary'}
+                          variant="secondary"
                           loading={updatingId === user.id}
-                          loadingText={user.isActive ? 'Deactivating...' : 'Activating...'}
+                          loadingText="Activating..."
                           onClick={() => changeStatus(user)}
                         >
-                          {user.isActive ? 'Deactivate' : 'Activate'}
+                          Activate
                         </Button>
                       )}
                     </td>
