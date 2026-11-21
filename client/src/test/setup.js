@@ -7,4 +7,6 @@ import { afterEach } from 'vitest'
 afterEach(() => {
   cleanup()
   localStorage.clear()
+  // App keeps the current page in the URL hash: start every test at Home again.
+  window.history.replaceState(null, '', '/')
 })
