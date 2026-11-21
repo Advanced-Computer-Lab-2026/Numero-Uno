@@ -46,6 +46,7 @@ const stubDraftApi = ({ ready = () => response({ draft: readyDraft }), processSc
     if (url.endsWith('/advising-schedule-drafts') && options.method === 'POST') return response({ draft: current })
     if (url.endsWith('/advising-schedule-drafts/d1')) return response({ draft: current })
     if (url.endsWith('/advising-schedule-drafts/d1/eligible-courses')) return response({ courses: [] })
+    if (url.endsWith('/advising-schedule-drafts/d1/mandatory-courses')) return response({ courses: [] })
     if (url.endsWith('/scheduling-preferences/students/s1')) return response({ term: null, preferences: null })
     if (url.endsWith('/advising-schedule-drafts/d1/ready') && options.method === 'POST') {
       const result = ready()
@@ -134,6 +135,7 @@ describe('Req 80 & 81: mark a schedule ready for review, then process it', () =>
       if (url.endsWith('/advising-schedule-drafts') && options.method === 'POST') return response({ draft: incomplete })
       if (url.endsWith('/advising-schedule-drafts/d1')) return response({ draft: incomplete })
       if (url.endsWith('/advising-schedule-drafts/d1/eligible-courses')) return response({ courses: [] })
+      if (url.endsWith('/advising-schedule-drafts/d1/mandatory-courses')) return response({ courses: [] })
       if (url.endsWith('/scheduling-preferences/students/s1')) return response({ term: null, preferences: null })
       return response('Route not found.', 404)
     })
