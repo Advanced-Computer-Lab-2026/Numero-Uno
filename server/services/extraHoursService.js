@@ -117,6 +117,7 @@ async function decide(user, id, body) {
     row.history.push(event(user, body.decision, note, row));
     await row.save({ session });
   });
+  await require('./studentNotificationService').extraHoursDecided(id);
   return get(user, id);
 }
 async function withdraw(user, id) {
@@ -186,6 +187,7 @@ async function settle(user, id, method, verifiedGateway) {
     row.history.push(event(user, row.settlementStatus, reference, row));
     await row.save({ session });
   });
+  await require('./studentNotificationService').extraHoursSettled(id);
   return get(user, id);
 }
 async function checkout(user, id) {

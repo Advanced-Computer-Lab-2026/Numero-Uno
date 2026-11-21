@@ -8,7 +8,7 @@ const LIST_LIMIT = 100;
 const NOT_FOUND = 'Notification not found.';
 
 // The shape sent to the client. `recipient` is left out: it is always the caller.
-const toDto = (n) => ({ id: n.id, type: n.type, message: n.message, read: n.read, createdAt: n.createdAt });
+const toDto = (n) => ({ id: n.id, type: n.type, message: n.message, link: n.link ?? null, read: n.read, createdAt: n.createdAt });
 
 // Like profileService, every read/write here takes the authenticated user (from the verified token)
 // and puts `recipient: user._id` in the query itself. There is no way to name another user's
@@ -45,8 +45,10 @@ async function markAllOwnRead(user) {
 
 // The entry point for later requirements (swap requests, approval decisions, ...) to notify a user.
 // Not called by anything in Req 5 itself; it keeps "how a notification is created" in one place.
-async function createNotification({ recipient, message, type }) {
-  return Notification.create({ recipient, message, type });
+// `link` (optional, Req 117) is the key of the page the notification is about. Students are notified through
+// studentNotificationService.notifyStudent, which also checks the event is for that student's type.
+async function createNotification({ recipient, message, type, link }) {
+  return Notification.create({ recipient, message, type, link });
 }
 
 module.exports = { listOwn, markOwnRead, markAllOwnRead, createNotification };

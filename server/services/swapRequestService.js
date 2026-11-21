@@ -9,7 +9,7 @@ const { ROLES } = require('../constants/roles');
 const { termLabel } = require('../utils/termRules');
 const { SWAP_STATUS, CLOSED_REASON, MAX_DESIRED_GROUPS } = require('../utils/swapRules');
 const { assertBeforeDeadline, isDeadlinePassed } = require('./termService');
-const { createNotification } = require('./notificationService');
+const { notifyStudent } = require('./studentNotificationService');
 const schedules = require('./scheduleTemplateService');
 
 // Req 35-39: Normal Students' whole-schedule swap requests. A student's processed schedule is the published
@@ -222,6 +222,14 @@ async function submitRequest(user, body) {
     if (error?.code === 11000) throw new AppError(409, ALREADY_OPEN);
     throw error;
   }
+  // Req 117: the request is open now that the transaction has committed. notifyStudent never throws.
+  await notifyStudent(
+    user._id,
+    'swap',
+    `Your ${termLabel(processed.term)} swap request is open. A student in one of the groups you chose can complete it ` +
+      'until the swap deadline.',
+    'swap-requests',
+  );
   return ownRequestDto(await SwapRequest.findById(requestId).populate(REQUEST_POPULATE));
 }
 
@@ -374,16 +382,23 @@ async function completeRequest(user, requestId) {
 
   const swapped = await inTransaction((session) => swapInSession(requestId, user, session));
 
-  const { term, requester, completerTemplate, requesterTemplate, closedOwnRequest } = swapped;
-  // In-app notifications (Req 5) never block the change they describe. The requester's schedule changed without
-  // them acting, so they are told; who completed it is not said.
-  await createNotification({
-    recipient: requester._id,
-    type: 'swap',
-    message:
-      `Your ${termLabel(term)} swap request was completed. You are now in group ${completerTemplate.studyGroup}. ` +
-      'Open My schedule to see your new schedule.',
-  }).catch((error) => console.error('Could not notify the requester of a completed swap:', error));
+  const { term, completer, requester, completerTemplate, requesterTemplate, closedOwnRequest } = swapped;
+  // Req 117: both schedules changed, so both students are told (notifyStudent never throws, so a notification can't
+  // fail the swap). Neither is told who the other is (Req 36's privacy rule).
+  await notifyStudent(
+    requester._id,
+    'swap',
+    `Your ${termLabel(term)} swap request was completed. You are now in group ${completerTemplate.studyGroup}, ` +
+      'so your schedule has changed.',
+    'my-schedule',
+  );
+  await notifyStudent(
+    completer._id,
+    'swap',
+    `You completed a ${termLabel(term)} swap. You are now in group ${requesterTemplate.studyGroup}, so your schedule ` +
+      `has changed.${closedOwnRequest ? ' Your own open swap request was closed, since it offered the group you left.' : ''}`,
+    'my-schedule',
+  );
 
   return {
     term: termLabel(term),

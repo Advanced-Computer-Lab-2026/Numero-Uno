@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
-import { advisorUser, seedSession } from './test/helpers'
+import { advisorUser, seedSession, studentUser } from './test/helpers'
 
 const unread = { id: 'n1', type: 'general', message: 'Registration opens Sunday.', read: false, createdAt: '2026-10-02T10:00:00.000Z' }
 const read = { id: 'n2', type: 'general', message: 'Welcome aboard.', read: true, createdAt: '2026-10-01T10:00:00.000Z' }
@@ -150,6 +150,61 @@ describe('notifications page', () => {
     const notice = await screen.findByText('Your session has expired. Please log in again.')
     expect(notice).toHaveClass('message-warning')
     expect(screen.getByRole('button', { name: 'Log in' })).toBeInTheDocument()
+  })
+
+  describe('Req 117: a notification opens the page it is about', () => {
+    const normalStudent = { id: 'u3', fullName: 'Nour Normal', email: 'nour@student.guc.edu.eg', role: 'normal_student' }
+    const swapOpened = {
+      id: 's1',
+      type: 'swap',
+      message: 'Your Winter 2026/2027 swap request is open.',
+      link: 'swap-requests',
+      read: false,
+      createdAt: '2026-11-20T10:00:00.000Z',
+    }
+    const exitExam = {
+      id: 'e1',
+      type: 'exit_exam',
+      message: 'Your exit-exam request for CSEN 801 was approved.',
+      link: 'my-exit-exam',
+      read: false,
+      createdAt: '2026-11-20T09:00:00.000Z',
+    }
+
+    it('shows "Open <page>" and goes there without marking the notification read', async () => {
+      // The list, then whatever Swap requests asks for (left pending: only its heading matters here).
+      const fetchMock = mockFetch(listResponse([swapOpened]))
+      fetchMock.mockImplementation(() => new Promise(() => {}))
+      seedSession({ user: normalStudent })
+      render(<App />)
+      await openNotifications()
+      await inMain().findByText(swapOpened.message)
+
+      await userEvent.click(inMain().getByRole('button', { name: `Open Swap requests: ${swapOpened.message}` }))
+
+      expect(screen.getByRole('heading', { name: 'Swap requests', level: 1 })).toBeInTheDocument()
+      const calls = fetchMock.mock.calls.map(([url, options]) => [url, options?.method ?? 'GET'])
+      expect(calls.some(([url, method]) => /\/notifications/.test(url) && method === 'PATCH')).toBe(false)
+    })
+
+    it("offers no link to a page the user's role doesn't have, to an unknown page, or when there is none", async () => {
+      mockFetch(
+        listResponse([
+          { ...swapOpened, id: 'x1', message: 'Swap page, wrong role.' }, // advising students have no Swap requests page
+          { ...swapOpened, id: 'x2', message: 'Unknown page.', link: 'constructor' },
+          { ...swapOpened, id: 'x3', message: 'No link.', link: null },
+          exitExam,
+        ]),
+      )
+      seedSession({ user: studentUser }) // an advising student
+      render(<App />)
+      await openNotifications()
+      await inMain().findByText(exitExam.message)
+
+      const links = inMain().getAllByRole('button', { name: /^Open / })
+      expect(links).toHaveLength(1)
+      expect(links[0]).toHaveTextContent('Open My exit exam')
+    })
   })
 
   it('can go back to Home from the header', async () => {

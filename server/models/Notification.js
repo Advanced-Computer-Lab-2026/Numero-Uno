@@ -9,6 +9,9 @@ const notificationSchema = new mongoose.Schema(
     recipient: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     type: { type: String, trim: true, default: 'general' },
     message: { type: String, required: true, trim: true, maxlength: 500 },
+    // Req 117: the app page the notification is about, as the client's page key ("swap-requests"), or null. Only
+    // ever a key, never an address, so a stored link can't point outside the app.
+    link: { type: String, trim: true, default: null, maxlength: 64, match: /^[a-z][a-z0-9-]*$/ },
     read: { type: Boolean, default: false },
   },
   { timestamps: { createdAt: true, updatedAt: false } },

@@ -31,6 +31,7 @@ async function reverse(user, id, body = {}) {
       settlementOption: row.settlementOption, settlementStatus: charge.status, at: new Date() });
     await row.save({ session });
   });
+  await require('./studentNotificationService').extraHoursReversed(id);
   return { request: id, reversed: true };
 }
 module.exports = { reverse };

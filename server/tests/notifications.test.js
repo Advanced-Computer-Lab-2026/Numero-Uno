@@ -114,11 +114,12 @@ describe('GET /api/notifications', () => {
       expect(JSON.stringify(res.body)).not.toContain('Mine -');
     });
 
-    it('returns exactly id, type, message, read, createdAt per item and no recipient', async () => {
+    it('returns exactly id, type, message, link, read, createdAt per item and no recipient', async () => {
       const res = await listNotifications(signToken(me));
 
       res.body.data.notifications.forEach((n) => {
-        expect(Object.keys(n).sort()).toEqual(['createdAt', 'id', 'message', 'read', 'type']);
+        expect(Object.keys(n).sort()).toEqual(['createdAt', 'id', 'link', 'message', 'read', 'type']);
+        expect(n.link).toBeNull(); // Req 117: a notification about no page in particular
       });
       const raw = JSON.stringify(res.body);
       expect(raw).not.toContain('recipient');

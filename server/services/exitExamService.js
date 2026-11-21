@@ -231,6 +231,7 @@ async function decide(requestId, { decision, note } = {}, coordinator) {
   if (!decided) throw new AppError(409, 'This request has already been decided.');
 
   // Req 117 (Mina): notify the student of the decision here. Req 119/120 (Ahmed ehab) may notify the Advisor.
+  await require('./studentNotificationService').exitExamDecided(decided._id);
 
   return toDto(await populateRequest(ExitExamRequest.findById(decided._id)));
 }

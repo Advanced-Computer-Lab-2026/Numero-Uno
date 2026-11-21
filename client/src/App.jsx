@@ -82,7 +82,7 @@ function App() {
         <ProfilePage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
       )}
       {page === 'notifications' && (
-        <NotificationsPage token={session.token} onSessionExpired={handleSessionExpired} />
+        <NotificationsPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} onNavigate={setPage} />
       )}
       {/* Req 16 & 18: only administrators get these header links; the server rejects anyone else too. */}
       {page === 'advising-drafts' && ['advisor', 'coordinator'].includes(session.user.role) && (

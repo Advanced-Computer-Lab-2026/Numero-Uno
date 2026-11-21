@@ -91,11 +91,12 @@ describe('Req 37: complete an eligible open swap request', () => {
     it('tells the requester their schedule changed, without saying who completed it', async () => {
       await complete(completer, requestId);
 
-      const notes = await Notification.find({ recipient: requester._id });
-      expect(notes).toHaveLength(1);
-      expect(notes[0].type).toBe('swap');
-      expect(notes[0].message).toContain('You are now in group G2');
-      expect(notes[0].message).not.toContain(completer.fullName);
+      // Req 117: the first is the one they got when their request opened.
+      const notes = await Notification.find({ recipient: requester._id }).sort({ createdAt: 1, _id: 1 });
+      expect(notes).toHaveLength(2);
+      expect(notes[1].type).toBe('swap');
+      expect(notes[1].message).toContain('You are now in group G2');
+      expect(notes[1].message).not.toContain(completer.fullName);
     });
 
     it("closes the completer's own open request, since it offered the group they just left", async () => {
@@ -264,7 +265,8 @@ describe('Req 37: complete an eligible open swap request', () => {
       expect(movedToG1).toHaveLength(1);
       expect(await seatCounts()).toEqual(seatsBefore);
       expect(await headCounts()).toEqual(headsBefore);
-      expect(await Notification.countDocuments({ recipient: requester._id })).toBe(1);
+      // One for the request opening (Req 117) and one for the single completion.
+      expect(await Notification.countDocuments({ recipient: requester._id, message: /was completed/ })).toBe(1);
     });
 
     it("never leaves a student's own new request offering a group a simultaneous swap just moved them out of", async () => {

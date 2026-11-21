@@ -14,7 +14,8 @@ import Card from '../components/ui/Card'
 // Marking as read keeps the list on screen (no skeleton): the button shows its loading text, then the row
 // flips to Read and the count updates. Success is also announced to screen readers (hidden status line);
 // a failure shows an error Alert. Nothing is added or removed above the list on click, so rows don't jump.
-function NotificationsPage({ token, onSessionExpired }) {
+// Req 117: `onNavigate` opens the page a notification links to (only pages `user.role` has).
+function NotificationsPage({ user, token, onSessionExpired, onNavigate }) {
   const [state, setState] = useState({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [pending, setPending] = useState(null) // an id, 'all', or null
@@ -164,6 +165,8 @@ function NotificationsPage({ token, onSessionExpired }) {
             pending={pending}
             onMarkRead={markRead}
             registerItem={registerItem}
+            role={user?.role}
+            onOpenLink={onNavigate}
           />
         )}
         {state.status === 'error' && (

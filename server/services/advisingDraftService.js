@@ -213,6 +213,7 @@ async function mutate(user, draftId, action, body = {}) {
     await draft.save({ session });
     await User.updateOne({ _id: draft.student }, { $set: { scheduleStatus: draft.status, blockingStep: draft.status === 'Draft' ? 'Advisor review' : '' } }, { session });
   });
+  if (action === 'reopen') await require('./studentNotificationService').scheduleReopened(draftId);
   return get(user, draftId);
 }
 async function adjust(offering, slot, delta, session) {
