@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import NavIcon from './NavIcon'
-import { NAV_ITEMS, pageLabel } from './navItems'
+import { NAV_GROUPS, NAV_ITEMS, pageLabel } from './navItems'
 import Button from './ui/Button'
 import { initials } from '../utils/initials'
 
@@ -15,6 +15,10 @@ function AppHeader({ user, currentPage, onNavigate, onLogout }) {
   const items = NAV_ITEMS.filter(
     ({ page, roles }) => !TOP_BAR_PAGES.includes(page) && (!roles || roles.includes(user.role)),
   )
+  // The links in labelled sections (Schedule, Academics, ...); a section with no links for this role is left out.
+  const groups = NAV_GROUPS
+    .map((group) => ({ ...group, links: items.filter((item) => item.group === group.id) }))
+    .filter((group) => group.links.length > 0)
   const currentLabel = pageLabel(currentPage)
 
   return (
@@ -39,19 +43,25 @@ function AppHeader({ user, currentPage, onNavigate, onLogout }) {
             Menu
           </button>
           <nav className="app-nav" id="app-nav" aria-label="Main">
-            {items.map(({ page, label }) => (
-              <Button
-                key={page}
-                variant="link"
-                onClick={() => {
-                  setMenuOpen(false)
-                  onNavigate(page)
-                }}
-                aria-current={currentPage === page ? 'page' : undefined}
-              >
-                <NavIcon name={page} />
-                {label}
-              </Button>
+            {groups.map(({ id, label: groupLabel, links }) => (
+              <div key={id} className="app-nav-group" role={groupLabel ? 'group' : undefined}
+                aria-labelledby={groupLabel ? `app-nav-group-${id}` : undefined}>
+                {groupLabel && <span className="app-nav-group-label" id={`app-nav-group-${id}`}>{groupLabel}</span>}
+                {links.map(({ page, label }) => (
+                  <Button
+                    key={page}
+                    variant="link"
+                    onClick={() => {
+                      setMenuOpen(false)
+                      onNavigate(page)
+                    }}
+                    aria-current={currentPage === page ? 'page' : undefined}
+                  >
+                    <NavIcon name={page} />
+                    {label}
+                  </Button>
+                ))}
+              </div>
             ))}
           </nav>
         </div>

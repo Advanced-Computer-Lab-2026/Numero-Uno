@@ -23,14 +23,14 @@ const mock = (...responses) => { const f = vi.fn(); responses.forEach((r) => f.m
 const query = (f, i) => Object.fromEntries(new URL(f.mock.calls[i][0]).searchParams)
 async function openPage(user, ...responses) {
   seedSession({ user }); const f = mock(...responses); render(<App />)
-  await userEvent.click(screen.getByRole('button', { name: 'Extra-hours finance' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Extra-hours payments' }))
   return f
 }
 afterEach(() => vi.unstubAllGlobals())
 
 it.each(['advisor', 'advising_student', 'normal_student'])('does not offer the finance page to %s', (role) => {
   seedSession({ user: { ...studentUser, role } }); render(<App />)
-  expect(screen.queryByRole('button', { name: 'Extra-hours finance' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Extra-hours payments' })).not.toBeInTheDocument()
 })
 
 it.each([['Coordinator', coordinator], ['Administrator', administrator]])('Req 98 lists every field of each record for the %s', async (_label, user) => {
@@ -242,7 +242,7 @@ it('Req 127 shows the export as in progress and blocks a second click', async ()
   const f = vi.fn().mockResolvedValueOnce(page([paid])).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
   vi.stubGlobal('fetch', f)
   render(<App />)
-  await userEvent.click(screen.getByRole('button', { name: 'Extra-hours finance' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Extra-hours payments' }))
   await screen.findByText('1 record.')
   const click = captureDownload()
   await userEvent.click(screen.getByRole('button', { name: 'Export CSV' }))
