@@ -107,6 +107,15 @@ const ICONS = {
       <path d="M20 16H6l4 4" />
     </>
   ),
+  // A calendar with one slot being swapped out.
+  'slot-change-requests': (
+    <>
+      <path d="M11 21H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4" />
+      <path d="M16 3v4M8 3v4M3 10h18" />
+      <path d="M15 16h6l-2-2" />
+      <path d="M21 20h-6l2 2" />
+    </>
+  ),
   wallet: (
     <>
       <rect x="3" y="6" width="18" height="14" rx="2" />
