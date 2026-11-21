@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import NavIcon from './NavIcon'
 import { NAV_ITEMS, pageLabel } from './navItems'
 import Button from './ui/Button'
@@ -8,7 +9,9 @@ const TOP_BAR_PAGES = ['notifications', 'profile']
 
 // Shown on every authenticated screen: the sidebar (how to get elsewhere and the way out) and the top bar
 // (where you are, Notifications and My profile). Later requirements add their links to NAV_ITEMS (navItems.js).
+// Below 900px the links collapse behind a Menu button (CSS hides them), so they don't push the page down.
 function AppHeader({ user, currentPage, onNavigate, onLogout }) {
+  const [menuOpen, setMenuOpen] = useState(false)
   const items = NAV_ITEMS.filter(
     ({ page, roles }) => !TOP_BAR_PAGES.includes(page) && (!roles || roles.includes(user.role)),
   )
@@ -16,18 +19,34 @@ function AppHeader({ user, currentPage, onNavigate, onLogout }) {
 
   return (
     <>
-      <header className="app-header">
+      <header className={`app-header${menuOpen ? ' is-menu-open' : ''}`}>
         <div className="app-header-main">
           <span className="app-header-title">
             <NavIcon name="app" />
             University Scheduling System
           </span>
-          <nav className="app-nav" aria-label="Main">
+          <button
+            type="button"
+            className="app-menu-toggle"
+            aria-expanded={menuOpen}
+            aria-controls="app-nav"
+            onClick={() => setMenuOpen((open) => !open)}
+          >
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor"
+              strokeWidth="2" strokeLinecap="round">
+              {menuOpen ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}
+            </svg>
+            Menu
+          </button>
+          <nav className="app-nav" id="app-nav" aria-label="Main">
             {items.map(({ page, label }) => (
               <Button
                 key={page}
                 variant="link"
-                onClick={() => onNavigate(page)}
+                onClick={() => {
+                  setMenuOpen(false)
+                  onNavigate(page)
+                }}
                 aria-current={currentPage === page ? 'page' : undefined}
               >
                 <NavIcon name={page} />

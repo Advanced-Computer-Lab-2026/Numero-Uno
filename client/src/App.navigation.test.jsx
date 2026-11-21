@@ -71,3 +71,20 @@ it('starts at Home again after logging out', async () => {
   await screen.findByText('You have been logged out.')
   expect(window.location.hash).toBe('#/home')
 })
+
+it('collapses the links behind a Menu button that closes after a link is chosen', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => walletResponse()))
+  seedSession()
+  render(<App />)
+  const menu = screen.getByRole('button', { name: 'Menu' })
+  expect(menu).toHaveAttribute('aria-expanded', 'false')
+  expect(menu).toHaveAttribute('aria-controls', 'app-nav')
+
+  await userEvent.click(menu)
+  expect(menu).toHaveAttribute('aria-expanded', 'true')
+  expect(document.querySelector('.app-header')).toHaveClass('is-menu-open')
+
+  await userEvent.click(screen.getByRole('button', { name: 'My wallet' }))
+  expect(menu).toHaveAttribute('aria-expanded', 'false')
+  expect(document.querySelector('.app-header')).not.toHaveClass('is-menu-open')
+})
