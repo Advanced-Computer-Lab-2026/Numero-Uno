@@ -92,13 +92,18 @@ it('makes the student explicitly confirm deferral and labels it as outstanding, 
   await open(studentUser, approved, [response({ request: deferred }), listing(deferred)])
   expect(screen.queryByRole('button', { name: 'Approve request' })).not.toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Confirm next installment' }))
+  await userEvent.click(within(screen.getByRole('region', { name: 'Add EGP 2,600.00 to your next installment?' }))
+    .getByRole('button', { name: 'Add to next installment' }))
   expect(await screen.findByRole('heading', { name: 'Deferred-payment confirmation' })).toBeInTheDocument()
   expect(screen.getByText(/This is not a paid receipt/)).toHaveTextContent('NEXT-TEST')
 })
 it('displays insufficient funds and retains unpaid state', async () => {
   await open(studentUser, { ...row, decision: 'Approved', settlementStatus: 'Awaiting Payment' }, [response('Insufficient wallet balance.', 409)])
   await userEvent.click(screen.getByRole('button', { name: 'Pay EGP 2,600.00 from wallet' }))
-  expect(await screen.findByRole('alert')).toHaveTextContent('Insufficient wallet balance.')
+  const confirm = screen.getByRole('region', { name: 'Pay EGP 2,600.00 from your wallet?' })
+  await userEvent.click(within(confirm).getByRole('button', { name: 'Pay EGP 2,600.00' }))
+  // The refusal shows inside the confirmation, which stays open so the student can cancel or retry.
+  expect(await within(confirm).findByRole('alert')).toHaveTextContent('Insufficient wallet balance.')
   expect(within(screen.getByRole('main')).queryByRole('heading', { name: 'Payment confirmation' })).not.toBeInTheDocument()
 })
 it('hides wallet payment once hosted checkout has started and never collects card details', async () => {

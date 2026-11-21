@@ -3,6 +3,7 @@ import { addAdvisor, getAdvisors, lookupAdvisor, removeAdvisor } from '../api/ad
 import Alert from '../components/ui/Alert'
 import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
+import ConfirmAction from '../components/ConfirmAction'
 
 const membershipNotice = (advisor, action) => advisor.emailNotification?.mode === 'preview'
   ? `${advisor.fullName} was ${action} the advising system. An email preview was created; no inbox email was delivered. Open the preview link in the server terminal.`
@@ -78,6 +79,7 @@ function AdvisorManagementPage({ token, onSessionExpired }) {
     }
   }
 
+  // Runs from the confirmation panel: errors are thrown so the panel shows them and stays open.
   const remove = async (advisor) => {
     setNotice(null)
     setActionId(advisor.id)
@@ -87,7 +89,8 @@ function AdvisorManagementPage({ token, onSessionExpired }) {
       if (candidate?.id === advisor.id) setCandidate({ ...advisor, isAdvisorInSystem: false })
       setNotice(membershipNotice(result.advisor, 'removed from'))
     } catch (error) {
-      handleError(error, (message) => setNotice({ error: message }))
+      if (error.status === 401) onSessionExpired(error.message)
+      else throw error
     } finally {
       setActionId(null)
     }
@@ -118,7 +121,12 @@ function AdvisorManagementPage({ token, onSessionExpired }) {
         {state.status === 'error' && <><Alert tone="error">{state.message}</Alert><Button onClick={load}>Try again</Button></>}
         {state.status === 'loaded' && state.advisors.length === 0 && <Alert tone="info">No advisors have been added yet.</Alert>}
         {state.status === 'loaded' && state.advisors.length > 0 && <ul className="advisor-list">{state.advisors.map((advisor) => (
-          <li key={advisor.id}><div><strong>{advisor.fullName}</strong><span>{advisor.email}</span></div><Button size="sm" variant="destructive" loading={actionId === advisor.id} loadingText="Removing..." onClick={() => remove(advisor)}>Remove</Button></li>
+          <li key={advisor.id}><div><strong>{advisor.fullName}</strong><span>{advisor.email}</span></div>
+            <ConfirmAction label="Remove" ariaLabel={`Remove ${advisor.fullName}`} variant="destructive" disabled={actionId !== null}
+              title={`Remove ${advisor.fullName} from the advising system?`} confirmLabel="Remove advisor" loadingText="Removing..."
+              onConfirm={() => remove(advisor)}>
+              <p>They lose access to advising pages and are notified by email. You can add them again later.</p>
+            </ConfirmAction></li>
         ))}</ul>}
       </Card>
     </main>

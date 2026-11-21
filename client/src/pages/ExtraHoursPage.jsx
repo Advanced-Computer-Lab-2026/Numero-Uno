@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { listExtraHours, extraHoursAction, reverseExtraHours } from '../api/extraHoursApi'
+import ConfirmAction from '../components/ConfirmAction'
 import ExtraHoursReceipt from '../components/ExtraHoursReceipt'
 import Alert from '../components/ui/Alert'
 import Button from '../components/ui/Button'
@@ -36,7 +37,8 @@ export default function ExtraHoursPage({ user, token, onSessionExpired }) {
       })
     return () => { cancelled = true }
   }, [token, query, version, onSessionExpired])
-  const act = async (action, body, message) => {
+  // `confirmed` actions run from a ConfirmAction panel: their errors are thrown so the panel shows them and stays open.
+  const act = async (action, body, message, { confirmed = false } = {}) => {
     setBusy(true); setError(''); setNotice('')
     try {
       const result = action === 'reverse' ? await reverseExtraHours(token, selected.id, body) : await extraHoursAction(token, selected.id, action, body)
@@ -55,6 +57,7 @@ export default function ExtraHoursPage({ user, token, onSessionExpired }) {
       setNoticeTone(action === 'confirm-gateway' && result.request?.settlementStatus !== 'Paid' ? 'warning' : 'success')
     } catch (err) {
       if (err.status === 401) onSessionExpired(err.message)
+      else if (confirmed) throw err
       else setError(err.message)
     } finally { setBusy(false) }
   }
@@ -118,17 +121,32 @@ export default function ExtraHoursPage({ user, token, onSessionExpired }) {
         <h3>Cancel settled extra courses</h3>
         <p>The schedule must be a draft. Reopen a processed schedule first. Paid charges are refunded to the wallet; deferred charges are removed from the installment.</p>
         <FormField id="extra-reversal-reason" label="Cancellation reason" value={note} maxLength={2000} onChange={(e) => setNote(e.target.value)} />
-        <Button variant="secondary" disabled={busy || !note.trim()} onClick={() => act('reverse', { reason: note }, 'Charge reversed and extra courses removed. History has been retained.')}>Confirm cancellation and reversal</Button>
+        <ConfirmAction label="Cancel and reverse charge" variant="destructive" disabled={busy || !note.trim()}
+          title={`Cancel these extra courses and reverse the ${money(selected.charge?.amount ?? selected.totalCost)} charge?`}
+          confirmLabel="Confirm cancellation and reversal" loadingText="Reversing..."
+          onConfirm={() => act('reverse', { reason: note }, 'Charge reversed and extra courses removed. History has been retained.', { confirmed: true })}>
+          <p>{selected.settlementStatus === 'Paid' ? 'The amount is refunded to the student’s wallet.' : 'The deferred charge is removed from the installment.'} The extra hours and their courses are removed from the draft schedule. This cannot be undone.</p>
+        </ConfirmAction>
       </section>}
       {user.role === 'advising_student' && selected.settlementStatus === 'Awaiting Payment Choice' && <section>
         <h3>Choose how to settle this request</h3>
         <Button disabled={busy} onClick={() => act('choice', { option: 'Pay Now' }, 'Pay Now confirmed. Choose a payment method.')}>Confirm Pay Now</Button>
         <p>Confirming the next installment adds the full amount as an outstanding charge and activates the approved hours.</p>
-        <Button disabled={busy} variant="secondary" onClick={() => act('choice', { option: 'Next Installment' }, 'Added to the next installment. Approved hours are active.')}>Confirm next installment</Button>
+        <ConfirmAction label="Confirm next installment" disabled={busy}
+          title={`Add ${money(selected.totalCost)} to your next installment?`}
+          confirmLabel="Add to next installment" loadingText="Adding..."
+          onConfirm={() => act('choice', { option: 'Next Installment' }, 'Added to the next installment. Approved hours are active.', { confirmed: true })}>
+          <p>The amount becomes an outstanding charge on your next university installment and the approved hours become active now.</p>
+        </ConfirmAction>
       </section>}
       {user.role === 'advising_student' && selected.settlementStatus === 'Awaiting Payment' && <section>
         <h3>Pay approved amount</h3>
-        {!selected.gatewayStarted && <Button disabled={busy} onClick={() => act('pay-wallet', {}, 'Wallet payment successful. Approved hours are active.')}>Pay {money(selected.totalCost)} from wallet</Button>}
+        {!selected.gatewayStarted && <ConfirmAction label={`Pay ${money(selected.totalCost)} from wallet`} disabled={busy}
+          title={`Pay ${money(selected.totalCost)} from your wallet?`}
+          confirmLabel={`Pay ${money(selected.totalCost)}`} loadingText="Paying..."
+          onConfirm={() => act('pay-wallet', {}, 'Wallet payment successful. Approved hours are active.', { confirmed: true })}>
+          <p>The amount is deducted from your wallet balance now and the approved hours become active.</p>
+        </ConfirmAction>}
         <Button disabled={busy} variant="secondary" onClick={() => act('checkout', {}, 'Sandbox checkout is ready. Open the gateway to enter test payment details.')}>Use sandbox gateway</Button>
         {checkoutUrl && <p><a href={checkoutUrl} target="_blank" rel="noreferrer">Open secure sandbox checkout</a></p>}
         <Button disabled={busy} variant="secondary" onClick={() => act('confirm-gateway', {}, 'Gateway payment verified. Approved hours are active.')}>Check gateway payment</Button>
