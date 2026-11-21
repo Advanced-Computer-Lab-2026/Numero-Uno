@@ -9,6 +9,24 @@ const ICONS = {
       <path d="M10 21v-6h4v6" />
     </>
   ),
+  'mandatory-course-removals': (
+    <>
+      <path d="M4 19V5a2 2 0 0 1 2-2h14v14H6a2 2 0 0 0-2 2 2 2 0 0 0 2 2h14" />
+      <path d="M9.5 10h6" />
+    </>
+  ),
+  notifications: (
+    <>
+      <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+      <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+    </>
+  ),
+  profile: (
+    <>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" />
+    </>
+  ),
   terms: (
     <>
       <rect x="3" y="5" width="18" height="16" rx="2" />
