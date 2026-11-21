@@ -131,6 +131,13 @@ const ICONS = {
       <path d="M20 4v6M17 7h6" />
     </>
   ),
+  'extra-hours-finance': (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <circle cx="12" cy="12" r="3" />
+      <path d="M6 9v.01M18 15v.01" />
+    </>
+  ),
   'advising-drafts': (
     <>
       <rect x="3" y="5" width="18" height="16" rx="2" />

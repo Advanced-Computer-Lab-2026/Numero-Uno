@@ -20,6 +20,7 @@ import SlotChangeRequestsPage from './pages/SlotChangeRequestsPage'
 import TermsPage from './pages/TermsPage'
 import WalletPage from './pages/WalletPage'
 import ExtraHoursPage from './pages/ExtraHoursPage'
+import ExtraHoursFinancePage from './pages/ExtraHoursFinancePage'
 import AdvisingDraftsPage from './pages/AdvisingDraftsPage'
 import GraduationPlansPage from './pages/GraduationPlansPage'
 import MyGraduationPlanPage from './pages/MyGraduationPlanPage'
@@ -176,6 +177,10 @@ function App() {
       {page === 'home' && <HomePage user={session.user} />}
       {page === 'extra-hours' && ['advisor', 'coordinator', 'advising_student'].includes(session.user.role) && (
         <ExtraHoursPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {/* Req 98-102 */}
+      {page === 'extra-hours-finance' && ['coordinator', 'administrator'].includes(session.user.role) && (
+        <ExtraHoursFinancePage token={session.token} onSessionExpired={handleSessionExpired} />
       )}
     </>
   )

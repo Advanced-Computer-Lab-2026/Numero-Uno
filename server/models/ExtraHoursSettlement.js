@@ -14,6 +14,7 @@ const charge = new Schema({
   method: { type: String, enum: ['Wallet', 'Gateway', 'Next Installment'], required: true },
   status: { type: String, enum: ['Paid', 'Outstanding', 'Refunded', 'Cancelled'], required: true },
   reversedAt: Date,
+  reversedBy: { type: Schema.Types.ObjectId, ref: 'User' }, // Req 102: kept with the reason for audit
   reversalReason: { type: String, maxlength: 2000 },
   reference: { type: String, required: true, unique: true },
   installment: { type: Schema.Types.ObjectId, ref: 'UniversityInstallment' },

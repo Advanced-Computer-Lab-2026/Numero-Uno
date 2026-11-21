@@ -25,6 +25,7 @@ const NAV_ITEMS = [
   { page: 'slot-change-requests', label: 'Slot-change requests', roles: ['advising_student'] },
   { page: 'wallet', label: 'My wallet', roles: ['advising_student'] },
   { page: 'extra-hours', label: 'Extra-hours requests', roles: ['advisor', 'coordinator', 'advising_student'] },
+  { page: 'extra-hours-finance', label: 'Extra-hours finance', roles: ['coordinator', 'administrator'] },
   { page: 'advising-drafts', label: 'Extra hours & reopening', roles: ['advisor', 'coordinator'] },
   { page: 'my-graduation-plan', label: 'My graduation plan', roles: ['advising_student'] },
   { page: 'my-exit-exam', label: 'My exit exam', roles: ['advising_student'] },
