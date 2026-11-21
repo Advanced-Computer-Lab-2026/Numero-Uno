@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getMySlotChangeRequests, withdrawSlotChangeRequest } from '../api/slotChangeRequestApi'
 import SlotChangeRequestForm from '../components/SlotChangeRequestForm'
+import SlotChangeRequestList from '../components/SlotChangeRequestList'
 import SlotChangeRequestsSkeleton from '../components/SlotChangeRequestsSkeleton'
 import Alert from '../components/ui/Alert'
 import Button from '../components/ui/Button'
@@ -18,6 +19,7 @@ const STALE = [403, 404, 409]
 // Req 40-42 (Advising Students): slot-change requests on the schedule their Advisor prepared, on one page, laid out
 // like Swap requests.
 //   Request a slot change — the advising deadline and the form (Req 40), or why a request can't be made now
+//   Your requests         — every request with its status and response, and Withdraw on Pending ones (Req 41, 42)
 // Loading shows a skeleton; a failed load an error with Try again. After an action the page re-fetches in place
 // (no skeleton) and shows the outcome in an Alert at the top, which receives focus.
 function SlotChangeRequestsPage({ token, onSessionExpired }) {
@@ -86,6 +88,31 @@ function SlotChangeRequestsPage({ token, onSessionExpired }) {
     setBusy(true)
   }
   const handleBusyChange = (busyNow) => (busyNow ? startAction() : setBusy(false))
+
+  // Runs one action. A stale refusal reloads the page with the reason on top; any other failure is thrown to the
+  // confirmation that started it, which stays open for a retry.
+  const runAction = async (action, describeSuccess) => {
+    startAction()
+    let result
+    try {
+      result = await action()
+    } catch (error) {
+      if (error.status === 401) {
+        setBusy(false)
+        return onSessionExpired(error.message)
+      }
+      if (STALE.includes(error.status)) return refresh({ tone: 'error', message: error.message })
+      setBusy(false)
+      throw error
+    }
+    return refresh({ tone: 'success', message: describeSuccess(result) })
+  }
+
+  const withdraw = (request) =>
+    runAction(
+      () => withdrawSlotChangeRequest(token, request.id),
+      () => `Your request to change your ${requestSubject(request.course, request.componentType)} slot was withdrawn.`,
+    )
 
   // A refused submission that means things changed under the student is handled like a stale Withdraw: reload, with
   // the reason on top. The form shows any other failure itself.
@@ -179,6 +206,13 @@ function SlotChangeRequestsPage({ token, onSessionExpired }) {
                 disabled={busy}
                 onBusyChange={handleBusyChange}
               />
+            )}
+
+            <h2 className="section-heading">Your requests</h2>
+            {state.requests.length === 0 ? (
+              <Alert tone="info">You haven&apos;t requested a slot change yet.</Alert>
+            ) : (
+              <SlotChangeRequestList requests={state.requests} onWithdraw={withdraw} disabled={busy} />
             )}
           </>
         )}

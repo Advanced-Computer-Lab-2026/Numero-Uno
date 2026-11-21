@@ -57,6 +57,8 @@ slotChangeRequestSchema.index(
   { draft: 1, offering: 1, componentType: 1 },
   { unique: true, partialFilterExpression: { status: SLOT_CHANGE_STATUS.PENDING }, name: 'one_pending_request_per_slot' },
 );
+// Req 41: a student's own requests, newest first.
+slotChangeRequestSchema.index({ student: 1, createdAt: -1 });
 // Req 81: whether a schedule still has a Pending request.
 slotChangeRequestSchema.index({ draft: 1, status: 1 });
 

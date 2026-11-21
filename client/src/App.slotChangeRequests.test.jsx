@@ -56,6 +56,28 @@ const approvedRequest = {
   response: { note: 'Moved you to tutorial 2.', respondedAt: ANSWERED_AT, respondedBy: { fullName: 'Nadia Farouk', role: 'advisor' } },
   replacementSlot: slot('s-t2', 'tutorial', 2, 'Saturday', '08:30', '10:00', 'C7.02'),
 }
+const rejectedRequest = {
+  ...pendingRequest,
+  id: 'r3',
+  status: 'Rejected',
+  course: csen403,
+  componentType: 'lab',
+  currentSlot: lab,
+  note: null,
+  response: { note: null, respondedAt: ANSWERED_AT, respondedBy: { fullName: 'Tarek Zaki', role: 'coordinator' } },
+}
+const withdrawnRequest = {
+  ...pendingRequest,
+  id: 'r4',
+  status: 'Withdrawn',
+  componentType: 'lecture',
+  currentSlot: lecture,
+  note: null,
+  withdrawnAt: '2026-11-20T12:00:00.000Z',
+}
+
+// The value shown for a details label inside a request.
+const detail = (region, label) => within(region).getByText(label, { selector: 'dt' }).nextElementSibling
 
 // Answers by method and URL. A route may be a function (called each time) or a list (one answer per call, the last
 // one repeating), so a test can change what the page sees after an action.
@@ -313,6 +335,7 @@ describe('Req 40-42: Slot-change requests', () => {
       const select = screen.getByRole('combobox', { name: 'Slot to change' })
       expect(within(select).queryByText(/Tutorial 1/)).not.toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Submit request' })).toBeEnabled()
+      expect(screen.getByRole('region', { name: 'CSEN 401 tutorial request, Pending' })).toBeInTheDocument()
     })
 
     it('shows any other failure next to the button and keeps what was entered', async () => {
@@ -392,6 +415,110 @@ describe('Req 40-42: Slot-change requests', () => {
         screen.getByText('Every slot in your schedule already has a pending request. Withdraw one to ask about that slot again.'),
       ).toBeInTheDocument()
       expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+    })
+  })
+
+  describe('Req 41: view my requests, their statuses and the response', () => {
+    it('colours each status the way the other request pages do, Pending in amber like My exit exam', async () => {
+      const user = userEvent.setup()
+      stubApi(
+        baseRoutes({
+          'GET /slot-change-requests/mine': () =>
+            mine(readySchedule(), [pendingRequest, approvedRequest, rejectedRequest, withdrawnRequest]),
+        }),
+      )
+      seedSession({ user: studentUser })
+      await openPage(user)
+
+      const badge = (name) => within(screen.getByRole('region', { name })).getByText(name.split(', ')[1], { selector: '.badge' })
+      expect(badge('CSEN 401 tutorial request, Pending')).toHaveClass('badge-warning')
+      expect(badge('CSEN 401 tutorial request, Approved')).toHaveClass('badge-success')
+      expect(badge('CSEN 403 lab request, Rejected')).toHaveClass('badge-error')
+      expect(badge('CSEN 401 lecture request, Withdrawn')).toHaveClass('badge-neutral')
+    })
+
+    it('shows each request with its slot, my note, its status and the Advisor or Coordinator response', async () => {
+      const user = userEvent.setup()
+      stubApi(
+        baseRoutes({
+          'GET /slot-change-requests/mine': () =>
+            mine(readySchedule(), [pendingRequest, approvedRequest, rejectedRequest, withdrawnRequest]),
+        }),
+      )
+      seedSession({ user: studentUser })
+      await openPage(user)
+      await screen.findByRole('heading', { name: 'Your requests', level: 2 })
+
+      const pending = screen.getByRole('region', { name: 'CSEN 401 tutorial request, Pending' })
+      expect(within(pending).getByRole('heading', { name: 'CSEN 401 Computer Programming Lab · Tutorial' })).toBeInTheDocument()
+      expect(detail(pending, 'Status')).toHaveTextContent('Pending')
+      expect(detail(pending, 'Academic term')).toHaveTextContent('Winter 2026/2027')
+      expect(detail(pending, 'Slot')).toHaveTextContent('Tutorial 1 · Mon 10:15-11:45 · C7.01')
+      expect(detail(pending, 'Your note')).toHaveTextContent('Group 2 if possible')
+      expect(detail(pending, 'Response')).toHaveTextContent('Waiting for your Advisor or Coordinator')
+
+      const approved = screen.getByRole('region', { name: 'CSEN 401 tutorial request, Approved' })
+      expect(detail(approved, 'Previous slot')).toHaveTextContent('Tutorial 1 · Mon 10:15-11:45 · C7.01')
+      expect(detail(approved, 'New slot')).toHaveTextContent('Tutorial 2 · Sat 08:30-10:00 · C7.02')
+      expect(detail(approved, 'Answered by')).toHaveTextContent('Nadia Farouk (Advisor)')
+      expect(within(detail(approved, 'Answered by')).getByText(formatDeadline(ANSWERED_AT))).toHaveAttribute('dateTime', ANSWERED_AT)
+      expect(detail(approved, 'Response')).toHaveTextContent('Moved you to tutorial 2.')
+      expect(within(approved).queryByRole('button')).not.toBeInTheDocument()
+
+      const rejected = screen.getByRole('region', { name: 'CSEN 403 lab request, Rejected' })
+      expect(detail(rejected, 'Answered by')).toHaveTextContent('Tarek Zaki (Coordinator)')
+      // An empty note is "—", as the app shows any empty value.
+      expect(detail(rejected, 'Response').textContent).toBe('—')
+      expect(detail(rejected, 'Your note').textContent).toBe('—')
+      expect(screen.queryByText(/No note/)).not.toBeInTheDocument()
+      expect(within(rejected).queryByText('New slot')).not.toBeInTheDocument()
+      expect(within(rejected).queryByRole('button')).not.toBeInTheDocument()
+
+      const withdrawn = screen.getByRole('region', { name: 'CSEN 401 lecture request, Withdrawn' })
+      expect(detail(withdrawn, 'Withdrawn')).toHaveTextContent(formatDeadline(withdrawnRequest.withdrawnAt))
+      expect(within(withdrawn).queryByText('Response')).not.toBeInTheDocument()
+      expect(within(withdrawn).queryByRole('button')).not.toBeInTheDocument()
+    })
+
+    it("says so when I haven't made any request", async () => {
+      const user = userEvent.setup()
+      stubApi(baseRoutes())
+      seedSession({ user: studentUser })
+      await openPage(user)
+
+      expect(screen.getByText("You haven't requested a slot change yet.")).toHaveClass('message-info')
+    })
+
+    it('shows which term each request belongs to, so requests from different terms can be told apart', async () => {
+      const user = userEvent.setup()
+      stubApi(
+        baseRoutes({
+          'GET /slot-change-requests/mine': () =>
+            mine(readySchedule({ term: 'Spring 2026/2027' }), [
+              { ...pendingRequest, term: 'Spring 2026/2027' },
+              { ...rejectedRequest, course: csen401, componentType: 'tutorial', currentSlot: tutorial },
+            ]),
+        }),
+      )
+      seedSession({ user: studentUser })
+      await openPage(user)
+
+      expect(detail(screen.getByRole('region', { name: 'CSEN 401 tutorial request, Pending' }), 'Academic term')).toHaveTextContent(
+        'Spring 2026/2027',
+      )
+      expect(detail(screen.getByRole('region', { name: 'CSEN 401 tutorial request, Rejected' }), 'Academic term')).toHaveTextContent(
+        'Winter 2026/2027',
+      )
+    })
+
+    it('still shows my requests when a new one can no longer be made', async () => {
+      const user = userEvent.setup()
+      const reason = 'Your Winter 2026/2027 schedule is processed, so slot changes can no longer be requested.'
+      stubApi(baseRoutes({ 'GET /slot-change-requests/mine': () => mine(closed(reason, { status: 'Processed' }), [approvedRequest]) }))
+      seedSession({ user: studentUser })
+      await openPage(user)
+
+      expect(screen.getByRole('region', { name: 'CSEN 401 tutorial request, Approved' })).toBeInTheDocument()
     })
   })
 })
