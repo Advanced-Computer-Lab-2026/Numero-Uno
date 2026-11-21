@@ -11,6 +11,7 @@ import SelectField from '../components/ui/SelectField'
 import CourseOfferingDetails from '../components/CourseOfferingDetails'
 import CourseOfferingForm from '../components/CourseOfferingForm'
 import CourseOfferingTable from '../components/CourseOfferingTable'
+import OfferingDuplication from '../components/OfferingDuplication'
 
 function CourseOfferingsPage({ user, token, onSessionExpired }) {
   const isAdmin = user.role === 'administrator'
@@ -96,6 +97,7 @@ function CourseOfferingsPage({ user, token, onSessionExpired }) {
 
   if (view.name === 'loading-details') return <main className="page page-top"><Card wide><Skeleton /><Skeleton /><Skeleton /></Card></main>
   if (view.name === 'details') return <CourseOfferingDetails token={token} offering={view.offering} isAdmin={isAdmin} onBack={() => setView({ name: 'list' })} onEdit={() => setView({ name: 'edit', offering: view.offering })} onChanged={replaceOffering} onDeleted={deleteDone} onSessionExpired={onSessionExpired} />
+  if (view.name === 'duplicate') return <OfferingDuplication token={token} onBack={() => setView({ name: 'list' })} onReview={(id) => { setTermId(id); setView({ name: 'list' }) }} onDuplicated={reload} onSessionExpired={onSessionExpired} />
   if (view.name === 'new' || view.name === 'edit') return <main className="page page-top"><Card wide>
     <Button variant="link" className="back-link" onClick={() => setView({ name: 'list' })}>← Back to course offerings</Button>
     <h1 ref={headingRef}>{view.name === 'new' ? 'New course offering' : 'Edit course offering'}</h1>
@@ -104,7 +106,7 @@ function CourseOfferingsPage({ user, token, onSessionExpired }) {
   </Card></main>
 
   return <main className="page page-top"><Card wide className="card-catalogue course-offering-card">
-    <div className="page-heading"><h1 ref={headingRef} tabIndex={-1}>Course offerings</h1>{isAdmin && <Button size="sm" onClick={() => setView({ name: 'new' })}>New offering</Button>}</div>
+    <div className="page-heading"><h1 ref={headingRef} tabIndex={-1}>Course offerings</h1>{isAdmin && <div className="page-actions"><Button variant="secondary" size="sm" onClick={() => setView({ name: 'duplicate' })}>Duplicate offerings</Button><Button size="sm" onClick={() => setView({ name: 'new' })}>New offering</Button></div>}</div>
     <p className="subtitle">Courses offered in each academic term, with their eligible groups, instructors and schedule slots.</p>
     {state.status === 'error' && <><Alert tone="error">{state.message}</Alert><Button variant="secondary" onClick={reload}>Try again</Button></>}
     {state.status === 'loading' && <Skeleton />}

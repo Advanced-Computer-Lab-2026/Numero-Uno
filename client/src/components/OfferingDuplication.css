@@ -1,0 +1,28 @@
+/* Req 24: the summary's lists (conflicts, skipped, copied). Same rows as the slot list on the course offering
+   details screen (.offering-slot-list in App.css): a top border per row, the name above its detail. Course names
+   keep their own capitalisation, so the slot list's capitalize isn't used here. */
+.duplication-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  > li {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 16px 0;
+    border-top: 1px solid var(--border);
+  }
+
+  /* 600, the design system's heaviest weight below page titles (a plain <strong> would be 700). */
+  strong {
+    color: var(--text-h);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  span {
+    font-size: 15px;
+    overflow-wrap: anywhere;
+  }
+}

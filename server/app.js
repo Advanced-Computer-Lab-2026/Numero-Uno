@@ -51,6 +51,7 @@ app.use('/api/graduation-plans', graduationPlanRoutes);
 app.use('/api/calendar', calendarRoutes);
 app.use('/api/swap-requests', require('./routes/swapRequestRoutes')); // Req 35-39
 app.use('/api/slot-change-requests', require('./routes/slotChangeRequestRoutes')); // Req 40-42
+app.use('/api/offering-duplications', require('./routes/offeringDuplicationRoutes')); // Req 24
 
 app.use(notFound);
 app.use(errorHandler);
