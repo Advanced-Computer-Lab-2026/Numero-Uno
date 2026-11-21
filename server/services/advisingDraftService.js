@@ -8,6 +8,7 @@ const Record = require('../models/StudentCourseRecord');
 const Preference = require('../models/SchedulingPreference');
 const Plan = require('../models/GraduationPlan');
 const Request = require('../models/ExtraHoursRequest');
+const RemovalRequest = require('../models/MandatoryCourseRemovalRequest');
 const { ExtraHoursEntitlement } = require('../models/ExtraHoursSettlement');
 const AppError = require('../utils/AppError');
 const { DAYS } = require('../utils/offeringRules');
@@ -26,18 +27,21 @@ async function context(studentId, termId, session) {
     Preference.findOne({ student: studentId, academicTerm: termId }).session(session || null),
     ExtraHoursEntitlement.find({ student: studentId, academicTerm: termId, active: true }).session(session || null),
     Plan.findOne({ student: studentId, status: 'accepted' }).session(session || null),
+    // Req 69: a course whose removal a Coordinator approved is no longer mandatory for this student.
+    RemovalRequest.find({ student: studentId, status: 'approved' }).select('course').session(session || null),
   ];
   // A MongoDB transaction must not run concurrent operations on one session.
   const values = [];
   if (session) { for (const query of queries) values.push(await query); }
   else values.push(...await Promise.all(queries));
-  const [student, term, records, catalogue, offerings, preferences, active, plan] = values;
+  const [student, term, records, catalogue, offerings, preferences, active, plan, removals] = values;
+  const removed = new Set(removals.map((r) => id(r.course)));
   if (!student || !term) throw new AppError(404, 'Active advising student or academic term not found.');
   const completed = new Set(records.filter((r) => r.status === 'completed').map((r) => id(r.course)));
   const current = new Set(records.filter((r) => r.status === 'current').map((r) => id(r.course)));
   // Later passing results supersede old failures. A later current attempt is not another mandatory course.
   const mandatory = new Set(records.filter((r) => ['failed', 'unattended'].includes(r.status)
-    && !completed.has(id(r.course)) && !current.has(id(r.course))).map((r) => id(r.course)));
+    && !completed.has(id(r.course)) && !current.has(id(r.course)) && !removed.has(id(r.course))).map((r) => id(r.course)));
   const offered = new Map(offerings.map((o) => [id(o.course), o]));
   const eligible = catalogue.filter((c) => !completed.has(c.id) && !current.has(c.id)
     && c.majors.some((m) => m.major === student.major && m.semester <= student.currentSemester)
@@ -200,13 +204,16 @@ async function mutate(user, draftId, action, body = {}) {
     return get(user, draftId);
   }
   await mongoose.connection.transaction(async (session) => {
+    let reopenReason = null; let reopenVersion = 1;
     let draft = await load(draftId, session);
     await User.updateOne({ _id: draft.student }, { $inc: { __v: 1 } }, { session });
     const ctx = await context(draft.student, draft.academicTerm, session);
     if (action === 'reopen') {
       const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
-      if (draft.status !== 'Processed' || !reason || reason.length > 2000) throw new AppError(409, 'A processed schedule and a reason of up to 2000 characters are required.');
+      if (draft.status !== 'Processed' || !reason || reason.length > 500) throw new AppError(409, 'A processed schedule and a reason of up to 500 characters are required.');
       draft.status = 'Draft'; draft.history.push({ actor: user._id, event: 'Reopened', note: reason });
+      // Req 82 / 123: the reopening, with its reason, is recorded in the schedule activity history in the same transaction.
+      reopenReason = reason; reopenVersion = Math.max(1, draft.version ?? 0);
     } else {
       editable(draft, ctx);
       if (action === 'save') {
@@ -215,6 +222,9 @@ async function mutate(user, draftId, action, body = {}) {
     }
     await draft.save({ session });
     await User.updateOne({ _id: draft.student }, { $set: { scheduleStatus: draft.status, blockingStep: draft.status === 'Draft' ? 'Advisor review' : '' } }, { session });
+    if (reopenReason) {
+      await require('./scheduleActivityService').recordReopened({ student: draft.student, scheduleVersion: reopenVersion, staff: user, reason: reopenReason }, { session });
+    }
   });
   return get(user, draftId);
 }
@@ -235,6 +245,10 @@ async function setBachelorProject(user, draftId, body = {}) {
   const eligibility = await require('./advisingStudentOverviewService').getBachelorProjectEligibility(ctx.student);
   if (eligibility.eligible !== true) throw new AppError(409, `The student is not eligible for the Bachelor Project. ${eligibility.reason}`);
   if (draft.bachelorProject?.season) throw new AppError(409, 'The Bachelor Project has already been added to this schedule.');
+  // The Bachelor Project is a single project: it can't be added to a second term's schedule for the same student.
+  if (await Draft.exists({ student: draft.student, _id: { $ne: draft._id }, 'bachelorProject.season': { $exists: true } })) {
+    throw new AppError(409, 'The Bachelor Project has already been added to this student\u2019s schedule for another term.');
+  }
   const changed = await Draft.updateOne(
     { _id: draft._id, __v: draft.__v, status: 'Draft', 'bachelorProject.season': { $exists: false } },
     { $set: { bachelorProject: { season: body.season, addedBy: user._id, addedAt: new Date() } },

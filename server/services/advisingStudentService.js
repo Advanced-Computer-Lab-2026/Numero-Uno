@@ -390,11 +390,11 @@ async function getMandatoryCandidates(studentId) {
   const removedCourseIds = new Set(approvedRemovals.map((item) => String(item.course)));
 
   const candidates = [];
-  for (const courseRecords of byCourse.values()) {
+  for (const [courseId, courseRecords] of byCourse.entries()) {
     if (courseRecords.some((record) => ['completed', 'current'].includes(record.status))) continue;
 
     const latest = [...courseRecords].sort(latestFirst)[0];
-    if (!['failed', 'unattended'].includes(latest.status) || removedCourseIds.has(key)) continue;
+    if (!['failed', 'unattended'].includes(latest.status) || removedCourseIds.has(courseId)) continue;
 
     const course = latest.course;
     candidates.push({

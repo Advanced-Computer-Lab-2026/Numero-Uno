@@ -2,7 +2,11 @@ const mongoose = require('mongoose');
 const Request = require('../models/MandatoryCourseRemovalRequest');
 const Draft = require('../models/AdvisingDraft');
 const User = require('../models/User');
+const Offering = require('../models/CourseOffering');
+const LegacyDraft = require('../models/AdvisingScheduleDraft');
 const AppError = require('../utils/AppError');
+const StudentCourseRecord = require('../models/StudentCourseRecord');
+const { GROUNDS, GROUND_LABELS, evaluateGrounds } = require('../utils/mandatoryRemovalRules');
 const { STATUSES, NOTE_MAX_LENGTH } = require('../models/MandatoryCourseRemovalRequest');
 
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -12,6 +16,7 @@ const dto = (request) => ({
   course: request.course ? { id: request.course.id, code: request.course.code, name: request.course.name, creditHours: request.course.creditHours } : null,
   advisor: request.advisor ? { id: request.advisor.id, fullName: request.advisor.fullName, email: request.advisor.email } : null,
   reason: request.reason,
+  grounds: request.grounds ? { value: request.grounds, label: GROUND_LABELS[request.grounds] } : null,
   status: request.status,
   response: request.response?.note ? { note: request.response.note, decidedBy: request.response.decidedBy ? { id: request.response.decidedBy.id, fullName: request.response.decidedBy.fullName, email: request.response.decidedBy.email } : null, decidedAt: request.response.decidedAt } : null,
   createdAt: request.createdAt,
@@ -25,7 +30,7 @@ const populate = (query) => query
 
 
 // Req 64: an Advisor may request removal only for a currently mandatory candidate assigned to them.
-async function create({ studentId, courseId, reason } = {}, advisor) {
+async function create({ studentId, courseId, reason, grounds } = {}, advisor) {
   if (advisor?.role !== 'advisor') throw new AppError(403, 'Only an Advisor may request mandatory-course removal.');
   if (!mongoose.isObjectIdOrHexString(studentId) || !mongoose.isObjectIdOrHexString(courseId)) {
     throw new AppError(400, 'Choose a valid advising student and course.');
@@ -38,9 +43,25 @@ async function create({ studentId, courseId, reason } = {}, advisor) {
   if (!candidates.some((course) => course.id === String(courseId))) {
     throw new AppError(409, 'This course is not currently a mandatory-course candidate.');
   }
+  // Req 64: only the valid cases may be requested (makeup entitlement, or a deferral). A student's failed-course
+  // count comes from the same latest-attempt rule Req 60 uses for Bachelor Project eligibility.
+  if (grounds !== undefined && !Object.values(GROUNDS).includes(grounds)) throw new AppError(400, 'Choose a valid reason type for the removal request.');
+  const records = await StudentCourseRecord.find({ student: studentId }).populate('course', 'code creditHours').populate('academicTerm', 'termStart');
+  const verdict = evaluateGrounds({
+    courseId: String(courseId),
+    records,
+    candidateCodes: candidates.filter((course) => course.id !== String(courseId)).map((course) => course.code),
+  });
+  const chosen = grounds ?? verdict.applicable[0]?.ground;
+  if (!chosen || !verdict.applicable.some((item) => item.ground === chosen)) {
+    const why = grounds
+      ? verdict.rejected.find((item) => item.ground === grounds)?.reason
+      : verdict.rejected.map((item) => item.reason).join(' ');
+    throw new AppError(409, `This is not a valid case for removing the course from the mandatory list. ${why}`.trim());
+  }
   const existing = await Request.findOne({ student: studentId, course: courseId, status: STATUSES.PENDING });
   if (existing) throw new AppError(409, 'A pending removal request already exists for this course.');
-  const request = await Request.create({ student: studentId, course: courseId, advisor: advisor._id, reason: explanation });
+  const request = await Request.create({ student: studentId, course: courseId, advisor: advisor._id, reason: explanation, grounds: chosen });
   return { request: dto(await populate(Request.findById(request._id))) };
 }
 
@@ -79,6 +100,37 @@ async function filterOptions() {
   const advisors = await User.find({ role: 'advisor' }).select('fullName email').sort({ fullName: 1 });
   return { advisors: advisors.map((a) => ({ id: a.id, fullName: a.fullName, email: a.email })), statuses: Object.values(STATUSES) };
 }
+// Req 69: take the course out of every unprocessed schedule of the student (Draft or Ready for Student Review;
+// a Processed one is left alone). Each schedule is changed atomically and only the schedule that actually held
+// the course gives its reserved lecture/tutorial/lab seats back, so a retry can never release them twice.
+const UNPROCESSED = ['Draft', 'Ready for Student Review'];
+async function removeFromUnprocessedSchedules(request, coordinator, note) {
+  const drafts = await Draft.find({ student: request.student, status: { $in: UNPROCESSED }, 'courses.course': request.course }).select('_id');
+  for (const { _id } of drafts) {
+    const before = await Draft.findOneAndUpdate(
+      { _id, status: { $in: UNPROCESSED }, 'courses.course': request.course },
+      {
+        $pull: { courses: { course: request.course } },
+        $push: { history: { actor: coordinator._id, event: 'Mandatory course removed', note, at: new Date() } },
+        $inc: { __v: 1 },
+      },
+      { new: false },
+    );
+    const entry = before?.courses.find((line) => String(line.course) === String(request.course));
+    for (const slot of entry?.slots ?? []) {
+      await Offering.updateOne(
+        { _id: entry.offering, slots: { $elemMatch: { _id: slot, assignedStudentCount: { $gt: 0 } } } },
+        { $inc: { 'slots.$.assignedStudentCount': -1 } },
+      );
+    }
+  }
+  // The older course-draft collection stores offerings, so match them through the course.
+  const offeringIds = (await Offering.find({ course: request.course }).select('_id')).map((offering) => offering._id);
+  if (offeringIds.length) {
+    await LegacyDraft.updateMany({ student: request.student }, { $pull: { entries: { offering: { $in: offeringIds } } } });
+  }
+}
+
 // Req69: decide once only. Approval removes the course from the mandatory list and every unprocessed draft.
 async function decide(id, { decision, note } = {}, coordinator) {
   const nextStatus = decision === 'approve' ? STATUSES.APPROVED : decision === 'reject' ? STATUSES.REJECTED : null;
@@ -97,12 +149,7 @@ async function decide(id, { decision, note } = {}, coordinator) {
     if (!existing) throw new AppError(404, 'Mandatory-course removal request not found.');
     throw new AppError(409, `This request has already been ${existing.status}.`);
   }
-  if (nextStatus === STATUSES.APPROVED) {
-    await Draft.updateMany(
-      { student: updated.student, status: 'Draft' },
-      { $pull: { courses: { course: updated.course } }, $push: { history: { actor: coordinator._id, event: 'Mandatory course removed', note: responseNote, at: new Date() } } },
-    );
-  }
+  if (nextStatus === STATUSES.APPROVED) await removeFromUnprocessedSchedules(updated, coordinator, responseNote);
   return { request: dto(await populate(Request.findById(updated._id))) };
 }
 module.exports = { create, list, getById, filterOptions, decide };

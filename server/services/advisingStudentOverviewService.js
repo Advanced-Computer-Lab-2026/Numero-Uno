@@ -40,14 +40,16 @@ async function getBachelorProjectEligibility(student) {
   }
 
   const catalogue = await Course.find({ 'majors.major': student.major }).select('code name majors').lean();
-  const required = catalogue
-    .map((course) => ({
-      id: String(course._id),
-      code: course.code,
-      name: course.name,
-      semester: course.majors.find((item) => item.major === student.major)?.semester,
-    }))
-    .filter((course) => Number.isInteger(course.semester) && course.semester >= 1 && course.semester <= 6);
+  const isEnglishCourse = (course) => /english|research paper writing/i.test(course.name) || /^RPW\b/i.test(course.code);
+  const inMajor = catalogue.map((course) => ({
+    id: String(course._id),
+    code: course.code,
+    name: course.name,
+    semester: course.majors.find((item) => item.major === student.major)?.semester,
+  }));
+  const required = inMajor.filter((course) => Number.isInteger(course.semester) && course.semester >= 1 && course.semester <= 6);
+  // Req 59/60: every English course (including RPW) must be complete, even one the curriculum places after semester 6.
+  const laterEnglish = inMajor.filter((course) => isEnglishCourse(course) && !required.some((item) => item.id === course.id));
 
   if (required.length === 0) {
     return { eligible: null, status: 'Unknown', reason: 'The semester 1–6 curriculum could not be determined.', failedCourses: [], incompleteCourses: [] };
@@ -55,7 +57,7 @@ async function getBachelorProjectEligibility(student) {
 
   const records = await StudentCourseRecord.find({
     student: student._id,
-    course: { $in: required.map((course) => course.id) },
+    course: { $in: [...required, ...laterEnglish].map((course) => course.id) },
   }).populate('academicTerm', 'termStart').lean();
 
   const recordsByCourse = new Map();
@@ -69,16 +71,19 @@ async function getBachelorProjectEligibility(student) {
   const incompleteCourses = [];
   const englishIncomplete = [];
 
-  for (const course of required) {
+  for (const course of [...required, ...laterEnglish]) {
     const latest = latestAttempt(recordsByCourse.get(course.id) ?? []);
     const state = latest?.status ?? 'not-recorded';
-    const isEnglish = /english|research paper writing/i.test(course.name) || /^RPW\b/i.test(course.code);
+    const isEnglish = isEnglishCourse(course);
 
     if (state === 'completed') continue;
 
     const item = { code: course.code, name: course.name, semester: course.semester, status: state };
-    if (state === 'failed') failedCourses.push(item);
-    else incompleteCourses.push(item);
+    // Only semester 1-6 courses count towards the "all complete, except up to two failed" rule.
+    if (required.includes(course)) {
+      if (state === 'failed') failedCourses.push(item);
+      else incompleteCourses.push(item);
+    }
 
     if (isEnglish) englishIncomplete.push(item);
   }
@@ -157,4 +162,4 @@ async function getAdvisingOverview(student) {
   };
 }
 
-module.exports = { getAdvisingOverview, getCreditHourAllowance, getBachelorProjectEligibility, getScheduleStatus };
+module.exports = { getAdvisingOverview, getCreditHourAllowance, getBachelorProjectEligibility, getScheduleStatus, latestAttempt };

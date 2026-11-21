@@ -7,6 +7,8 @@ const schema = new mongoose.Schema({
   course: { type: mongoose.Schema.Types.ObjectId, ref: 'Course', required: true, immutable: true },
   advisor: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, immutable: true },
   reason: { type: String, required: true, trim: true, maxlength: 2000, immutable: true },
+  // Req 64: the valid case the Advisor relied on (checked by the server when the request is made).
+  grounds: { type: String, enum: ['first_makeup', 'second_makeup', 'deferral_hours', 'deferral_pairs'], immutable: true },
   status: { type: String, enum: Object.values(STATUSES), default: STATUSES.PENDING, required: true },
   response: {
     note: { type: String, trim: true, maxlength: NOTE_MAX_LENGTH },
