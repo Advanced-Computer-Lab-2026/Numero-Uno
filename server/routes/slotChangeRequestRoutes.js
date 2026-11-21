@@ -11,5 +11,6 @@ const advisingStudent = [authenticate, authorize(ROLES.ADVISING_STUDENT)];
 
 router.post('/', ...advisingStudent, controller.submit); // Req 40
 router.get('/mine', ...advisingStudent, controller.listMine); // Req 41
+router.post('/:id/withdraw', ...advisingStudent, controller.withdraw); // Req 42
 
 module.exports = router;

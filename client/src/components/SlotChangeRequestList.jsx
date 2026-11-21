@@ -1,5 +1,6 @@
 import { roleLabel } from '../utils/roles'
 import { formatRequestTime, requestHeading, requestSubject, slotChangeStatusTone, slotText } from '../utils/slotChangeDisplay'
+import ConfirmAction from './ConfirmAction'
 import Badge from './ui/Badge'
 
 // An empty value, as Swap history and My profile show one.
@@ -69,6 +70,25 @@ function SlotChangeRequestList({ requests, onWithdraw, disabled }) {
             </>
           )}
         </dl>
+        {request.status === 'Pending' && (
+          <div className="swap-actions">
+            <ConfirmAction
+              label="Withdraw request"
+              ariaLabel={`Withdraw request: ${subject}`}
+              title={`Withdraw your request to change your ${subject} slot?`}
+              confirmLabel="Withdraw request"
+              loadingText="Withdrawing..."
+              variant="destructive"
+              disabled={disabled}
+              onConfirm={() => onWithdraw(request)}
+            >
+              <p>
+                Your Advisor or Coordinator will no longer act on it, and your schedule stays as it is. You can ask about
+                this slot again while your schedule is ready for review, before the advising deadline.
+              </p>
+            </ConfirmAction>
+          </div>
+        )}
       </section>
     )
   })

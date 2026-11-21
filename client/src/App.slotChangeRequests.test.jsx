@@ -187,6 +187,7 @@ describe('Req 40-42: Slot-change requests', () => {
       )
       seedSession({ user: studentUser })
       await openPage(user)
+      await user.click(screen.getByRole('button', { name: 'Withdraw request: CSEN 401 tutorial' })) // its text too
 
       const page = screen.getByRole('main')
       const text = [page.textContent, ...[...page.querySelectorAll('[aria-label]')].map((el) => el.getAttribute('aria-label'))].join(' ')
@@ -456,6 +457,7 @@ describe('Req 40-42: Slot-change requests', () => {
       expect(detail(pending, 'Slot')).toHaveTextContent('Tutorial 1 · Mon 10:15-11:45 · C7.01')
       expect(detail(pending, 'Your note')).toHaveTextContent('Group 2 if possible')
       expect(detail(pending, 'Response')).toHaveTextContent('Waiting for your Advisor or Coordinator')
+      expect(within(pending).getByRole('button', { name: 'Withdraw request: CSEN 401 tutorial' })).toBeInTheDocument()
 
       const approved = screen.getByRole('region', { name: 'CSEN 401 tutorial request, Approved' })
       expect(detail(approved, 'Previous slot')).toHaveTextContent('Tutorial 1 · Mon 10:15-11:45 · C7.01')
@@ -519,6 +521,160 @@ describe('Req 40-42: Slot-change requests', () => {
       await openPage(user)
 
       expect(screen.getByRole('region', { name: 'CSEN 401 tutorial request, Approved' })).toBeInTheDocument()
+    })
+  })
+
+  describe('Req 42: withdraw my pending request', () => {
+    const withPending = (overrides = {}) =>
+      baseRoutes({
+        'GET /slot-change-requests/mine': [
+          mine(readySchedule({ slots: [assigned(csen401, lecture), assigned(csen401, tutorial, 'r1')] }), [pendingRequest]),
+          mine(readySchedule({ slots: [assigned(csen401, lecture), assigned(csen401, tutorial)] }), [
+            { ...pendingRequest, status: 'Withdrawn', withdrawnAt: '2026-11-20T12:00:00.000Z' },
+          ]),
+        ],
+        ...overrides,
+      })
+
+    it('withdraws it after a confirmation, then shows it as Withdrawn and offers the slot again', async () => {
+      const user = userEvent.setup()
+      const fetchMock = stubApi(
+        withPending({ 'POST /slot-change-requests/r1/withdraw': () => response({ request: { ...pendingRequest, status: 'Withdrawn' } }) }),
+      )
+      seedSession({ user: studentUser })
+      await openPage(user)
+
+      await user.click(screen.getByRole('button', { name: 'Withdraw request: CSEN 401 tutorial' }))
+      const confirm = screen.getByRole('region', { name: 'Withdraw your request to change your CSEN 401 tutorial slot?' })
+      expect(confirm).toHaveFocus()
+      expect(posts(fetchMock)).toHaveLength(0)
+
+      await user.click(within(confirm).getByRole('button', { name: 'Withdraw request' }))
+
+      expect(await screen.findByText('Your request to change your CSEN 401 tutorial slot was withdrawn.')).toHaveFocus()
+      expect(posts(fetchMock).map(([url]) => url)).toEqual([expect.stringMatching(/\/slot-change-requests\/r1\/withdraw$/)])
+      const withdrawn = screen.getByRole('region', { name: 'CSEN 401 tutorial request, Withdrawn' })
+      expect(within(withdrawn).queryByRole('button')).not.toBeInTheDocument()
+      expect(within(screen.getByRole('combobox', { name: 'Slot to change' })).getByText(/Tutorial 1/)).toBeInTheDocument()
+    })
+
+    it('cancelling the confirmation sends nothing and returns focus to the button', async () => {
+      const user = userEvent.setup()
+      const fetchMock = stubApi(withPending())
+      seedSession({ user: studentUser })
+      await openPage(user)
+
+      await user.click(screen.getByRole('button', { name: 'Withdraw request: CSEN 401 tutorial' }))
+      await user.click(screen.getByRole('button', { name: 'Cancel' }))
+
+      expect(screen.getByRole('button', { name: 'Withdraw request: CSEN 401 tutorial' })).toHaveFocus()
+      expect(posts(fetchMock)).toHaveLength(0)
+    })
+
+    it('holds the other actions while withdrawing, and the button says so', async () => {
+      const user = userEvent.setup()
+      let release
+      stubApi(
+        withPending({
+          'POST /slot-change-requests/r1/withdraw': () =>
+            new Promise((resolve) => (release = () => resolve(response({ request: { ...pendingRequest, status: 'Withdrawn' } })))),
+        }),
+      )
+      seedSession({ user: studentUser })
+      await openPage(user)
+
+      await user.click(screen.getByRole('button', { name: 'Withdraw request: CSEN 401 tutorial' }))
+      await user.click(within(screen.getByRole('region', { name: /Withdraw your request/ })).getByRole('button', { name: 'Withdraw request' }))
+
+      expect(screen.getByRole('button', { name: 'Withdrawing...' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Submit request' })).toBeDisabled()
+      release()
+      expect(await screen.findByText('Your request to change your CSEN 401 tutorial slot was withdrawn.')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Submit request' })).toBeEnabled()
+    })
+
+    it('when the request was answered meanwhile, reloads and says why', async () => {
+      const user = userEvent.setup()
+      stubApi(
+        baseRoutes({
+          'GET /slot-change-requests/mine': [mine(readySchedule(), [pendingRequest]), mine(readySchedule(), [{ ...approvedRequest, id: 'r1' }])],
+          'POST /slot-change-requests/r1/withdraw': () =>
+            response('This request has already been approved, so it can no longer be withdrawn.', 409),
+        }),
+      )
+      seedSession({ user: studentUser })
+      await openPage(user)
+
+      await user.click(screen.getByRole('button', { name: 'Withdraw request: CSEN 401 tutorial' }))
+      await user.click(within(screen.getByRole('region', { name: /Withdraw your request/ })).getByRole('button', { name: 'Withdraw request' }))
+
+      const notice = await screen.findByText('This request has already been approved, so it can no longer be withdrawn.')
+      expect(notice).toHaveFocus()
+      expect(notice).toHaveClass('message-error')
+      expect(screen.getByRole('region', { name: 'CSEN 401 tutorial request, Approved' })).toBeInTheDocument()
+    })
+
+    it("clears the last action's success message, so a new error never sits under it", async () => {
+      const user = userEvent.setup()
+      const submitted = 'Your request to change your CSEN 401 tutorial slot is pending. Your Advisor or Coordinator will answer it here.'
+      stubApi(
+        baseRoutes({
+          'GET /slot-change-requests/mine': [
+            mine(),
+            mine(readySchedule({ slots: [assigned(csen401, lecture), assigned(csen401, tutorial, 'r1'), assigned(csen403, lab)] }), [
+              pendingRequest,
+            ]),
+          ],
+          'POST /slot-change-requests': [
+            response({ request: pendingRequest }, 201),
+            response('Something went wrong on our side. Please try again.', 500),
+          ],
+          'POST /slot-change-requests/r1/withdraw': () => response('Something went wrong on our side. Please try again.', 500),
+        }),
+      )
+      seedSession({ user: studentUser })
+      await openPage(user)
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Slot to change' }), 'CSEN 401 · Tutorial 1 · Mon 10:15-11:45 · C7.01')
+      await user.click(screen.getByRole('button', { name: 'Submit request' }))
+      expect(await screen.findByText(submitted)).toBeInTheDocument()
+
+      // A failed withdrawal: its error shows in the confirmation, and the success message is gone.
+      await user.click(screen.getByRole('button', { name: 'Withdraw request: CSEN 401 tutorial' }))
+      const confirm = screen.getByRole('region', { name: /Withdraw your request/ })
+      await user.click(within(confirm).getByRole('button', { name: 'Withdraw request' }))
+      expect(await within(confirm).findByRole('alert')).toHaveTextContent('Something went wrong on our side.')
+      expect(screen.queryByText(submitted)).not.toBeInTheDocument()
+      await user.click(within(confirm).getByRole('button', { name: 'Cancel' }))
+
+      // A failed submission, after another success: the same.
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Slot to change' }), 'CSEN 403 · Lab 1 · Tue 12:00-13:30 · C6.204')
+      await user.click(screen.getByRole('button', { name: 'Submit request' }))
+      expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong on our side.')
+      expect(screen.queryByText(submitted)).not.toBeInTheDocument()
+      expect(screen.getAllByRole('alert')).toHaveLength(1)
+    })
+
+    it('keeps the confirmation open with the error when the server fails, so it can be retried', async () => {
+      const user = userEvent.setup()
+      stubApi(
+        withPending({
+          'POST /slot-change-requests/r1/withdraw': [
+            response('Something went wrong on our side. Please try again.', 500),
+            response({ request: { ...pendingRequest, status: 'Withdrawn' } }),
+          ],
+        }),
+      )
+      seedSession({ user: studentUser })
+      await openPage(user)
+
+      await user.click(screen.getByRole('button', { name: 'Withdraw request: CSEN 401 tutorial' }))
+      const confirm = screen.getByRole('region', { name: /Withdraw your request/ })
+      await user.click(within(confirm).getByRole('button', { name: 'Withdraw request' }))
+
+      expect(await within(confirm).findByRole('alert')).toHaveTextContent('Something went wrong on our side. Please try again.')
+      await user.click(within(confirm).getByRole('button', { name: 'Withdraw request' }))
+      expect(await screen.findByText('Your request to change your CSEN 401 tutorial slot was withdrawn.')).toBeInTheDocument()
     })
   })
 })
