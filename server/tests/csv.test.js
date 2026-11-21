@@ -62,3 +62,20 @@ describe('parseCsv', () => {
     expect(() => parseCsv('a,b\n1,2\n"never closed,3\n4,5')).toThrow('A quoted cell that starts in row 3 is never closed.');
   });
 });
+
+// Req 127: export cells and files.
+describe('csvCell and toCsv (Req 127 export)', () => {
+  const { csvCell, toCsv } = require('../utils/csv');
+  it.each([
+    [null, ''], [undefined, ''], ['plain', 'plain'], [1000, '1000'], ['1000.00', '1000.00'],
+    ['a,b', '"a,b"'], ['say "hi"', '"say ""hi"""'], ['line\nbreak', '"line\nbreak"'],
+    ['=HYPERLINK("x")', '"\'=HYPERLINK(""x"")"'], ['+1', "'+1"], ['-cmd', "'-cmd"], ['@SUM(A1)', "'@SUM(A1)"], ['\tx', "'\tx"],
+  ])('writes %j as %j', (value, expected) => {
+    expect(csvCell(value)).toBe(expected);
+  });
+  it('keeps a negative number as a number', () => { expect(csvCell(-5)).toBe('-5'); });
+  it('builds a BOM-prefixed file with CRLF line endings and a trailing newline', () => {
+    expect(toCsv(['A', 'B'], [['1', '=x'], ['2', 'y']])).toBe("﻿A,B\r\n1,'=x\r\n2,y\r\n");
+    expect(toCsv(['A'], [])).toBe('﻿A\r\n');
+  });
+});
