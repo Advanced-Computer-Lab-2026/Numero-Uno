@@ -1925,6 +1925,105 @@
   }
 }
 
+/* Req 1 split layout: from 900px wide, a decorative video panel (LoginVisual) on the left and the unchanged form on
+   the right. Below 900px LoginVisual renders nothing, so this layout never applies on phones. */
+.login-visual {
+  display: none;
+}
+
+@media (min-width: 900px) {
+  /* The split fills the whole window instead of #root's centred column. */
+  #root:has(.login-visual) {
+    width: 100%;
+  }
+
+  .page.login-page:has(> .login-visual) {
+    align-items: stretch;
+    padding: 0;
+
+    > .login-panel {
+      flex: 1 1 0;
+      align-self: center;
+      margin: 24px 48px;
+    }
+  }
+
+  .login-visual {
+    display: block;
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+    background: #f0f3f6; /* the video's own background, so its frame edges don't show */
+  }
+
+  /* The whole scene always fits (contain), centred vertically, with the panel colour filling the rest. The box keeps
+     the video's 800:448 shape so the mask lines up with the frame: the scene is cut off at its bottom edge, so the
+     bottom (and a sliver of the top) fades into the panel instead of ending in a hard line. */
+  .login-visual-media {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    max-height: 100%;
+    margin: auto;
+    aspect-ratio: 800 / 448;
+    object-fit: contain;
+    mask-image: linear-gradient(to bottom, transparent, #000 6%, #000 80%, transparent);
+  }
+}
+
+/* Req 1 entrance: the video panel slides in from the left as it fades in, then the form's parts rise in one after
+   another. transform and opacity only, about 580ms in total. LoginPage removes .login-entering once it has played,
+   so it never replays on re-renders. Skipped entirely with reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .login-page.login-entering {
+    --login-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+
+    .login-visual {
+      animation: login-visual-in 500ms var(--login-ease-out) both;
+    }
+
+    /* Each step starts 50ms after the previous one, beginning 80ms after the panel. */
+    .login-panel > :not(.form),
+    .login-panel > .form > * {
+      animation: login-part-in 300ms var(--login-ease-out) both;
+      animation-delay: calc(80ms + var(--login-step, 0) * 50ms);
+    }
+
+    .login-panel > h2,
+    .login-panel > .subtitle {
+      --login-step: 1;
+    }
+
+    .login-panel > .message,
+    .login-panel > .form > .field {
+      --login-step: 2;
+    }
+
+    .login-panel > .form > .field ~ .field,
+    .login-panel > .form > .login-forgot {
+      --login-step: 3;
+    }
+
+    .login-panel > .form > .button {
+      --login-step: 4;
+    }
+  }
+}
+
+@keyframes login-visual-in {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+}
+
+@keyframes login-part-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
 /* Req 49: printing My schedule shows the schedule only, not the header or the buttons. */
 @media print {
   .app-header,

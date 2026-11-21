@@ -1,10 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import ForgotPasswordForm from '../components/ForgotPasswordForm'
 import LoginForm from '../components/LoginForm'
+import LoginVisual from '../components/LoginVisual'
 import NavIcon from '../components/NavIcon'
 import ResetPasswordForm from '../components/ResetPasswordForm'
 import Alert from '../components/ui/Alert'
 import Button from '../components/ui/Button'
+
+// How long the page keeps its `login-entering` class: a little longer than the entrance animation in App.css
+// (about 580ms in total).
+const ENTRANCE_MS = 700
 
 // The signed-out area. It switches between three views with plain state, so every step has an
 // explicit button back to the previous one (no reliance on the browser back button):
@@ -24,6 +29,14 @@ function LoginPage({ onLoggedIn, initialNotice = null }) {
     else headingRef.current?.focus()
   }, [view])
 
+  // The entrance animation runs only while the page has `login-entering`, which is removed once it has played. So it
+  // plays once when the page opens, not again for re-renders, error messages or switching to the reset views.
+  const [entering, setEntering] = useState(true)
+  useEffect(() => {
+    const timer = setTimeout(() => setEntering(false), ENTRANCE_MS)
+    return () => clearTimeout(timer)
+  }, [])
+
   const goToLogin = () => setView('login')
 
   // Each view's title and one-line explanation, shown above its form.
@@ -34,7 +47,8 @@ function LoginPage({ onLoggedIn, initialNotice = null }) {
   }[view]
 
   return (
-    <main className="page login-page">
+    <main className={`page login-page${entering ? ' login-entering' : ''}`}>
+      <LoginVisual />
       <section className="login-panel">
         <span className="login-logo" aria-hidden="true">
           <NavIcon name="app" />
