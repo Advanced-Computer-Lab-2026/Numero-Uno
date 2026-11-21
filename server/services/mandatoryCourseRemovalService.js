@@ -79,7 +79,7 @@ async function list({ search = '', advisor = '', status = '', from = '', to = ''
   if (from || to) {
     filter.createdAt = {};
     if (from) { const date = new Date(from); if (Number.isNaN(date.getTime())) throw new AppError(400, 'Invalid start date.'); filter.createdAt.$gte = date; }
-    if (to) { const date = new Date(to); if (Number.isNaN(date.getTime())) throw new AppError(400, 'Invalid end date.'); date.setHours(23, 59, 59, 999); filter.createdAt.$lte = date; }
+    if (to) { const date = new Date(to); if (Number.isNaN(date.getTime())) throw new AppError(400, 'Invalid end date.'); date.setUTCHours(23, 59, 59, 999); filter.createdAt.$lte = date; }
     if (filter.createdAt.$gte && filter.createdAt.$lte && filter.createdAt.$gte > filter.createdAt.$lte) throw new AppError(400, 'Start date must be on or before end date.');
   }
   const text = typeof search === 'string' ? search.trim() : '';
@@ -104,8 +104,8 @@ async function filterOptions() {
 // a Processed one is left alone). Each schedule is changed atomically and only the schedule that actually held
 // the course gives its reserved lecture/tutorial/lab seats back, so a retry can never release them twice.
 const UNPROCESSED = ['Draft', 'Ready for Student Review'];
-async function removeFromUnprocessedSchedules(request, coordinator, note) {
-  const drafts = await Draft.find({ student: request.student, status: { $in: UNPROCESSED }, 'courses.course': request.course }).select('_id');
+async function removeFromUnprocessedSchedules(request, coordinator, note, session) {
+  const drafts = await Draft.find({ student: request.student, status: { $in: UNPROCESSED }, 'courses.course': request.course }).select('_id').session(session);
   for (const { _id } of drafts) {
     const before = await Draft.findOneAndUpdate(
       { _id, status: { $in: UNPROCESSED }, 'courses.course': request.course },
@@ -114,20 +114,21 @@ async function removeFromUnprocessedSchedules(request, coordinator, note) {
         $push: { history: { actor: coordinator._id, event: 'Mandatory course removed', note, at: new Date() } },
         $inc: { __v: 1 },
       },
-      { new: false },
+      { new: false, session },
     );
     const entry = before?.courses.find((line) => String(line.course) === String(request.course));
     for (const slot of entry?.slots ?? []) {
       await Offering.updateOne(
         { _id: entry.offering, slots: { $elemMatch: { _id: slot, assignedStudentCount: { $gt: 0 } } } },
         { $inc: { 'slots.$.assignedStudentCount': -1 } },
+        { session },
       );
     }
   }
   // The older course-draft collection stores offerings, so match them through the course.
-  const offeringIds = (await Offering.find({ course: request.course }).select('_id')).map((offering) => offering._id);
+  const offeringIds = (await Offering.find({ course: request.course }).select('_id').session(session)).map((offering) => offering._id);
   if (offeringIds.length) {
-    await LegacyDraft.updateMany({ student: request.student }, { $pull: { entries: { offering: { $in: offeringIds } } } });
+    await LegacyDraft.updateMany({ student: request.student }, { $pull: { entries: { offering: { $in: offeringIds } } } }, { session });
   }
 }
 
@@ -139,17 +140,22 @@ async function decide(id, { decision, note } = {}, coordinator) {
   if (!responseNote) throw new AppError(400, 'A response note is required.');
   if (responseNote.length > NOTE_MAX_LENGTH) throw new AppError(400, `The response note must be ${NOTE_MAX_LENGTH} characters or fewer.`);
   if (!mongoose.isObjectIdOrHexString(id)) throw new AppError(400, 'Invalid request id.');
-  const updated = await Request.findOneAndUpdate(
-    { _id: id, status: STATUSES.PENDING },
-    { $set: { status: nextStatus, response: { note: responseNote, decidedBy: coordinator._id, decidedAt: new Date() } } },
-    { new: true, runValidators: true },
-  );
-  if (!updated) {
-    const existing = await Request.findById(id).select('status');
-    if (!existing) throw new AppError(404, 'Mandatory-course removal request not found.');
-    throw new AppError(409, `This request has already been ${existing.status}.`);
-  }
-  if (nextStatus === STATUSES.APPROVED) await removeFromUnprocessedSchedules(updated, coordinator, responseNote);
+  // The decision and (on approval) the schedule cleanup commit together, so a failed cleanup can be retried
+  // instead of leaving an approved request whose course is still in the schedule.
+  let updated;
+  await mongoose.connection.transaction(async (session) => {
+    updated = await Request.findOneAndUpdate(
+      { _id: id, status: STATUSES.PENDING },
+      { $set: { status: nextStatus, response: { note: responseNote, decidedBy: coordinator._id, decidedAt: new Date() } } },
+      { new: true, runValidators: true, session },
+    );
+    if (!updated) {
+      const existing = await Request.findById(id).select('status').session(session);
+      if (!existing) throw new AppError(404, 'Mandatory-course removal request not found.');
+      throw new AppError(409, `This request has already been ${existing.status}.`);
+    }
+    if (nextStatus === STATUSES.APPROVED) await removeFromUnprocessedSchedules(updated, coordinator, responseNote, session);
+  });
   return { request: dto(await populate(Request.findById(updated._id))) };
 }
 module.exports = { create, list, getById, filterOptions, decide };

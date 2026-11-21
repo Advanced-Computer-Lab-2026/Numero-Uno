@@ -28,7 +28,17 @@ const SECOND_MAKEUP_MAX_FAILED = 2;
 //   [['CSEN 301', 'MATH 301'], ['PHYS 201', 'CSEN 202']]
 // The requirement text does not list the pairs, so this ships empty: fill it in with the faculty's list and the
 // "restricted pair" ground starts working. While it is empty that ground is never offered.
-const RESTRICTED_PAIRS = [];
+// Set RESTRICTED_PAIRS in the environment as JSON, e.g. [["CSEN 301","MATH 301"],["PHYS 201","CSEN 202"]].
+function loadRestrictedPairs() {
+  if (!process.env.RESTRICTED_PAIRS) return [];
+  try {
+    const parsed = JSON.parse(process.env.RESTRICTED_PAIRS);
+    return Array.isArray(parsed) ? parsed.filter((pair) => Array.isArray(pair) && pair.length === 2) : [];
+  } catch {
+    return [];
+  }
+}
+const RESTRICTED_PAIRS = loadRestrictedPairs();
 
 const norm = (code) => String(code || '').replace(/\s+/g, '').toUpperCase();
 const key = (value) => String(value?._id ?? value);

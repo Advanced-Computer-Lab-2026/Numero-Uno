@@ -112,6 +112,36 @@ async function getBachelorProjectEligibility(student) {
   };
 }
 
+// Req 59: why the student is being advised, calculated from the record. A transfer can't be derived from course
+// records, so it comes from the stored advisingReason when that mentions a transfer.
+async function getAdvisingReasons(student) {
+  const reasons = [];
+  if (student.gpa >= 3.7 || /probation/i.test(student.academicStanding || '')) reasons.push('Probation');
+
+  const records = await StudentCourseRecord.find({ student: student._id }).populate('academicTerm', 'season academicYear termStart').lean();
+  const byCourse = new Map();
+  for (const record of records) {
+    const key = String(record.course);
+    if (!byCourse.has(key)) byCourse.set(key, []);
+    byCourse.get(key).push(record);
+  }
+  const failedPerSeason = new Map();
+  let unattended = false;
+  for (const list of byCourse.values()) {
+    const latest = latestAttempt(list);
+    if (latest?.status === 'unattended') unattended = true;
+    if (latest?.status === 'failed' && latest.academicTerm) {
+      const key = `${latest.academicTerm.academicYear}|${latest.academicTerm.season}`;
+      failedPerSeason.set(key, (failedPerSeason.get(key) ?? 0) + 1);
+    }
+  }
+  if ([...failedPerSeason.values()].some((count) => count > 2)) reasons.push('More than two failed courses in a season');
+  if (unattended) reasons.push('Unattended courses');
+  if (!student.major || /undeclared/i.test(student.major)) reasons.push('Undeclared major');
+  if (/transfer/i.test(student.advisingReason || '')) reasons.push('Transfer from another major/university');
+  return reasons;
+}
+
 async function getScheduleStatus(student) {
   // Preserve the existing slot-change workflow, which is stored on User.
   if (student.scheduleStatus === 'Change Request Pending') return student.scheduleStatus;
@@ -150,16 +180,18 @@ async function getScheduleStatus(student) {
 }
 
 async function getAdvisingOverview(student) {
-  const [bachelorProjectEligibility, scheduleStatus] = await Promise.all([
+  const [bachelorProjectEligibility, scheduleStatus, advisingReasons] = await Promise.all([
     getBachelorProjectEligibility(student),
     getScheduleStatus(student),
+    getAdvisingReasons(student),
   ]);
 
   return {
     creditHourAllowance: getCreditHourAllowance(student),
     scheduleStatus,
+    advisingReasons,
     bachelorProjectEligibility,
   };
 }
 
-module.exports = { getAdvisingOverview, getCreditHourAllowance, getBachelorProjectEligibility, getScheduleStatus, latestAttempt };
+module.exports = { getAdvisingReasons, getAdvisingOverview, getCreditHourAllowance, getBachelorProjectEligibility, getScheduleStatus, latestAttempt };

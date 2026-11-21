@@ -210,7 +210,9 @@ async function mutate(user, draftId, action, body = {}) {
     const ctx = await context(draft.student, draft.academicTerm, session);
     if (action === 'reopen') {
       const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
-      if (draft.status !== 'Processed' || !reason || reason.length > 500) throw new AppError(409, 'A processed schedule and a reason of up to 500 characters are required.');
+      if (draft.status !== 'Processed') throw new AppError(409, 'Only a processed schedule can be reopened.');
+      if (!reason) throw new AppError(409, 'A reason is required to reopen a schedule.');
+      if (reason.length > 500) throw new AppError(409, 'The reopening reason must be 500 characters or fewer.');
       draft.status = 'Draft'; draft.history.push({ actor: user._id, event: 'Reopened', note: reason });
       // Req 82 / 123: the reopening, with its reason, is recorded in the schedule activity history in the same transaction.
       reopenReason = reason; reopenVersion = Math.max(1, draft.version ?? 0);
