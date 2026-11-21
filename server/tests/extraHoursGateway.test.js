@@ -18,6 +18,20 @@ it('uses hosted test checkout and sends only computed price and request metadata
   expect(new URLSearchParams(options.body).get('line_items[0][price_data][unit_amount]')).toBe('260000');
   expect(options.body).not.toMatch(/card_number|cvv|password/i);
 });
+it('Req 93 gives each retried checkout its own idempotency key', async () => {
+  process.env.STRIPE_TEST_SECRET_KEY = 'sk_test_example';
+  const spy = jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ livemode: false, id: 'cs_test_example' }) });
+  await gateway.create(request, 2);
+  expect(spy.mock.calls[0][1].headers['Idempotency-Key']).toBe('extra-hours-req-1-retry-2');
+});
+it('Req 93 expires an open checkout with a POST to the provider', async () => {
+  process.env.STRIPE_TEST_SECRET_KEY = 'sk_test_example';
+  const spy = jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ livemode: false, id: 'cs_test_old', status: 'expired' }) });
+  await expect(gateway.expire('cs_test_old')).resolves.toMatchObject({ status: 'expired' });
+  const [url, options] = spy.mock.calls[0];
+  expect(url).toBe('https://api.stripe.com/v1/checkout/sessions/cs_test_old/expire');
+  expect(options.method).toBe('POST');
+});
 it('rejects a live-mode provider response', async () => {
   process.env.STRIPE_TEST_SECRET_KEY = 'sk_test_example';
   jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ livemode: true }) });

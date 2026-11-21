@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { listExtraHours, extraHoursAction, reverseExtraHours } from '../api/extraHoursApi'
+import ExtraHoursReceipt from '../components/ExtraHoursReceipt'
 import Alert from '../components/ui/Alert'
 import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
@@ -39,8 +40,16 @@ export default function ExtraHoursPage({ user, token, onSessionExpired }) {
     setBusy(true); setError(''); setNotice('')
     try {
       const result = action === 'reverse' ? await reverseExtraHours(token, selected.id, body) : await extraHoursAction(token, selected.id, action, body)
-      if (result.url) { setCheckoutUrl(result.url); setSelected((current) => ({ ...current, gatewayStarted: true })) }
-      else { setSelected(result.request); setLoading(true); setVersion((n) => n + 1) }
+      if (result.request) { setSelected(result.request); setLoading(true); setVersion((n) => n + 1) }
+      else if (result.url) setSelected((current) => ({ ...current, gatewayStarted: true }))
+      setCheckoutUrl(result.url || '')
+      if (action === 'retry-gateway') {
+        // Req 93: the old checkout may have been paid after all, or the new one may not have opened.
+        setNotice(result.recovered ? 'Your earlier gateway payment went through. It has been recorded and the approved hours are active.'
+          : result.checkoutError ? `The previous attempt was closed, but a new checkout could not be opened: ${result.checkoutError}` : message)
+        setNoticeTone(result.checkoutError ? 'warning' : 'success')
+        return
+      }
       setNotice(action === 'confirm-gateway' && result.request?.settlementStatus !== 'Paid'
         ? `Gateway payment ${result.request?.settlementStatus?.toLowerCase()}. No charge or hours were activated.` : message)
       setNoticeTone(action === 'confirm-gateway' && result.request?.settlementStatus !== 'Paid' ? 'warning' : 'success')
@@ -123,6 +132,13 @@ export default function ExtraHoursPage({ user, token, onSessionExpired }) {
         {checkoutUrl && <p><a href={checkoutUrl} target="_blank" rel="noreferrer">Open secure sandbox checkout</a></p>}
         <Button disabled={busy} variant="secondary" onClick={() => act('confirm-gateway', {}, 'Gateway payment verified. Approved hours are active.')}>Check gateway payment</Button>
       </section>}
+      {user.role === 'advising_student' && ['Failed', 'Cancelled'].includes(selected.settlementStatus)
+        && selected.settlementOption === 'Pay Now' && !selected.charge && <section aria-label="Retry gateway payment">
+        <h3>Retry gateway payment</h3>
+        <p>Your last gateway payment was {selected.settlementStatus.toLowerCase()}. Nothing was charged and no hours were activated.
+          Retrying closes the previous checkout and opens a new one for {money(selected.totalCost)}.</p>
+        <Button disabled={busy} onClick={() => act('retry-gateway', {}, 'A new sandbox checkout is ready. Open the gateway to enter test payment details.')}>Retry gateway payment</Button>
+      </section>}
       {selected.charge && <section><h3>{({ Outstanding: 'Deferred-payment confirmation', Refunded: 'Refund confirmation', Cancelled: 'Deferred-charge cancellation' })[selected.charge.status] || 'Payment confirmation'}</h3>
         <p>{selected.charge.method} · {money(selected.charge.amount)} · {selected.charge.reference}</p>
         <p>Charge status: {selected.charge.status}</p>
@@ -130,6 +146,8 @@ export default function ExtraHoursPage({ user, token, onSessionExpired }) {
         {selected.charge.installment?.extraHoursAmount !== undefined && <p>Outstanding extra-hours charges on this installment: {money(selected.charge.installment.extraHoursAmount)}</p>}
         <p>Confirmed: {date(selected.charge.confirmedAt)}</p>
         {selected.charge.reversedAt && <p>Reversed: {date(selected.charge.reversedAt)} · {selected.charge.reversalReason}</p>}
+        {user.role === 'advising_student' && <ExtraHoursReceipt key={`${selected.id}-${selected.charge.reference}-${selected.charge.status}`}
+          token={token} requestId={selected.id} deferred={selected.charge.method === 'Next Installment'} onSessionExpired={onSessionExpired} />}
       </section>}
       <h3>Status and decision history</h3>
       {selected.history.length ? <ol>{selected.history.map((item, i) => <li key={`${item.at}-${i}`}>
@@ -147,6 +165,20 @@ export default function ExtraHoursPage({ user, token, onSessionExpired }) {
         {data.nextInstallment.charges.length > 0 && <ul>{data.nextInstallment.charges.map((charge) => <li key={charge.reference}>
           {charge.reference} · {money(charge.amount)} · {charge.status}
         </li>)}</ul>}
+      </section>}
+      {user.role === 'advising_student' && data?.paymentHistory && <section aria-label="My payment and deferred-charge history">
+        <h2>My payment and deferred-charge history</h2>
+        {data.paymentHistory.length ? <div className="account-table-wrap"><table className="account-table extra-hours-table">
+          <thead><tr><th>Date</th><th>Request</th><th>Amount</th><th>Settlement option</th><th>Reference</th><th>Status</th></tr></thead>
+          <tbody>{data.paymentHistory.map((r) => <tr key={r.id}>
+            <td data-label="Date">{date(r.date)}</td>
+            <td data-label="Request">{r.request.courses || r.request.id}</td>
+            <td data-label="Amount">{money(r.amount)}</td>
+            <td data-label="Settlement option">{r.settlementOption}<span className="details-meta">{r.methodLabel}{r.installment ? ` · ${r.installment.reference}` : ''}</span></td>
+            <td data-label="Reference">{r.reference}<span className="details-meta">{r.referenceType}</span></td>
+            <td data-label="Status">{r.status}{r.reversedAt ? ` · ${date(r.reversedAt)}` : ''}</td>
+          </tr>)}</tbody></table></div>
+          : <p>You have no extra-hours payments or deferred charges yet.</p>}
       </section>}
       {coordinator && <form className="extra-hours-search" onSubmit={(e) => { e.preventDefault(); search(filters) }}>
         <div className="extra-hours-filters">
