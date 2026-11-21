@@ -3,11 +3,13 @@ const AdvisingDraft = require('../models/AdvisingDraft');
 const AcademicTerm = require('../models/AcademicTerm');
 const CourseOffering = require('../models/CourseOffering');
 const ExtraHoursRequest = require('../models/ExtraHoursRequest');
+const SlotChangeRequest = require('../models/SlotChangeRequest');
 const User = require('../models/User');
 const AppError = require('../utils/AppError');
 const { SLOT_TYPES } = require('../utils/offeringRules');
 const { timesOverlap } = require('../utils/templateRules');
 const { termLabel } = require('../utils/termRules');
+const { SLOT_CHANGE_STATUS } = require('../utils/slotChangeRules');
 const {
   DRAFT_STATUS,
   API_STATUS,
@@ -237,9 +239,19 @@ async function unresolvedExtraHours(draft, session) {
   return pending ? 'An extra-hours approval or settlement is unresolved.' : null;
 }
 
+// Req 81: "blocked while any slot-change request is Pending" (Req 40-42), read from the requests themselves so it
+// holds whatever the student's workflow status says.
+async function pendingSlotChanges(draft, session) {
+  const pending = await SlotChangeRequest.countDocuments({ draft: draft._id, status: SLOT_CHANGE_STATUS.PENDING }).session(session);
+  if (pending === 0) return null;
+  return pending === 1
+    ? 'A slot-change request from the student is still pending.'
+    : `${pending} slot-change requests from the student are still pending.`;
+}
+
 // What else keeps a ready schedule from being processed: the student's workflow waiting on a slot-change request,
-// an approval or a payment choice, or an unresolved extra-hours request. Requests that later requirements add
-// (pending slot-change requests, pending mandatory-course removals) add a check here returning a sentence, or null.
+// an approval or a payment choice, a pending slot-change request, or an unresolved extra-hours request. Requests that
+// later requirements add (pending mandatory-course removals) add a check here returning a sentence, or null.
 const processingBlockers = [
   async (draft, session) => {
     const student = await User.findById(draft.student).select('scheduleStatus').session(session);
@@ -247,6 +259,7 @@ const processingBlockers = [
       ? `The student's schedule status is "${student.scheduleStatus}". Resolve that first.`
       : null;
   },
+  pendingSlotChanges,
   unresolvedExtraHours,
 ];
 
