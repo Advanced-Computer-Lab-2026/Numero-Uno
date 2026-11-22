@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { getUnreadCount } from './api/homeStatusApi'
 import { useSession } from './auth/useSession'
 import AppHeader from './components/AppHeader'
 import { canOpenPage, pageLabel } from './components/navItems'
@@ -85,6 +86,20 @@ function App() {
     document.title = label && page !== 'home' ? `${label} · ${APP_NAME}` : APP_NAME
   }, [page, session])
 
+  // The bell's unread count (also listed on Home). Checked again on every page change, so it drops after the
+  // Notifications page marks things read. null while the first check is running.
+  const [unreadCount, setUnreadCount] = useState(null)
+  const token = session?.token
+  useEffect(() => {
+    if (!token) return undefined
+    let cancelled = false
+    getUnreadCount(token).then(
+      (count) => { if (!cancelled) setUnreadCount(count) },
+      () => { if (!cancelled) setUnreadCount(0) },
+    )
+    return () => { cancelled = true }
+  }, [token, page])
+
   const handleLoggedIn = (newSession) => {
     setLoginNotice(null)
     signIn(newSession)
@@ -113,7 +128,7 @@ function App() {
 
   return (
     <>
-      <AppHeader user={session.user} currentPage={page} onNavigate={navigate} onLogout={handleLogout} />
+      <AppHeader user={session.user} currentPage={page} unreadCount={unreadCount} onNavigate={navigate} onLogout={handleLogout} />
       {page === 'profile' && (
         <ProfilePage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
       )}
@@ -212,7 +227,9 @@ function App() {
       {page === 'calendar-sync' && ['normal_student', 'advising_student'].includes(session.user.role) && (
         <CalendarSyncPage token={session.token} onSessionExpired={handleSessionExpired} returnStatus={calendarReturn} />
       )}
-      {page === 'home' && <HomePage user={session.user} onNavigate={navigate} />}
+      {page === 'home' && (
+        <HomePage user={session.user} token={session.token} unreadCount={unreadCount} onNavigate={navigate} />
+      )}
       {page === 'extra-hours' && ['advisor', 'coordinator', 'advising_student'].includes(session.user.role) && (
         <ExtraHoursPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
       )}

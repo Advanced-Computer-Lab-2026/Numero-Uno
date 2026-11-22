@@ -10,7 +10,7 @@ const TOP_BAR_PAGES = ['notifications', 'profile']
 // Shown on every authenticated screen: the sidebar (how to get elsewhere and the way out) and the top bar
 // (where you are, Notifications and My profile). Later requirements add their links to NAV_ITEMS (navItems.js).
 // Below 900px the links collapse behind a Menu button (CSS hides them), so they don't push the page down.
-function AppHeader({ user, currentPage, onNavigate, onLogout }) {
+function AppHeader({ user, currentPage, unreadCount, onNavigate, onLogout }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const items = NAV_ITEMS.filter(
     ({ page, roles }) => !TOP_BAR_PAGES.includes(page) && (!roles || roles.includes(user.role)),
@@ -79,8 +79,8 @@ function AppHeader({ user, currentPage, onNavigate, onLogout }) {
           <button
             type="button"
             className="app-topbar-icon"
-            aria-label="Notifications"
-            title="Notifications"
+            aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
+            title={unreadCount > 0 ? `${unreadCount} unread notification${unreadCount === 1 ? '' : 's'}` : 'Notifications'}
             aria-current={currentPage === 'notifications' ? 'page' : undefined}
             onClick={() => onNavigate('notifications')}
           >
@@ -89,6 +89,9 @@ function AppHeader({ user, currentPage, onNavigate, onLogout }) {
               <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
               <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
             </svg>
+            {unreadCount > 0 && (
+              <span className="app-topbar-badge" aria-hidden="true">{unreadCount > 99 ? '99+' : unreadCount}</span>
+            )}
           </button>
           <button
             type="button"
