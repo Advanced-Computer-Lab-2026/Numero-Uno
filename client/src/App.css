@@ -256,9 +256,13 @@
 }
 
 .app-topbar-title {
+  min-width: 0;
+  overflow: hidden;
   font-size: 20px;
   font-weight: 600;
   color: var(--text-h);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .app-topbar-actions {
@@ -320,8 +324,10 @@
 }
 
 .app-topbar-profile {
+  flex-shrink: 1;
   gap: 10px;
   min-width: 0;
+  max-width: 240px;
   padding: 4px 12px 4px 4px;
   border-radius: 999px;
 }
@@ -1780,7 +1786,8 @@
   gap: 28px;
   padding: 36px 32px;
 
-  > section {
+  > section,
+  > .home-panels {
     width: 100%;
     max-width: 1200px;
     box-sizing: border-box;
@@ -1823,26 +1830,129 @@
   }
 }
 
-/* "Needs your attention": things waiting on this user, each opening the page where they are dealt with. */
-.home-attention {
-  padding: 20px 24px;
+/* Today's classes (students) and "Needs your attention", side by side on wide screens. */
+.home-panels {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+
+  &.has-today {
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  }
+}
+
+.home-panel {
+  padding: 18px 22px;
   background: var(--bg);
   border: 1px solid var(--home-border);
   border-radius: 14px;
+
+  h2 {
+    margin: 0 0 12px;
+    font-size: 18px;
+  }
+}
+
+.home-panel-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
 
   h2 {
     margin-bottom: 12px;
   }
 }
 
-.home-attention-empty {
+.home-panel-link {
+  padding: 0;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--accent);
+  background: none;
+  border: 0;
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+.home-panel-note {
   margin: 0;
+  color: var(--home-muted);
+}
+
+/* Nothing waiting: one slim line instead of a tall empty box. */
+.home-attention.is-clear {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  align-items: center;
+  padding: 12px 18px;
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+
+  h2 {
+    margin: 0;
+    font-size: 15px;
+  }
+  .home-panel-note {
+    color: #166534;
+  }
+}
+
+.home-clear-mark {
+  margin-right: 8px;
+  font-weight: 700;
+}
+
+.home-today-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    gap: 14px;
+    align-items: baseline;
+    padding-left: 12px;
+    border-left: 3px solid var(--accent-border);
+  }
+}
+
+.home-today-time {
+  flex-shrink: 0;
+  min-width: 92px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-h);
+}
+
+.home-today-course {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--text-h);
+}
+
+.home-today-meta {
+  font-size: 13px;
   color: var(--home-muted);
 }
 
 .home-attention-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 12px;
   margin: 0;
   padding: 0;
@@ -1894,15 +2004,25 @@
   color: var(--home-muted);
 }
 
+/* Sections share row tracks (subgrid): each spans its label row plus one row per card (--rows), so cards side
+   by side line up and are the same height. Browsers without subgrid just stack each section's cards. */
 .home-shortcut-groups {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 20px;
-  align-items: start;
+  gap: 12px 20px;
+  align-items: stretch;
+}
+
+.home-shortcut-group {
+  display: grid;
+  grid-row: span var(--rows);
+  grid-template-rows: subgrid;
+  gap: 12px;
 }
 
 .home-group-label {
-  margin: 0 0 10px;
+  align-self: end;
+  margin: 0;
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.06em;
@@ -1911,12 +2031,12 @@
 }
 
 .home-shortcut-list {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  display: contents;
+
+  li {
+    display: flex;
+    list-style: none;
+  }
 }
 
 .home-shortcut {
@@ -2025,7 +2145,7 @@
     font-size: 26px;
   }
 
-  .home-attention {
+  .home-panel {
     padding: 16px;
   }
 }

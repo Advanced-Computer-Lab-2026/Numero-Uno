@@ -1,8 +1,8 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 import App from './App'
-import { getHomeStatus, getUnreadCount } from './api/homeStatusApi'
+import { getHomeStatus, getTodaysClasses, getUnreadCount } from './api/homeStatusApi'
 import { seedSession, studentUser } from './test/helpers'
 
 // The first screen after login: the role explained, "Needs your attention" with live figures, the "Start here"
@@ -20,6 +20,8 @@ afterEach(() => {
   vi.unstubAllGlobals()
   vi.mocked(getHomeStatus).mockImplementation(never)
   vi.mocked(getUnreadCount).mockImplementation(never)
+  vi.mocked(getTodaysClasses).mockImplementation(never)
+  vi.mocked(getTodaysClasses).mockClear()
 })
 
 it("explains the role and offers that role's most-used pages in the menu's sections", () => {
@@ -72,6 +74,31 @@ it('says so when nothing is waiting', async () => {
 
   expect(await attention().findByText("You're all caught up. Nothing is waiting for you.")).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Notifications' })).toBeInTheDocument()
+})
+
+it("shows a student today's classes, or when the next one is", async () => {
+  vi.mocked(getTodaysClasses).mockResolvedValue({ hasSchedule: true, term: 'Winter 2026', next: null, today: [
+    { day: 'Sunday', startTime: '08:30', endTime: '10:00', courseCode: 'CSEN 401', courseName: 'Computer Programming Lab', type: 'lecture', groupNumber: 1, room: 'H12' },
+  ] })
+  seedSession({ user: studentUser })
+  const { unmount } = render(<App />)
+  const todayPanel = within(screen.getByRole('region', { name: "Today's classes" }))
+  expect(await todayPanel.findByText('08:30–10:00')).toBeInTheDocument()
+  expect(todayPanel.getByText('Lecture 1 · H12')).toBeInTheDocument()
+  unmount()
+
+  vi.mocked(getTodaysClasses).mockResolvedValue({ hasSchedule: true, today: [],
+    next: { day: 'Monday', slot: { courseCode: 'CSEN 403', startTime: '10:00' } } })
+  render(<App />)
+  await waitFor(() => expect(screen.getByRole('region', { name: "Today's classes" }))
+    .toHaveTextContent(/No classes today\. Next: CSEN 403 on Monday at 10:00\./))
+})
+
+it("doesn't show today's classes to staff", () => {
+  seedSession({ user: coordinator })
+  render(<App />)
+  expect(screen.queryByRole('region', { name: "Today's classes" })).not.toBeInTheDocument()
+  expect(vi.mocked(getTodaysClasses)).not.toHaveBeenCalled()
 })
 
 it('opens the page when a card or a waiting item is chosen', async () => {

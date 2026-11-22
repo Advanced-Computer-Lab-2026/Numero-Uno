@@ -88,7 +88,7 @@ export const pageLabel = (page) => NAV_ITEMS.find((entry) => entry.page === page
 // The pages each role is most likely to want first, shown as cards on Home.
 const HOME_SHORTCUTS = {
   normal_student: ['my-schedule', 'swap-requests', 'calendar-sync', 'notifications'],
-  advising_student: ['my-schedule', 'extra-hours', 'wallet', 'my-graduation-plan', 'scheduling-preferences', 'transcript'],
+  advising_student: ['my-schedule', 'slot-change-requests', 'scheduling-preferences', 'my-graduation-plan', 'transcript', 'extra-hours', 'wallet'],
   advisor: ['advising-students', 'advising-schedule-draft', 'advising-drafts', 'extra-hours', 'graduation-plans', 'academic-records'],
   coordinator: ['advising-schedule-draft', 'extra-hours', 'extra-hours-finance', 'mandatory-course-removals', 'exit-exam-requests', 'schedule-activity'],
   administrator: ['terms', 'courses', 'course-offerings', 'account-management', 'students', 'extra-hours-finance'],
