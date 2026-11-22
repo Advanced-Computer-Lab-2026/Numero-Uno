@@ -227,7 +227,9 @@ function App() {
       {page === 'calendar-sync' && ['normal_student', 'advising_student'].includes(session.user.role) && (
         <CalendarSyncPage token={session.token} onSessionExpired={handleSessionExpired} returnStatus={calendarReturn} />
       )}
-      {page === 'home' && <HomePage user={session.user} onNavigate={navigate} />}
+      {page === 'home' && (
+        <HomePage user={session.user} token={session.token} unreadCount={unreadCount} onNavigate={navigate} />
+      )}
       {page === 'extra-hours' && ['advisor', 'coordinator', 'advising_student'].includes(session.user.role) && (
         <ExtraHoursPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
       )}
