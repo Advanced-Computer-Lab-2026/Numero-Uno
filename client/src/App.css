@@ -256,9 +256,13 @@
 }
 
 .app-topbar-title {
+  min-width: 0;
+  overflow: hidden;
   font-size: 20px;
   font-weight: 600;
   color: var(--text-h);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .app-topbar-actions {
@@ -320,8 +324,10 @@
 }
 
 .app-topbar-profile {
+  flex-shrink: 1;
   gap: 10px;
   min-width: 0;
+  max-width: 240px;
   padding: 4px 12px 4px 4px;
   border-radius: 999px;
 }
