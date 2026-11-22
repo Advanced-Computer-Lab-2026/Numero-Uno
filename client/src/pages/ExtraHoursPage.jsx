@@ -75,7 +75,7 @@ export default function ExtraHoursPage({ user, token, onSessionExpired }) {
     {error && !selected && <Button onClick={() => { setError(''); setLoading(true); setVersion((n) => n + 1) }}>Try again</Button>}
     {selected ? <>
       <Button variant="link" onClick={() => { setSelected(null); setError(''); setNotice('') }}>Back to requests</Button>
-      <h2>Request {selected.id}</h2>
+      <h2>Extra-hours request · submitted {date(selected.submittedAt)}</h2>
       <dl className="extra-hours-details">
         <dt>Student</dt><dd>{selected.student?.fullName} · {selected.student?.studentId || 'No student ID'}</dd>
         <dt>Requesting Advisor</dt><dd>{selected.advisor?.fullName}</dd>

@@ -153,7 +153,7 @@ export default function ExtraHoursFinancePage({ token, onSessionExpired }) {
             <thead><tr><th>Student</th><th>Request</th><th>Amount</th><th>Settlement option</th><th>Reference</th><th>Date</th><th>Status</th><th>Details</th></tr></thead>
             <tbody>{list.records.map((r) => <tr key={r.id}>
               <td data-label="Student">{r.student.fullName}<span className="details-meta">{r.student.studentId ?? 'No student ID'}</span></td>
-              <td data-label="Request">{r.request.id}<span className="details-meta">{r.request.courses}</span></td>
+              <td data-label="Request">{r.request.courses}<span className="details-meta">{r.request.id}</span></td>
               <td data-label="Amount">{money(r.amount)}</td>
               <td data-label="Settlement option">{r.settlementOption}<span className="details-meta">{r.methodLabel}</span></td>
               <td data-label="Reference">{r.reference}<span className="details-meta">{r.referenceType}</span></td>
