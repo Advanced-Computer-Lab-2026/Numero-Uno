@@ -75,7 +75,7 @@ export default function ExtraHoursPage({ user, token, onSessionExpired }) {
     {error && !selected && <Button onClick={() => { setError(''); setLoading(true); setVersion((n) => n + 1) }}>Try again</Button>}
     {selected ? <>
       <Button variant="link" onClick={() => { setSelected(null); setError(''); setNotice('') }}>Back to requests</Button>
-      <h2>Request {selected.id}</h2>
+      <h2>Extra-hours request · submitted {date(selected.submittedAt)}</h2>
       <dl className="extra-hours-details">
         <dt>Student</dt><dd>{selected.student?.fullName} · {selected.student?.studentId || 'No student ID'}</dd>
         <dt>Requesting Advisor</dt><dd>{selected.advisor?.fullName}</dd>
@@ -147,8 +147,9 @@ export default function ExtraHoursPage({ user, token, onSessionExpired }) {
           onConfirm={() => act('pay-wallet', {}, 'Wallet payment successful. Approved hours are active.', { confirmed: true })}>
           <p>The amount is deducted from your wallet balance now and the approved hours become active.</p>
         </ConfirmAction>}
-        <Button disabled={busy} variant="secondary" onClick={() => act('checkout', {}, 'Sandbox checkout is ready. Open the gateway to enter test payment details.')}>Use sandbox gateway</Button>
-        {checkoutUrl && <p><a href={checkoutUrl} target="_blank" rel="noreferrer">Open secure sandbox checkout</a></p>}
+        <Button disabled={busy} variant="secondary" onClick={() => act('checkout', {}, 'Card checkout is ready. Open it to enter your card details.')}>Pay by card</Button>
+        {checkoutUrl && <p><a href={checkoutUrl} target="_blank" rel="noreferrer">Open secure card checkout</a></p>}
+        <p className="field-hint">Card payments run in test mode: use card 4242 4242 4242 4242 with any future expiry date and any CVC.</p>
         <Button disabled={busy} variant="secondary" onClick={() => act('confirm-gateway', {}, 'Gateway payment verified. Approved hours are active.')}>Check gateway payment</Button>
       </section>}
       {user.role === 'advising_student' && ['Failed', 'Cancelled'].includes(selected.settlementStatus)
@@ -156,7 +157,7 @@ export default function ExtraHoursPage({ user, token, onSessionExpired }) {
         <h3>Retry gateway payment</h3>
         <p>Your last gateway payment was {selected.settlementStatus.toLowerCase()}. Nothing was charged and no hours were activated.
           Retrying closes the previous checkout and opens a new one for {money(selected.totalCost)}.</p>
-        <Button disabled={busy} onClick={() => act('retry-gateway', {}, 'A new sandbox checkout is ready. Open the gateway to enter test payment details.')}>Retry gateway payment</Button>
+        <Button disabled={busy} onClick={() => act('retry-gateway', {}, 'A new card checkout is ready. Open it to enter your card details.')}>Retry gateway payment</Button>
       </section>}
       {selected.charge && <section><h3>{({ Outstanding: 'Deferred-payment confirmation', Refunded: 'Refund confirmation', Cancelled: 'Deferred-charge cancellation' })[selected.charge.status] || 'Payment confirmation'}</h3>
         <p>{selected.charge.method} · {money(selected.charge.amount)} · {selected.charge.reference}</p>

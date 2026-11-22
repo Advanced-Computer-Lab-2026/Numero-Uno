@@ -108,8 +108,8 @@ it('displays insufficient funds and retains unpaid state', async () => {
 })
 it('hides wallet payment once hosted checkout has started and never collects card details', async () => {
   await open(studentUser, { ...row, decision: 'Approved', settlementStatus: 'Awaiting Payment' }, [response({ url: 'https://checkout.stripe.com/c/pay/test' })])
-  await userEvent.click(screen.getByRole('button', { name: 'Use sandbox gateway' }))
-  expect(await screen.findByRole('link', { name: 'Open secure sandbox checkout' })).toHaveAttribute('href', 'https://checkout.stripe.com/c/pay/test')
+  await userEvent.click(screen.getByRole('button', { name: 'Pay by card' }))
+  expect(await screen.findByRole('link', { name: 'Open secure card checkout' })).toHaveAttribute('href', 'https://checkout.stripe.com/c/pay/test')
   expect(screen.queryByRole('button', { name: 'Pay EGP 2,600.00 from wallet' })).not.toBeInTheDocument()
   expect(screen.queryByLabelText(/card number|cvv/i)).not.toBeInTheDocument()
 })
@@ -149,10 +149,10 @@ it.each(['Failed', 'Cancelled'])('offers a %s gateway payment retry and shows th
   const f = await open(studentUser, terminal, [response({ request: retried, url: 'https://checkout.stripe.com/c/pay/retry' }), listing(retried)])
   expect(screen.getByRole('region', { name: 'Retry gateway payment' })).toHaveTextContent(`was ${settlementStatus.toLowerCase()}. Nothing was charged`)
   await userEvent.click(screen.getByRole('button', { name: 'Retry gateway payment' }))
-  expect(await screen.findByText('A new sandbox checkout is ready. Open the gateway to enter test payment details.')).toBeInTheDocument()
+  expect(await screen.findByText('A new card checkout is ready. Open it to enter your card details.')).toBeInTheDocument()
   expect(f.mock.calls[1][0]).toMatch(/\/extra-hours\/request-1\/retry-gateway$/)
   expect(f.mock.calls[1][1].method).toBe('POST')
-  expect(screen.getByRole('link', { name: 'Open secure sandbox checkout' })).toHaveAttribute('href', 'https://checkout.stripe.com/c/pay/retry')
+  expect(screen.getByRole('link', { name: 'Open secure card checkout' })).toHaveAttribute('href', 'https://checkout.stripe.com/c/pay/retry')
   expect(screen.queryByRole('button', { name: 'Retry gateway payment' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Pay EGP 2,600.00 from wallet' })).not.toBeInTheDocument()
 })
@@ -163,7 +163,7 @@ it('warns when the retry closed the old checkout but could not open a new one', 
   await userEvent.click(screen.getByRole('button', { name: 'Retry gateway payment' }))
   const notice = await screen.findByText(/a new checkout could not be opened: The sandbox gateway could not be reached\./)
   expect(notice).toHaveClass('message-warning')
-  expect(screen.getByRole('button', { name: 'Use sandbox gateway' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Pay by card' })).toBeInTheDocument()
 })
 it('reports a recovered earlier payment instead of a new checkout', async () => {
   const failed = { ...row, decision: 'Approved', settlementOption: 'Pay Now', settlementStatus: 'Failed' }
@@ -171,7 +171,7 @@ it('reports a recovered earlier payment instead of a new checkout', async () => 
   await open(studentUser, failed, [response({ request: paid, url: null, recovered: true }), listing(paid)])
   await userEvent.click(screen.getByRole('button', { name: 'Retry gateway payment' }))
   expect(await screen.findByText(/Your earlier gateway payment went through/)).toHaveClass('message-success')
-  expect(screen.queryByRole('link', { name: 'Open secure sandbox checkout' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'Open secure card checkout' })).not.toBeInTheDocument()
 })
 it.each([
   ['a Coordinator', coordinator, { settlementOption: 'Pay Now', settlementStatus: 'Failed' }],

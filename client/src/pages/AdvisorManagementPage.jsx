@@ -6,7 +6,7 @@ import Card from '../components/ui/Card'
 import ConfirmAction from '../components/ConfirmAction'
 
 const membershipNotice = (advisor, action) => advisor.emailNotification?.mode === 'preview'
-  ? `${advisor.fullName} was ${action} the advising system. An email preview was created; no inbox email was delivered. Open the preview link in the server terminal.`
+  ? `${advisor.fullName} was ${action} the advising system. Email delivery is turned off on this server, so no inbox email was delivered.`
   : `${advisor.fullName} was ${action} the advising system and notified by email.`
 
 function AdvisorManagementPage({ token, onSessionExpired }) {
