@@ -1900,15 +1900,25 @@
   color: var(--home-muted);
 }
 
+/* Sections share row tracks (subgrid): each spans its label row plus one row per card (--rows), so cards side
+   by side line up and are the same height. Browsers without subgrid just stack each section's cards. */
 .home-shortcut-groups {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 20px;
-  align-items: start;
+  gap: 12px 20px;
+  align-items: stretch;
+}
+
+.home-shortcut-group {
+  display: grid;
+  grid-row: span var(--rows);
+  grid-template-rows: subgrid;
+  gap: 12px;
 }
 
 .home-group-label {
-  margin: 0 0 10px;
+  align-self: end;
+  margin: 0;
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.06em;
@@ -1917,12 +1927,12 @@
 }
 
 .home-shortcut-list {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  display: contents;
+
+  li {
+    display: flex;
+    list-style: none;
+  }
 }
 
 .home-shortcut {

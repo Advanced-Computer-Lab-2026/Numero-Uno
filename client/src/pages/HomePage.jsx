@@ -87,10 +87,13 @@ function HomePage({ user, token, unreadCount, onNavigate }) {
       {groups.length > 0 && (
         <section className="home-shortcuts" aria-labelledby="home-shortcuts-heading">
           <h2 id="home-shortcuts-heading">Start here</h2>
-          <p className="home-shortcuts-hint">Your most-used pages, in the same sections as the menu.</p>
+          <p className="home-shortcuts-hint">Your main pages and what each one is for, in the same sections as the menu.</p>
           <div className="home-shortcut-groups">
             {groups.map(({ id, label, cards }) => (
-              <div key={id} className="home-shortcut-group" role="group" aria-labelledby={`home-group-${id}`}>
+              // Each section spans its label's row and one row per card, sharing the rows of the sections beside
+              // it (CSS subgrid), so cards side by side are the same height.
+              <div key={id} className="home-shortcut-group" role="group" aria-labelledby={`home-group-${id}`}
+                style={{ '--rows': cards.length + 1 }}>
                 <h3 id={`home-group-${id}`} className="home-group-label">{label}</h3>
                 <ul className="home-shortcut-list">
                   {cards.map(({ page, label: title, description }) => (
