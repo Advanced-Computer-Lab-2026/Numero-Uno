@@ -293,10 +293,30 @@
 }
 
 .app-topbar-icon {
+  position: relative;
   justify-content: center;
   width: 36px;
   height: 36px;
   border-radius: 50%;
+}
+
+/* The unread count on the bell (the button's label says it too). */
+.app-topbar-badge {
+  position: absolute;
+  top: 1px;
+  right: 0;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+  color: #fff;
+  background: #dc2626;
+  border: 2px solid var(--bg);
+  border-radius: 999px;
 }
 
 .app-topbar-profile {
