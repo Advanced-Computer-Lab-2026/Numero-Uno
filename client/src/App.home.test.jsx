@@ -48,6 +48,32 @@ it('only offers pages the role can open', () => {
   expect(shortcuts().queryByRole('button', { name: /Account management|Extra-hours payments/ })).not.toBeInTheDocument()
 })
 
+it('lists what is waiting, shows live figures on the cards and the unread count on the bell', async () => {
+  vi.mocked(getUnreadCount).mockResolvedValue(3)
+  vi.mocked(getHomeStatus).mockResolvedValue({
+    wallet: { text: 'EGP 1,200.00 balance' },
+    'extra-hours': { text: '1 approved request to pay', needsAction: true },
+  })
+  seedSession({ user: studentUser })
+  render(<App />)
+
+  expect(await attention().findByRole('button', { name: /3 unread notifications/ })).toBeInTheDocument()
+  expect(attention().getByRole('button', { name: /1 approved request to pay.*Extra-hours requests/ })).toBeInTheDocument()
+  expect(shortcuts().getByRole('button', { name: /^My wallet.*EGP 1,200\.00 balance/ })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Notifications, 3 unread' })).toHaveTextContent('3')
+  expect(vi.mocked(getHomeStatus)).toHaveBeenCalledWith(expect.any(String), 'advising_student')
+})
+
+it('says so when nothing is waiting', async () => {
+  vi.mocked(getUnreadCount).mockResolvedValue(0)
+  vi.mocked(getHomeStatus).mockResolvedValue({ 'extra-hours': { text: 'No requests waiting' } })
+  seedSession({ user: coordinator })
+  render(<App />)
+
+  expect(await attention().findByText("You're all caught up. Nothing is waiting for you.")).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Notifications' })).toBeInTheDocument()
+})
+
 it('opens the page when a card or a waiting item is chosen', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => ({
     ok: true, status: 200, json: async () => ({ success: true, data: { requests: [], advisors: [] } }),
