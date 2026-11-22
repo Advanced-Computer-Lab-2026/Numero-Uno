@@ -18,11 +18,12 @@ export default function MandatoryCourseRemovalRequestsPage({ token, onSessionExp
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
+  const [loaded, setLoaded] = useState(false)
   const fail = (e) => { if (e.status === 401) onSessionExpired(e.message); else setError(e.message) }
   const load = async (f = filters) => {
     setBusy(true); setError('')
     try { const data = await getMandatoryCourseRemovalRequests(token, f); setRows(data.requests) }
-    catch (e) { fail(e) } finally { setBusy(false) }
+    catch (e) { fail(e) } finally { setBusy(false); setLoaded(true) }
   }
   useEffect(() => {
     getMandatoryCourseRemovalFilterOptions(token).then(setOptions).catch(fail)
@@ -54,10 +55,10 @@ export default function MandatoryCourseRemovalRequestsPage({ token, onSessionExp
         <FormField id="mcr-to" label="Submitted to" type="date" value={filters.to} onChange={set('to')} />
         <Button type="submit" disabled={busy}>Apply filters</Button>
       </form>
-      <p>{rows.length} request(s)</p>
+      <p role="status">{loaded ? `${rows.length} request${rows.length === 1 ? '' : 's'}` : 'Loading requests...'}</p>
       <div className="account-table-wrap"><table className="account-table"><thead><tr><th>Student</th><th>Course</th><th>Advisor</th><th>Submitted</th><th>Status</th><th>Details</th></tr></thead>
         <tbody>{rows.map((r) => <tr key={r.id}><td>{r.student?.fullName} ({r.student?.studentId || '—'})</td><td>{r.course?.code}</td><td>{r.advisor?.fullName}</td><td>{new Date(r.createdAt).toLocaleDateString()}</td><td>{r.status}</td><td><Button size="sm" variant="secondary" onClick={() => open(r.id)}>Open</Button></td></tr>)}</tbody></table></div>
-      {!rows.length && <p>No matching requests.</p>}
+      {loaded && !rows.length && <p>No matching requests.</p>}
     </Card>
     {selected && <Card wide>
       <h2>{selected.course?.code} — {selected.course?.name}</h2>
