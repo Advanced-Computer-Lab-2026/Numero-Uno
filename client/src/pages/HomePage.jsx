@@ -48,6 +48,7 @@ function HomePage({ user, token, unreadCount, onNavigate }) {
       .map(([page, figure]) => ({ page, text: figure.text })),
   ]
   const checking = status === null || unreadCount === null
+  const caughtUp = !checking && attention.length === 0
 
   return (
     <main className="page page-top home-page">
@@ -60,7 +61,7 @@ function HomePage({ user, token, unreadCount, onNavigate }) {
         </p>
       </section>
 
-      <section className="home-attention" aria-labelledby="home-attention-heading">
+      <section className={`home-panel home-attention${caughtUp ? ' is-clear' : ''}`} aria-labelledby="home-attention-heading">
         <h2 id="home-attention-heading">Needs your attention</h2>
         {attention.length > 0 ? (
           <ul className="home-attention-list">
@@ -78,8 +79,10 @@ function HomePage({ user, token, unreadCount, onNavigate }) {
             ))}
           </ul>
         ) : (
-          <p className="home-attention-empty" role="status">
-            {checking ? 'Checking for anything waiting for you...' : "You're all caught up. Nothing is waiting for you."}
+          <p className="home-panel-note" role="status">
+            {checking ? 'Checking for anything waiting for you...' : (
+              <><span className="home-clear-mark" aria-hidden="true">✓</span>You&apos;re all caught up. Nothing is waiting for you.</>
+            )}
           </p>
         )}
       </section>

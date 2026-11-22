@@ -1830,25 +1830,50 @@
 }
 
 /* "Needs your attention": things waiting on this user, each opening the page where they are dealt with. */
-.home-attention {
-  padding: 20px 24px;
+.home-panel {
+  padding: 18px 22px;
   background: var(--bg);
   border: 1px solid var(--home-border);
   border-radius: 14px;
 
   h2 {
-    margin-bottom: 12px;
+    margin: 0 0 12px;
+    font-size: 18px;
   }
 }
 
-.home-attention-empty {
+.home-panel-note {
   margin: 0;
   color: var(--home-muted);
 }
 
+/* Nothing waiting: one slim line instead of a tall empty box. */
+.home-attention.is-clear {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  align-items: center;
+  padding: 12px 18px;
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+
+  h2 {
+    margin: 0;
+    font-size: 15px;
+  }
+  .home-panel-note {
+    color: #166534;
+  }
+}
+
+.home-clear-mark {
+  margin-right: 8px;
+  font-weight: 700;
+}
+
 .home-attention-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 12px;
   margin: 0;
   padding: 0;
@@ -2041,7 +2066,7 @@
     font-size: 26px;
   }
 
-  .home-attention {
+  .home-panel {
     padding: 16px;
   }
 }
