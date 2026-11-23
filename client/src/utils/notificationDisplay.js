@@ -5,7 +5,7 @@ export const formatNotificationTime = (isoString) => {
   return date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 }
 
-// Req 117: the pages a notification can open. The server stores the page's key in `link`. Each entry has the
+// Req 117 & 119: the pages a notification can open. The server stores the page's key in `link`. Each entry has the
 // label of that page's sidebar link and the roles whose sidebar has it. App renders nothing for a page the role
 // doesn't have, so a link is only offered where it leads somewhere.
 const LINKED_PAGES = {
@@ -16,6 +16,7 @@ const LINKED_PAGES = {
   wallet: { label: 'My wallet', roles: ['advising_student'] },
   'my-graduation-plan': { label: 'My graduation plan', roles: ['advising_student'] },
   'my-exit-exam': { label: 'My exit exam', roles: ['advising_student'] },
+  'advising-students': { label: 'Advising students', roles: ['advisor', 'coordinator', 'administrator'] },
 }
 
 // { page, label } for a notification's link when the signed-in role can open it, otherwise null (no link, an

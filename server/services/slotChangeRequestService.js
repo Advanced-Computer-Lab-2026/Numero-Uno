@@ -16,6 +16,7 @@ const {
   MAX_NOTE_LENGTH,
 } = require('../utils/slotChangeRules');
 const { assertBeforeDeadline, isDeadlinePassed } = require('./termService');
+const staffNotificationService = require('./staffNotificationService');
 
 // Req 40-42: an Advising Student's slot-change requests on their completed schedule (AdvisingDraft, Req 75-81).
 // Every function takes the authenticated user (from the verified token), never a student id from the request: a
@@ -252,6 +253,9 @@ async function submitRequest(user, body) {
     throw error;
   }
 
+  // Req 119: notify the student's assigned Advisor once the submission commits.
+  await staffNotificationService.slotChangeSubmitted(requestId);
+
   return ownRequestDto(await SlotChangeRequest.findById(requestId).populate(REQUEST_POPULATE));
 }
 
@@ -379,6 +383,9 @@ async function withdrawRequest(user, requestId) {
     if (modifiedCount !== 1) throw new AppError(409, CHANGED_MEANWHILE);
     await releaseWorkflow(user._id, session);
   });
+
+  // Req 119: notify the student's assigned Advisor once the withdrawal commits.
+  await staffNotificationService.slotChangeWithdrawn(requestId);
 
   return ownRequestDto(await SlotChangeRequest.findById(requestId).populate(REQUEST_POPULATE));
 }
