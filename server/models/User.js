@@ -40,6 +40,9 @@ const userSchema = new mongoose.Schema(
     major: { type: String, enum: ['CS', 'DMET'] },
     currentSemester: { type: Number, min: 1 },
     academicStanding: { type: String, trim: true },
+    // Req 118: track consecutive semesters on probation and when the warning email was sent.
+    consecutiveProbationSemesters: { type: Number, min: 0, default: 0 },
+    probationWarningSentAt: { type: Date, default: null },
     studyGroup: { type: String, trim: true },
     enrollmentStatus: { type: String, trim: true },
     advisor: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },

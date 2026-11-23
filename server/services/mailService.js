@@ -128,6 +128,33 @@ function sendAdvisorMembershipEmail({ to, fullName, added }) {
   });
 }
 
+// Req 118: warn an advising student after two consecutive semesters on probation.
+function sendProbationWarningEmail({ to, fullName, studentId, consecutiveProbationSemesters = 2 }) {
+  const idLine = studentId ? ` (Student ID: ${studentId})` : '';
+  const text = [
+    `Hello ${fullName}${idLine},`,
+    '',
+    `This is an official academic probation warning. Our records show that you have remained on probation for ${consecutiveProbationSemesters} consecutive semesters.`,
+    '',
+    'If you do not leave probation in the following semester, you may be exposed to termination from the university.',
+    '',
+    'Please contact your Academic Advisor as soon as possible to review your academic plan.',
+  ].join('\n');
+
+  const html = `
+    <p>Hello ${escapeHtml(fullName)}${escapeHtml(idLine)},</p>
+    <p>This is an official academic probation warning. Our records show that you have remained on probation for <strong>${escapeHtml(consecutiveProbationSemesters)} consecutive semesters</strong>.</p>
+    <p><strong>If you do not leave probation in the following semester, you may be exposed to termination from the university.</strong></p>
+    <p>Please contact your Academic Advisor as soon as possible to review your academic plan.</p>`;
+
+  return sendMail({
+    to,
+    subject: 'Academic Probation Warning — Risk of University Termination',
+    text,
+    html,
+  });
+}
+
 const escapeHtml = (value) =>
   String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -144,4 +171,4 @@ function sendDeliveryTest(to) {
   });
 }
 
-module.exports = { sendPasswordResetOtp, sendAdvisorMembershipEmail, sendDeliveryTest };
+module.exports = { sendPasswordResetOtp, sendAdvisorMembershipEmail, sendProbationWarningEmail, sendDeliveryTest };
