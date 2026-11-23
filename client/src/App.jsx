@@ -19,6 +19,7 @@ import ScheduleTemplatesPage from './pages/ScheduleTemplatesPage'
 import StudentsDirectoryPage from './pages/StudentsDirectoryPage'
 import SwapRequestsPage from './pages/SwapRequestsPage'
 import SlotChangeRequestsPage from './pages/SlotChangeRequestsPage'
+import StaffSlotChangeRequestsPage from './pages/StaffSlotChangeRequestsPage'
 import TermsPage from './pages/TermsPage'
 import WalletPage from './pages/WalletPage'
 import ExtraHoursPage from './pages/ExtraHoursPage'
@@ -173,9 +174,12 @@ function App() {
       {page === 'swap-requests' && session.user.role === 'normal_student' && (
         <SwapRequestsPage token={session.token} onSessionExpired={handleSessionExpired} />
       )}
-      {/* Req 40-42 */}
+      {/* Req 40-45 */}
       {page === 'slot-change-requests' && session.user.role === 'advising_student' && (
         <SlotChangeRequestsPage token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {page === 'slot-change-requests' && ['advisor', 'coordinator'].includes(session.user.role) && (
+        <StaffSlotChangeRequestsPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
       )}
       {/* Req 50-53 */}
       {page === 'advising-students' && ['advisor', 'coordinator', 'administrator'].includes(session.user.role) && (

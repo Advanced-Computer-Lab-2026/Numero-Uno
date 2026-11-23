@@ -20,4 +20,9 @@ async function withdraw(req, res) {
   return ok(res, { request: await service.withdrawRequest(req.user, req.params.id) });
 }
 
-module.exports = { submit, listMine, withdraw };
+// Req 43-45: list, search and filter advising-student slot-change requests for Advisors and Coordinators.
+async function list(req, res) {
+  return ok(res, await service.listForStaff(req.user, req.query));
+}
+
+module.exports = { submit, listMine, withdraw, list };

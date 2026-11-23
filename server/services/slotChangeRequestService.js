@@ -3,13 +3,14 @@ const SlotChangeRequest = require('../models/SlotChangeRequest');
 const AdvisingDraft = require('../models/AdvisingDraft');
 const AcademicTerm = require('../models/AcademicTerm');
 const CourseOffering = require('../models/CourseOffering');
+const Course = require('../models/Course');
 const User = require('../models/User');
 const AppError = require('../utils/AppError');
 const { runTransaction } = require('../utils/runTransaction');
 const { ROLES } = require('../constants/roles');
 const { SLOT_TYPES } = require('../utils/offeringRules');
 const { DRAFT_STATUS } = require('../utils/advisingScheduleRules');
-const { termLabel } = require('../utils/termRules');
+const { termLabel, parseCalendarDay } = require('../utils/termRules');
 const {
   SLOT_CHANGE_STATUS,
   CHANGE_REQUEST_PENDING,
@@ -391,4 +392,173 @@ async function withdrawRequest(user, requestId) {
   return ownRequestDto(await SlotChangeRequest.findById(requestId).populate(REQUEST_POPULATE));
 }
 
-module.exports = { submitRequest, listOwnRequests, withdrawRequest };
+// ---------------------------------------------------------------------------------------------------------
+// Req 43-45: Advisor / Coordinator list, search and filter of advising-student slot-change requests
+// ---------------------------------------------------------------------------------------------------------
+
+const ALL_STATUSES = Object.values(SLOT_CHANGE_STATUS);
+const DAY_MS = 24 * 60 * 60 * 1000;
+const MAX_SEARCH_LENGTH = 100;
+const asText = (value) => (typeof value === 'string' ? value.trim() : '');
+const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const STAFF_POPULATE = [
+  ...REQUEST_POPULATE,
+  {
+    path: 'student',
+    select: 'studentId fullName email advisor',
+    populate: { path: 'advisor', select: 'fullName email' },
+  },
+];
+
+const staffRequestDto = (request) => ({
+  ...ownRequestDto(request),
+  student: request.student?._id
+    ? {
+        id: idOf(request.student),
+        studentId: request.student.studentId ?? null,
+        fullName: request.student.fullName,
+        email: request.student.email,
+      }
+    : null,
+  advisor: request.student?.advisor?._id
+    ? {
+        id: idOf(request.student.advisor),
+        fullName: request.student.advisor.fullName,
+        email: request.student.advisor.email,
+      }
+    : null,
+});
+
+// Req 43: an Advisor sees only requests from their assigned advising students; a Coordinator may see all.
+async function staffScopeFilter(user, advisorFilter) {
+  const advisorId = asText(advisorFilter);
+  if (advisorId && !isId(advisorId)) throw new AppError(400, 'Invalid advisor id.');
+
+  if (user.role === ROLES.ADVISOR) {
+    // An Advisor can never widen their view to another Advisor's students.
+    if (advisorId && advisorId !== user.id) return { student: { $in: [] } };
+    const assigned = await User.find({ role: ROLES.ADVISING_STUDENT, advisor: user._id }).select('_id');
+    return { student: { $in: assigned.map((s) => s._id) } };
+  }
+
+  if (user.role === ROLES.COORDINATOR) {
+    if (!advisorId) return {};
+    const assigned = await User.find({ role: ROLES.ADVISING_STUDENT, advisor: advisorId }).select('_id');
+    return { student: { $in: assigned.map((s) => s._id) } };
+  }
+
+  throw new AppError(403, 'Only Advisors and Coordinators may view advising-student slot-change requests.');
+}
+
+// Req 45: status, course and submission date range (calendar days, both ends included).
+function applyStaffFilters(query, { status, course, submittedFrom, submittedTo } = {}) {
+  const statusText = asText(status);
+  if (statusText) {
+    if (!ALL_STATUSES.includes(statusText)) {
+      throw new AppError(400, `Status must be one of: ${ALL_STATUSES.join(', ')}.`);
+    }
+    query.status = statusText;
+  }
+
+  const courseId = asText(course);
+  if (courseId) {
+    if (!isId(courseId)) throw new AppError(400, 'Invalid course id.');
+    query.course = courseId;
+  }
+
+  const range = {};
+  const fromText = asText(submittedFrom);
+  if (fromText) {
+    const from = parseCalendarDay(fromText);
+    if (!from) throw new AppError(400, 'Submitted from must be a date like 2026-11-01.');
+    range.$gte = from;
+  }
+  const toText = asText(submittedTo);
+  if (toText) {
+    const to = parseCalendarDay(toText);
+    if (!to) throw new AppError(400, 'Submitted to must be a date like 2026-11-30.');
+    range.$lt = new Date(to.getTime() + DAY_MS);
+  }
+  if (range.$gte && range.$lt && range.$gte >= range.$lt) {
+    throw new AppError(400, 'Submitted from must be on or before submitted to.');
+  }
+  if (Object.keys(range).length > 0) query.createdAt = range;
+  return query;
+}
+
+// Req 44: search by student ID, student name or course code (plain text, case-insensitive substring).
+async function applyStaffSearch(query, search) {
+  const text = asText(search);
+  if (!text) return query;
+  if (text.length > MAX_SEARCH_LENGTH) {
+    throw new AppError(400, `Search text must be ${MAX_SEARCH_LENGTH} characters or fewer.`);
+  }
+  const pattern = new RegExp(escapeRegex(text), 'i');
+  const [matchingStudents, matchingCourses] = await Promise.all([
+    User.find({ role: ROLES.ADVISING_STUDENT, $or: [{ studentId: pattern }, { fullName: pattern }] }).select('_id'),
+    Course.find({ code: pattern }).select('_id'),
+  ]);
+  const searchClause = {
+    $or: [
+      { student: { $in: matchingStudents.map((s) => s._id) } },
+      { course: { $in: matchingCourses.map((c) => c._id) } },
+    ],
+  };
+  return { $and: [query, searchClause] };
+}
+
+// Filter options scoped to what the signed-in Advisor or Coordinator is allowed to view.
+async function getStaffFilterOptions(user, baseScope) {
+  const [courseIds, advisorDocs] = await Promise.all([
+    SlotChangeRequest.distinct('course', baseScope),
+    user.role === ROLES.COORDINATOR
+      ? User.find({ role: ROLES.ADVISOR, isActive: true, isAdvisorInSystem: true })
+          .select('fullName email')
+          .sort({ fullName: 1 })
+      : Promise.resolve([{ _id: user._id, id: user.id, fullName: user.fullName, email: user.email }]),
+  ]);
+
+  const courses = await Course.find({ _id: { $in: courseIds } }).select('code name');
+  courses.sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true }));
+
+  // For Coordinators, also include any Advisor assigned to a student with an existing request even if later removed.
+  let advisors = advisorDocs.map((a) => ({ id: idOf(a), fullName: a.fullName, email: a.email }));
+  if (user.role === ROLES.COORDINATOR) {
+    const requestStudentIds = await SlotChangeRequest.distinct('student', {});
+    const assignedAdvisorIds = await User.distinct('advisor', { _id: { $in: requestStudentIds }, advisor: { $ne: null } });
+    const known = new Set(advisors.map((a) => a.id));
+    const missingIds = assignedAdvisorIds.map(String).filter((id) => !known.has(id));
+    if (missingIds.length > 0) {
+      const extraAdvisors = await User.find({ _id: { $in: missingIds } }).select('fullName email');
+      advisors = [...advisors, ...extraAdvisors.map((a) => ({ id: a.id, fullName: a.fullName, email: a.email }))]
+        .sort((a, b) => a.fullName.localeCompare(b.fullName));
+    }
+  }
+
+  return {
+    statuses: ALL_STATUSES,
+    advisors,
+    courses: courses.map((c) => ({ id: c.id, code: c.code, name: c.name })),
+  };
+}
+
+// Req 43-45: list, search and filter advising-student slot-change requests for Advisors and Coordinators.
+async function listForStaff(user, filters = {}) {
+  const baseScope = await staffScopeFilter(user, undefined);
+  const scopedQuery = await staffScopeFilter(user, filters.advisor);
+  applyStaffFilters(scopedQuery, filters);
+  const finalQuery = await applyStaffSearch(scopedQuery, filters.search);
+
+  const [requests, filterOptions] = await Promise.all([
+    SlotChangeRequest.find(finalQuery).populate(STAFF_POPULATE).sort({ createdAt: -1, _id: -1 }),
+    getStaffFilterOptions(user, baseScope),
+  ]);
+
+  return {
+    requests: requests.map(staffRequestDto),
+    filterOptions,
+  };
+}
+
+module.exports = { submitRequest, listOwnRequests, withdrawRequest, listForStaff };

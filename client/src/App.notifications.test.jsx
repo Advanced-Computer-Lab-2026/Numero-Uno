@@ -233,6 +233,70 @@ describe('notifications page', () => {
     })
   })
 
+  describe('Req 121: advising deadline reminders for Advisors and Coordinators', () => {
+    const coordinatorUser = { id: 'coord-1', fullName: 'Dr. Tarek Zaki', email: 'tarek.zaki@guc.edu.eg', role: 'coordinator' }
+
+    it('lets an Advisor check advising deadline reminders, shows open assigned schedules and opens Advising schedule draft', async () => {
+      const reminderNote = {
+        id: 'rem1',
+        type: 'deadline_reminder',
+        message: 'Reminder before the Winter 2026/2027 advising deadline (2026-11-30): 1 assigned schedule(s) remain open — Req121 Nadia OpenDraft (61-1211).',
+        link: 'advising-schedule-draft',
+        read: false,
+        createdAt: '2026-11-24T01:00:00.000Z',
+      }
+      const fetchMock = mockFetch(
+        listResponse([]),
+        jsonResponse({
+          success: true,
+          data: {
+            remindersSent: 1,
+            openCount: 1,
+            terms: [{ id: 't1', label: 'Winter 2026/2027', advisingDeadline: '2026-11-30T21:59:00.000Z' }],
+            openSchedules: [
+              {
+                student: { id: 's1', fullName: 'Req121 Nadia OpenDraft', studentId: '61-1211', email: 'req121.nadia.draft@student.guc.edu.eg' },
+                advisor: { id: 'u2', fullName: 'Dr. Nadia Farouk', email: 'nadia.farouk@guc.edu.eg' },
+                term: { id: 't1', label: 'Winter 2026/2027', advisingDeadline: '2026-11-30T21:59:00.000Z' },
+                scheduleStatus: 'Draft',
+              },
+            ],
+          },
+        }),
+        listResponse([reminderNote]),
+      )
+      seedSession({ user: advisorUser })
+      render(<App />)
+      await openNotifications()
+      await inMain().findByText(/You have no notifications yet/)
+
+      await userEvent.click(inMain().getByRole('button', { name: 'Check advising deadline reminders' }))
+
+      expect(await inMain().findByText(/1 assigned schedule\(s\) remain open before the advising deadline/)).toBeInTheDocument()
+      expect(inMain().getByText(reminderNote.message)).toBeInTheDocument()
+      expect(inMain().getByRole('button', { name: `Open Advising schedule draft: ${reminderNote.message}` })).toBeInTheDocument()
+      const postCall = fetchMock.mock.calls.find(([url, opts]) => /\/notifications\/deadline-reminders$/.test(url) && opts?.method === 'POST')
+      expect(postCall).toBeDefined()
+    })
+
+    it('shows the advising deadline reminders button for Coordinators and hides it from students', async () => {
+      mockFetch(listResponse([]))
+      seedSession({ user: coordinatorUser })
+      const { unmount } = render(<App />)
+      await openNotifications()
+      await inMain().findByText(/You have no notifications yet/)
+      expect(inMain().getByRole('button', { name: 'Check advising deadline reminders' })).toBeInTheDocument()
+      unmount()
+
+      mockFetch(listResponse([]))
+      seedSession({ user: studentUser })
+      render(<App />)
+      await openNotifications()
+      await inMain().findByText(/You have no notifications yet/)
+      expect(inMain().queryByRole('button', { name: 'Check advising deadline reminders' })).not.toBeInTheDocument()
+    })
+  })
+
   it('can go back to Home from the header', async () => {
     mockFetch(listResponse([read]))
     seedSession({ user: advisorUser })

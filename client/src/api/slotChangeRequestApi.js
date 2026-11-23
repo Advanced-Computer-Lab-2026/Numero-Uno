@@ -19,3 +19,15 @@ export const submitSlotChangeRequest = (token, { courseId, componentType, curren
 // Req 42. Resolves with { request } (Withdrawn).
 export const withdrawSlotChangeRequest = (token, id) =>
   request(`/slot-change-requests/${encodeURIComponent(id)}/withdraw`, { method: 'POST', token })
+
+// Req 43-45 (Advisor & Coordinator): list, search and filter advising-student slot-change requests.
+// Optional query keys: search, status, advisor, course, submittedFrom, submittedTo.
+// Resolves with { requests, filterOptions: { statuses, advisors, courses } }.
+export const listSlotChangeRequests = (token, filters = {}) => {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(filters)) {
+    if (typeof value === 'string' && value.trim()) params.set(key, value.trim())
+  }
+  const query = params.toString()
+  return request(`/slot-change-requests${query ? `?${query}` : ''}`, { token })
+}
