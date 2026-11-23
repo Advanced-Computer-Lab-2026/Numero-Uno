@@ -5,6 +5,7 @@ const AcademicTerm = require('../models/AcademicTerm');
 const CourseOffering = require('../models/CourseOffering');
 const User = require('../models/User');
 const AppError = require('../utils/AppError');
+const { runTransaction } = require('../utils/runTransaction');
 const { ROLES } = require('../constants/roles');
 const { SLOT_TYPES } = require('../utils/offeringRules');
 const { DRAFT_STATUS } = require('../utils/advisingScheduleRules');
@@ -131,7 +132,7 @@ async function lockStudent(studentId, session) {
 // it re-reads what the other writer committed; if the conflict outlasts its retries, the student gets a 409.
 async function inTransaction(work) {
   try {
-    return await mongoose.connection.transaction(work);
+    return await runTransaction(work);
   } catch (error) {
     if (error?.errorLabels?.includes?.('TransientTransactionError') || error?.code === 112) {
       throw new AppError(409, CHANGED_MEANWHILE);

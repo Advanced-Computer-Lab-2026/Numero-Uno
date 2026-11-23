@@ -5,6 +5,7 @@ const Course = require('../models/Course');
 const StudentCourseRecord = require('../models/StudentCourseRecord');
 const AppError = require('../utils/AppError');
 const { createNotification } = require('./notificationService');
+const staffNotificationService = require('./staffNotificationService');
 const { getApprovedExitExam } = require('./exitExamService');
 const { ROLES } = require('../constants/roles');
 const { PLAN_STATUSES, nextPlanTerms, termKey, creditLimitFor } = require('../utils/graduationPlanRules');
@@ -377,16 +378,8 @@ async function submitPlan(advisor, id) {
   );
   if (!submitted) throw new AppError(409, 'This plan has already been submitted.');
 
-  const coordinators = await User.find({ role: ROLES.COORDINATOR, isActive: true }).select('_id');
-  await Promise.all(
-    coordinators.map((coordinator) =>
-      createNotification({
-        recipient: coordinator._id,
-        type: 'graduation_plan',
-        message: `${advisor.fullName} submitted a graduation plan for ${student.fullName} (${student.studentId ?? 'no ID'}).`,
-      }),
-    ),
-  );
+  // Req 120: notify Coordinators when a graduation plan is submitted.
+  await staffNotificationService.graduationPlanSubmitted(submitted._id);
   return describePlan(submitted);
 }
 

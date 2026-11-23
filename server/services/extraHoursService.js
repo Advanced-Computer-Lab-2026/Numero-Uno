@@ -6,6 +6,7 @@ const Wallet = require('../models/Wallet');
 const WalletTransaction = require('../models/WalletTransaction');
 const { UniversityInstallment, ExtraHoursCharge, ExtraHoursEntitlement } = require('../models/ExtraHoursSettlement');
 const AppError = require('../utils/AppError');
+const { runTransaction } = require('../utils/runTransaction');
 const { ROLES } = require('../constants/roles');
 const gateway = require('./extraHoursGateway');
 const installmentService = require('./extraHoursInstallmentService');
@@ -101,7 +102,7 @@ async function decide(user, id, body) {
   const note = typeof body.note === 'string' ? body.note.trim() : '';
   if (!['Approved', 'Rejected'].includes(body.decision) || !note || note.length > 2000) throw new AppError(400, 'Choose approve or reject and provide a response note (up to 2000 characters).');
   await get(user, id);
-  await mongoose.connection.transaction(async (session) => {
+  await runTransaction(async (session) => {
     const row = await Request.findOne({ _id: id, decision: 'Pending', settlementOption: 'None', settlementStatus: 'Not Applicable' }).session(session);
     if (!row) throw new AppError(409, 'Only a pending request may be decided. Reload the request.');
     // Share the same student lock as draft edits and settlement. Recheck inside the transaction,
@@ -145,7 +146,7 @@ async function choose(user, id, option) {
 async function settle(user, id, method, verifiedGateway) {
   if (user.role !== ROLES.ADVISING_STUDENT) throw new AppError(403, 'Only the student may settle a request.');
   await get(user, id);
-  await mongoose.connection.transaction(async (session) => {
+  await runTransaction(async (session) => {
     // One shared write serializes settlements of different requests for the same student.
     await User.updateOne({ _id: user._id }, { $inc: { __v: 1 } }, { session });
     const expected = method === 'Next Installment' ? 'Awaiting Payment Choice' : 'Awaiting Payment';
@@ -332,4 +333,41 @@ async function receipt(user, id) {
     paymentMethod: charge.method === 'Gateway' ? GATEWAY_LABEL : 'Wallet',
     transactionReference: charge.reference, paidAt: charge.createdAt, amountPaid: charge.amount };
 }
-module.exports = { list, get, decide, withdraw, choose, settle, eligibility, checkout, confirmGateway, retryGateway, receipt };
+// Req 120: requesting Advisor or owning Advising Student requests a financial reversal on a settled extra-hours
+// charge, recording the request in history and notifying active Coordinators that action is required.
+async function requestReversal(user, id, body = {}) {
+  if (![ROLES.ADVISOR, ROLES.ADVISING_STUDENT].includes(user.role)) {
+    throw new AppError(403, 'Only the requesting Advisor or owning Advising Student may request a financial reversal.');
+  }
+  const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+  if (!reason || reason.length > 2000) {
+    throw new AppError(400, 'Provide a financial-reversal reason of up to 2000 characters.');
+  }
+  if (!mongoose.isObjectIdOrHexString(id)) throw new AppError(404, 'Request not found.');
+  const existing = await Request.findOne({ _id: id, ...scope(user) });
+  if (!existing) throw new AppError(404, 'Request not found.');
+  if (existing.decision !== 'Approved' || !['Paid', 'Deferred to Next Installment'].includes(existing.settlementStatus)) {
+    throw new AppError(409, 'Only a paid or deferred extra-hours request can have a financial reversal requested.');
+  }
+  const charge = await ExtraHoursCharge.findOne({ request: existing._id });
+  if (!charge || !['Paid', 'Outstanding'].includes(charge.status)) {
+    throw new AppError(409, 'This request has no eligible unreversed financial charge.');
+  }
+  const updated = await Request.findOneAndUpdate(
+    { _id: existing._id, decision: 'Approved', settlementStatus: { $in: ['Paid', 'Deferred to Next Installment'] } },
+    {
+      $push: {
+        history: event(user, 'Reversal requested', reason, {
+          decision: existing.decision,
+          settlementOption: existing.settlementOption,
+          settlementStatus: existing.settlementStatus,
+        }),
+      },
+    },
+    { returnDocument: 'after' },
+  );
+  if (!updated) throw new AppError(409, 'This request is no longer eligible for a financial reversal request.');
+  await require('./staffNotificationService').financialReversalRequested(updated._id, user, reason);
+  return get(user, id);
+}
+module.exports = { list, get, decide, withdraw, choose, settle, eligibility, checkout, confirmGateway, retryGateway, receipt, requestReversal };

@@ -5,9 +5,11 @@ const User = require('../models/User');
 const Offering = require('../models/CourseOffering');
 const LegacyDraft = require('../models/AdvisingScheduleDraft');
 const AppError = require('../utils/AppError');
+const { runTransaction } = require('../utils/runTransaction');
 const StudentCourseRecord = require('../models/StudentCourseRecord');
 const { GROUNDS, GROUND_LABELS, evaluateGrounds } = require('../utils/mandatoryRemovalRules');
 const { STATUSES, NOTE_MAX_LENGTH } = require('../models/MandatoryCourseRemovalRequest');
+const staffNotificationService = require('./staffNotificationService');
 
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const dto = (request) => ({
@@ -27,7 +29,6 @@ const populate = (query) => query
   .populate('course', 'code name creditHours')
   .populate('advisor', 'fullName email')
   .populate('response.decidedBy', 'fullName email');
-
 
 // Req 64: an Advisor may request removal only for a currently mandatory candidate assigned to them.
 async function create({ studentId, courseId, reason, grounds } = {}, advisor) {
@@ -62,10 +63,14 @@ async function create({ studentId, courseId, reason, grounds } = {}, advisor) {
   const existing = await Request.findOne({ student: studentId, course: courseId, status: STATUSES.PENDING });
   if (existing) throw new AppError(409, 'A pending removal request already exists for this course.');
   const request = await Request.create({ student: studentId, course: courseId, advisor: advisor._id, reason: explanation, grounds: chosen });
+
+  // Req 120: notify Coordinators that a mandatory-course removal request requires action.
+  await staffNotificationService.mandatoryCourseRemovalRequested(request._id);
+
   return { request: dto(await populate(Request.findById(request._id))) };
 }
 
-// Req65-68: list, search, filter, and retrieve request details for Coordinators.
+// Req 65-68: list, search, filter, and retrieve request details for Coordinators.
 async function list({ search = '', advisor = '', status = '', from = '', to = '' } = {}) {
   const filter = {};
   if (status) {
@@ -132,7 +137,7 @@ async function removeFromUnprocessedSchedules(request, coordinator, note, sessio
   }
 }
 
-// Req69: decide once only. Approval removes the course from the mandatory list and every unprocessed draft.
+// Req 69: decide once only. Approval removes the course from the mandatory list and every unprocessed draft.
 async function decide(id, { decision, note } = {}, coordinator) {
   const nextStatus = decision === 'approve' ? STATUSES.APPROVED : decision === 'reject' ? STATUSES.REJECTED : null;
   if (!nextStatus) throw new AppError(400, 'Decision must be approve or reject.');
@@ -143,7 +148,7 @@ async function decide(id, { decision, note } = {}, coordinator) {
   // The decision and (on approval) the schedule cleanup commit together, so a failed cleanup can be retried
   // instead of leaving an approved request whose course is still in the schedule.
   let updated;
-  await mongoose.connection.transaction(async (session) => {
+  await runTransaction(async (session) => {
     updated = await Request.findOneAndUpdate(
       { _id: id, status: STATUSES.PENDING },
       { $set: { status: nextStatus, response: { note: responseNote, decidedBy: coordinator._id, decidedAt: new Date() } } },

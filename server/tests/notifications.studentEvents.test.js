@@ -489,6 +489,8 @@ describe('exit-exam decisions (Req 109)', () => {
       reason: 'CSEN 801 is only offered in Winter and the student graduates after Spring.',
     });
     expect(created.status).toBe(201);
+    // Req 120 notifies Coordinators on exit-exam creation; clear setup notifications so Req 109 tests isolate the decision.
+    await Notification.deleteMany({});
     s = { advisor, coordinator, student, otherStudent, requestId: created.body.data.request.id };
   });
 
