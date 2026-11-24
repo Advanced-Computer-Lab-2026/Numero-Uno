@@ -11,7 +11,9 @@ const Request = require('../models/ExtraHoursRequest');
 const RemovalRequest = require('../models/MandatoryCourseRemovalRequest');
 const { ExtraHoursEntitlement } = require('../models/ExtraHoursSettlement');
 const AppError = require('../utils/AppError');
+const { runTransaction } = require('../utils/runTransaction');
 const { DAYS } = require('../utils/offeringRules');
+const staffNotificationService = require('./staffNotificationService');
 const id = (v) => String(v?._id || v);
 const requireId = (v) => { if (!mongoose.isObjectIdOrHexString(v)) throw new AppError(400, 'Invalid identifier.'); };
 function staff(user) { if (!['advisor', 'coordinator'].includes(user.role)) throw new AppError(403, 'Only an Advisor or Coordinator may edit advising schedules.'); }
@@ -49,7 +51,7 @@ async function context(studentId, termId, session) {
     && offered.get(c.id)?.eligibleGroups.some((g) => g.major === student.major && g.semester === student.currentSemester));
   const all = new Map(catalogue.map((c) => [c.id, c]));
   const allowance = Number.isInteger(student.currentSemester) && student.currentSemester >= 3 ? standardAllowance(student) : null;
-  // An accepted plan is the Coordinator's authoritative within-one-year confirmation (Req113).
+  // An accepted plan is the Coordinator's authoritative within-one-year confirmation (Req 113).
   const graduatingWithinYear = !!plan && plan.terms.length > 0 && plan.terms.every((t) => {
     const endYear = Number(t.academicYear.split('/')[1]);
     const end = new Date(Date.UTC(t.season === 'Winter' ? endYear : endYear, t.season === 'Winter' ? 0 : t.season === 'Spring' ? 5 : 7, 28));
@@ -180,7 +182,7 @@ async function mutate(user, draftId, action, body = {}) {
     if (!entry) throw new AppError(404, 'Selected course not found.');
     if (ctx.mandatory.has(body.course) || entry.extraRequest) throw new AppError(409, 'Mandatory or settled extra courses require their removal/cancellation flow.');
     if (entry.slots.length > 0) {
-      await mongoose.connection.transaction(async (session) => {
+      await runTransaction(async (session) => {
         const current = await load(draftId, session);
         const currentEntry = current.courses.find((candidate) => id(candidate.course) === body.course);
         if (!currentEntry) throw new AppError(404, 'Selected course not found.');
@@ -203,7 +205,7 @@ async function mutate(user, draftId, action, body = {}) {
     await User.updateOne({ _id: draft.student }, { $set: { scheduleStatus: 'Draft', blockingStep: 'Advisor review' } });
     return get(user, draftId);
   }
-  await mongoose.connection.transaction(async (session) => {
+  await runTransaction(async (session) => {
     let reopenReason = null; let reopenVersion = 1;
     let draft = await load(draftId, session);
     await User.updateOne({ _id: draft.student }, { $inc: { __v: 1 } }, { session });
@@ -228,7 +230,25 @@ async function mutate(user, draftId, action, body = {}) {
       await require('./scheduleActivityService').recordReopened({ student: draft.student, scheduleVersion: reopenVersion, staff: user, reason: reopenReason }, { session });
     }
   });
-  if (action === 'reopen') await require('./studentNotificationService').scheduleReopened(draftId);
+  if (action === 'reopen') {
+    await require('./studentNotificationService').scheduleReopened(draftId);
+    // Req 120: if a reopened schedule has an active settled extra-hours charge, notify Coordinators of potential reversal action.
+    const reopenedDraft = await Draft.findById(draftId).select('student academicTerm').lean();
+    if (reopenedDraft) {
+      const settledExtra = await Request.exists({
+        student: reopenedDraft.student,
+        academicTerm: reopenedDraft.academicTerm,
+        decision: 'Approved',
+        settlementStatus: { $in: ['Paid', 'Deferred to Next Installment'] },
+      });
+      if (settledExtra) {
+        await staffNotificationService.financialReversalActionNeeded(
+          reopenedDraft.student,
+          'after reopening a processed schedule with an active extra-hours charge.',
+        );
+      }
+    }
+  }
   return get(user, draftId);
 }
 async function adjust(offering, slot, delta, session) {
@@ -265,7 +285,7 @@ async function setBachelorProject(user, draftId, body = {}) {
 async function submitExtra(user, draftId, body) {
   if (user.role !== 'advisor') throw new AppError(403, 'Only an Advisor may request extra hours.');
   let requestId;
-  await mongoose.connection.transaction(async (session) => {
+  await runTransaction(async (session) => {
     const draft = await load(draftId, session);
     await User.updateOne({ _id: draft.student }, { $inc: { __v: 1 } }, { session });
     const ctx = await context(draft.student, draft.academicTerm, session); editable(draft, ctx);
@@ -316,6 +336,8 @@ async function submitExtra(user, draftId, body) {
     const [row] = await Request.create([{ ...snapshot, history: [{ actor: user._id, event: 'Submitted', at: new Date(), decision: 'Pending', settlementOption: 'None', settlementStatus: 'Not Applicable' }] }], { session });
     requestId = row.id;
   });
+  // Req 120: notify Coordinators that an extra-hours request requires action.
+  await staffNotificationService.extraHoursRequested(requestId);
   return require('./extraHoursService').get(user, requestId);
 }
 // Called inside the payment/deferral transaction: rollback the financial movement if the draft cannot accept the courses.

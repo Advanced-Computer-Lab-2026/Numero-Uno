@@ -20,3 +20,5 @@ exports.receiptPdf = async (req, res) => {
   return res.send(pdf);
 };
 exports.confirmGateway =async (req, res) => ok(res, { request: await service.confirmGateway(req.user, req.params.id) });
+// Req 120: requesting Advisor or owning Advising Student asks Coordinators to reverse a settled charge.
+exports.requestReversal = async (req, res) => ok(res, { request: await service.requestReversal(req.user, req.params.id, req.body || {}) });

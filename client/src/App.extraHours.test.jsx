@@ -240,3 +240,16 @@ it('does not offer receipts to staff', async () => {
   expect(screen.queryByRole('button', { name: 'View receipt' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /Download receipt/ })).not.toBeInTheDocument()
 })
+it('Req 120: lets an Advisor request a financial reversal on a settled extra-hours charge', async () => {
+  const updated = {
+    ...paidRow,
+    history: [...paidRow.history, { at: '2026-11-10T10:00:00Z', event: 'Reversal requested', note: 'Dropped course.' }],
+  }
+  const f = await open(advisorUser, paidRow, [response({ request: updated }), listing(updated)])
+  expect(screen.getByRole('button', { name: 'Request financial reversal' })).toBeDisabled()
+  await userEvent.type(screen.getByLabelText('Reversal request reason'), 'Dropped course.')
+  await userEvent.click(screen.getByRole('button', { name: 'Request financial reversal' }))
+  expect(await screen.findByText('Financial reversal request sent to Coordinators.')).toBeInTheDocument()
+  expect(f.mock.calls[1][0]).toMatch(/\/extra-hours\/request-1\/request-reversal$/)
+  expect(JSON.parse(f.mock.calls[1][1].body)).toEqual({ reason: 'Dropped course.' })
+})

@@ -4,6 +4,7 @@ const AcademicTerm = require('../models/AcademicTerm');
 const AdvisingDraft = require('../models/AdvisingDraft');
 const ExtraHoursRequest = require('../models/ExtraHoursRequest');
 const ExitExamRequest = require('../models/ExitExamRequest');
+const SlotChangeRequest = require('../models/SlotChangeRequest');
 const { ExtraHoursCharge } = require('../models/ExtraHoursSettlement');
 const { ROLES } = require('../constants/roles');
 const { termLabel } = require('../utils/termRules');
@@ -192,6 +193,28 @@ const exitExamDecided = safely('an exit-exam decision', async (requestId) => {
   await notifyStudent(request.student, 'exit_exam', message, 'my-exit-exam');
 });
 
+// ---------------------------------------------------------------------------------------------------------
+// Req 48: the Advisor or Coordinator decided a slot-change request (slotChangeRequestService)
+// ---------------------------------------------------------------------------------------------------------
+
+const slotChangeDecided = safely('a slot-change decision', async (requestId) => {
+  const request = mongoose.isObjectIdOrHexString(requestId)
+    ? await SlotChangeRequest.findById(requestId)
+        .select('student course componentType status replacementSlot')
+        .populate('course', 'code')
+    : null;
+  if (!request || !['Approved', 'Rejected'].includes(request.status)) return;
+  const course = request.course?.code ?? 'your course';
+  const replacement = request.replacementSlot
+    ? ` (moved to group ${request.replacementSlot.groupNumber}, ${request.replacementSlot.day} ${request.replacementSlot.startTime}-${request.replacementSlot.endTime})`
+    : '';
+  const message =
+    request.status === 'Approved'
+      ? `Your slot-change request for ${course} ${request.componentType} was approved${replacement}.`
+      : `Your slot-change request for ${course} ${request.componentType} was rejected. Check Slot-change requests for details.`;
+  await notifyStudent(request.student, 'slot_change', message, 'slot-change-requests');
+});
+
 module.exports = {
   notifyStudent,
   scheduleReopened,
@@ -199,6 +222,7 @@ module.exports = {
   extraHoursSettled,
   extraHoursReversed,
   exitExamDecided,
+  slotChangeDecided,
   AUDIENCE,
   PAGES,
 };

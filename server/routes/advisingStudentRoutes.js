@@ -30,6 +30,8 @@ router.get('/:id/transcript/pdf', authorize(recordViewers), ownRecordsOnly, advi
 router.get('/:id/academic-history', authorize(recordViewers), ownRecordsOnly, advisingStudentController.details);
 // Req 61: failed and unattended courses as mandatory-course candidates.
 router.get('/:id/mandatory-courses', authorize(staff), advisingStudentController.mandatoryCourses);
+// Req 118: send a probation warning email after two consecutive probation semesters.
+router.post('/:id/probation-warning', authorize(staff), advisingStudentController.sendProbationWarning);
 
 // Req 50-53: Advisors browse, search, filter and open advising students.
 router.get('/', authorize(overviewViewers), advisingStudentController.list);

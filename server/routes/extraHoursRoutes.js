@@ -19,4 +19,6 @@ router.post('/:id/retry-gateway', authorize(ROLES.ADVISING_STUDENT), controller.
 // Req 94: the owning student's paid receipt or deferred-payment confirmation, as JSON or a PDF download.
 router.get('/:id/receipt', authorize(ROLES.ADVISING_STUDENT), controller.receipt);
 router.get('/:id/receipt/pdf', authorize(ROLES.ADVISING_STUDENT), controller.receiptPdf);
+// Req 120: requesting Advisor or owning Advising Student asks Coordinators to reverse a settled charge.
+router.post('/:id/request-reversal', authorize(ROLES.ADVISOR, ROLES.ADVISING_STUDENT), controller.requestReversal);
 module.exports = router;

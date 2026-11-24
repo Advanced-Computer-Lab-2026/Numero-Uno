@@ -128,6 +128,13 @@ export default function ExtraHoursPage({ user, token, onSessionExpired }) {
           <p>{selected.settlementStatus === 'Paid' ? 'The amount is refunded to the student’s wallet.' : 'The deferred charge is removed from the installment.'} The extra hours and their courses are removed from the draft schedule. This cannot be undone.</p>
         </ConfirmAction>
       </section>}
+      {['advisor', 'advising_student'].includes(user.role) && ['Paid', 'Deferred to Next Installment'].includes(selected.settlementStatus) && <section aria-label="Request financial reversal">
+        <h3>Request financial reversal</h3>
+        <p>Ask the Coordinator to refund this paid charge or cancel this deferred charge.</p>
+        <FormField id="extra-reversal-request-reason" label="Reversal request reason" value={note} maxLength={2000} onChange={(e) => setNote(e.target.value)} />
+        <Button variant="secondary" disabled={busy || !note.trim()}
+          onClick={() => act('request-reversal', { reason: note }, 'Financial reversal request sent to Coordinators.')}>Request financial reversal</Button>
+      </section>}
       {user.role === 'advising_student' && selected.settlementStatus === 'Awaiting Payment Choice' && <section>
         <h3>Choose how to settle this request</h3>
         <Button disabled={busy} onClick={() => act('choice', { option: 'Pay Now' }, 'Pay Now confirmed. Choose a payment method.')}>Confirm Pay Now</Button>

@@ -20,4 +20,19 @@ async function withdraw(req, res) {
   return ok(res, { request: await service.withdrawRequest(req.user, req.params.id) });
 }
 
-module.exports = { submit, listMine, withdraw };
+// Req 43-45: list, search and filter advising-student slot-change requests for Advisors and Coordinators.
+async function list(req, res) {
+  return ok(res, await service.listForStaff(req.user, req.query));
+}
+
+// Req 46 & 47: open one request's details and compare current slot with alternatives, seats and clashes.
+async function details(req, res) {
+  return ok(res, await service.getRequestDetail(req.user, req.params.id));
+}
+
+// Req 48: approve or reject a pending request with optional response note.
+async function decide(req, res) {
+  return ok(res, await service.decideRequest(req.user, req.params.id, req.body || {}));
+}
+
+module.exports = { submit, listMine, withdraw, list, details, decide };

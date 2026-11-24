@@ -57,6 +57,9 @@ const advisingStudents = [
   major: i % 2 === 0 ? 'CS' : 'DMET',
   currentSemester: 3 + (i % 5),
   academicStanding: STANDINGS[i % STANDINGS.length],
+  // Req 118: Hossam Fathy has 2 consecutive probation semesters (eligible); Adam Raafat has 1 (not eligible yet).
+  consecutiveProbationSemesters: i === 4 ? 2 : i === 9 ? 1 : 0,
+  probationWarningSentAt: null,
   studyGroup: `G${(i % 4) + 1}`,
   enrollmentStatus: 'Enrolled',
   scheduleStatus: ADVISING_STATUSES[i % ADVISING_STATUSES.length],
@@ -237,6 +240,7 @@ async function seed() {
   console.log('Seeded users by role:', Object.fromEntries(counts.map((c) => [c._id, c.n])));
   console.log('Sample notifications: ahmed.hassan has 5 (3 unread); mariam.khaled has none (empty state).');
   console.log('Sample wallet (Req 89): ahmed.hassan has 4 transactions (balance EGP 2,250); mariam.khaled has none.');
+  console.log('Probation warning (Req 118): hossam.fathy has 2 consecutive probation semesters (eligible); adam.raafat has 1.');
   console.log(`All seeded accounts use the password: ${PASSWORD}`);
   console.log('Try: ahmed.hassan@student.guc.edu.eg (advising student), nadia.farouk@guc.edu.eg (advisor),');
   console.log('     tarek.zaki@guc.edu.eg (coordinator), mona.ibrahim@guc.edu.eg (administrator),');

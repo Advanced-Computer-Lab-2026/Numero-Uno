@@ -4,6 +4,7 @@ const User = require('../models/User');
 const AppError = require('../utils/AppError');
 const { ROLES } = require('../constants/roles');
 const { getMandatoryCandidates } = require('./advisingStudentService');
+const staffNotificationService = require('./staffNotificationService');
 
 const { EXIT_EXAM_STATUSES, OPEN_STATUSES, REASON_MAX_LENGTH, NOTE_MAX_LENGTH } = ExitExamRequest;
 
@@ -152,7 +153,8 @@ async function createRequest(studentId, { courseId, reason } = {}, advisor) {
     throw error;
   }
 
-  // Req 120 (Ahmed ehab): notify the Coordinators here that an exit-exam request needs action.
+  // Req 120: notify Coordinators that an exit-exam request requires action.
+  await staffNotificationService.exitExamRequested(created._id);
 
   return toDto(await populateRequest(ExitExamRequest.findById(created._id)));
 }
@@ -230,7 +232,7 @@ async function decide(requestId, { decision, note } = {}, coordinator) {
   );
   if (!decided) throw new AppError(409, 'This request has already been decided.');
 
-  // Req 117 (Mina): notify the student of the decision here. Req 119/120 (Ahmed ehab) may notify the Advisor.
+  // Req 117 (Mina): notify the student of the decision here.
   await require('./studentNotificationService').exitExamDecided(decided._id);
 
   return toDto(await populateRequest(ExitExamRequest.findById(decided._id)));

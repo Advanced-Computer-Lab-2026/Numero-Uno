@@ -5,12 +5,13 @@ const Wallet = require('../models/Wallet');
 const Ledger = require('../models/WalletTransaction');
 const { ExtraHoursCharge, ExtraHoursEntitlement, UniversityInstallment } = require('../models/ExtraHoursSettlement');
 const AppError = require('../utils/AppError');
+const { runTransaction } = require('../utils/runTransaction');
 async function reverse(user, id, body = {}) {
   if (!['coordinator', 'administrator'].includes(user.role)) throw new AppError(403, 'Only the Coordinator or Administrator may reverse a financial charge.');
   if (!mongoose.isObjectIdOrHexString(id)) throw new AppError(404, 'Request not found.');
   const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
   if (!reason || reason.length > 2000) throw new AppError(400, 'Provide a cancellation reason of up to 2000 characters.');
-  await mongoose.connection.transaction(async (session) => {
+  await runTransaction(async (session) => {
     const row = await Request.findById(id).session(session);
     if (!row || row.decision !== 'Approved') throw new AppError(409, 'Only an approved request may use cancellation/refund.');
     await User.updateOne({ _id: row.student }, { $inc: { __v: 1 } }, { session });

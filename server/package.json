@@ -8,6 +8,10 @@
     "dev": "node --watch index.js",
     "seed": "node seed.js",
     "seed:advising-draft": "node scripts/seedAdvisingDraftDemo.js",
+    "seed:req120": "node scripts/seedReq120Demo.js",
+    "seed:req121": "node scripts/seedReq121Demo.js",
+    "seed:req43": "node scripts/seedReq43to45Demo.js",
+    "seed:req46": "node scripts/seedReq43to45Demo.js",
     "test": "jest --runInBand"
   },
   "keywords": [],

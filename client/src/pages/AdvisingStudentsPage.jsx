@@ -1,6 +1,5 @@
-
 import { useEffect, useRef, useState } from 'react'
-import { getAdvisingStudent, getAdvisingStudents } from '../api/advisingStudentApi'
+import { getAdvisingStudent, getAdvisingStudents, sendProbationWarning } from '../api/advisingStudentApi'
 import AcademicHistory from '../components/AcademicHistory'
 import Alert from '../components/ui/Alert'
 import Button from '../components/ui/Button'
@@ -23,8 +22,9 @@ const toOptions = (values) => values.map((value) => ({ value, label: value }))
 const show = (value) => value ?? '—'
 const formatTime = (value) => (value ? new Date(value).toLocaleString() : '—')
 
-// Req 50-53 and 54 (Advisor):
-// Search and filter advising students, view student details and academic history.
+// Req 50-53, 54, and 118 (Advisor):
+// Search and filter advising students, view student details and academic history,
+// and send a probation warning email after two consecutive probation semesters.
 function AdvisingStudentsPage({ user, token, onSessionExpired }) {
   const [filters, setFilters] = useState(EMPTY_FILTERS)
   // The filters last sent to the server; typing does not reload until submitted.
@@ -33,6 +33,7 @@ function AdvisingStudentsPage({ user, token, onSessionExpired }) {
   const [options, setOptions] = useState(null)
   const [detail, setDetail] = useState(null)
   const [reloadKey, setReloadKey] = useState(0)
+  const [warningState, setWarningState] = useState({ status: 'idle' })
   const headingRef = useRef(null)
   const detailRef = useRef(null)
 
@@ -78,6 +79,7 @@ function AdvisingStudentsPage({ user, token, onSessionExpired }) {
   }
 
   const open = async (student) => {
+    setWarningState({ status: 'idle' })
     setDetail({ status: 'loading', name: student.fullName })
 
     try {
@@ -90,8 +92,29 @@ function AdvisingStudentsPage({ user, token, onSessionExpired }) {
   }
 
   const closeDetail = () => {
+    setWarningState({ status: 'idle' })
     setDetail(null)
     headingRef.current?.focus()
+  }
+
+  const canSendProbationWarning = ['advisor', 'coordinator'].includes(
+    String(user?.role ?? '').toLowerCase(),
+  )
+
+  const handleSendProbationWarning = async (studentId) => {
+    setWarningState({ status: 'sending' })
+    try {
+      const { student: updated, delivery } = await sendProbationWarning(token, studentId)
+      setDetail({ status: 'loaded', student: updated })
+      setWarningState({
+        status: 'sent',
+        message: `Probation warning email sent to ${updated.email}.`,
+        previewUrl: delivery?.previewUrl ?? null,
+      })
+    } catch (error) {
+      if (error.status === 401) onSessionExpired(error.message)
+      else setWarningState({ status: 'error', message: error.message })
+    }
   }
 
   const filtersActive = Object.values(filters).some((value) => value.trim())
@@ -280,6 +303,15 @@ function AdvisingStudentsPage({ user, token, onSessionExpired }) {
                   ['Current semester', detail.student.currentSemester],
                   ['GPA', detail.student.gpa],
                   ['Academic standing', detail.student.academicStanding],
+                  ['Consecutive probation semesters', detail.student.consecutiveProbationSemesters ?? 0],
+                  [
+                    'Probation warning email',
+                    detail.student.probationWarningSentAt
+                      ? `Sent on ${formatTime(detail.student.probationWarningSentAt)}`
+                      : detail.student.probationWarningEligible
+                        ? 'Eligible (not sent yet)'
+                        : 'Not applicable',
+                  ],
                   ['Advisor', detail.student.advisor?.fullName ?? 'Unassigned'],
                   ['Advising reason', detail.student.advisingReason],
                   ['Credit-hour allowance', detail.student.creditHourAllowance?.hours == null ? 'Not available' : `${detail.student.creditHourAllowance.hours} hours${detail.student.creditHourAllowance.probation ? ' (25% probation reduction)' : ''}`],
@@ -295,6 +327,40 @@ function AdvisingStudentsPage({ user, token, onSessionExpired }) {
                   </div>
                 ))}
               </dl>
+
+              {/* Req 118: probation warning email after two consecutive probation semesters */}
+              {canSendProbationWarning &&
+                detail.student.probationWarningEligible &&
+                !detail.student.probationWarningSentAt && (
+                  <div style={{ margin: '1rem 0' }}>
+                    <Button
+                      onClick={() => handleSendProbationWarning(detail.student.id)}
+                      disabled={warningState.status === 'sending'}
+                    >
+                      {warningState.status === 'sending'
+                        ? 'Sending warning email...'
+                        : 'Send probation warning email'}
+                    </Button>
+                  </div>
+                )}
+
+              {warningState.status === 'sent' && (
+                <Alert tone="success">
+                  {warningState.message}
+                  {warningState.previewUrl && (
+                    <>
+                      {' '}
+                      <a href={warningState.previewUrl} target="_blank" rel="noreferrer">
+                        Open email preview
+                      </a>
+                    </>
+                  )}
+                </Alert>
+              )}
+
+              {warningState.status === 'error' && (
+                <Alert tone="error">{warningState.message}</Alert>
+              )}
 
               {/* Req 54: academic history */}
               <AcademicHistory key={detail.student.id} student={detail.student} />

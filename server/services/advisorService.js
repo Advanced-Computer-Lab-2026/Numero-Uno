@@ -4,6 +4,7 @@ const AppError = require('../utils/AppError');
 const { ROLES } = require('../constants/roles');
 const { isStaffEmail, normalizeEmail } = require('../utils/emailRules');
 const mailService = require('./mailService');
+const staffNotificationService = require('./staffNotificationService');
 
 const advisorDto = (advisor) => ({
   id: advisor.id,
@@ -121,6 +122,10 @@ async function assignAdvisorToStudent(studentId, advisorId, coordinator) {
     { returnDocument: 'after' },
   );
   if (!updated) throw new AppError(409, 'The assigned Advisor changed. Reload the student and try again.');
+
+  // Req 119: notify the Advisor when assigned an advising student.
+  await staffNotificationService.advisorAssigned(advisor._id, updated._id);
+
   await updated.populate('advisor', 'fullName email');
   return studentAssignmentDto(updated);
 }

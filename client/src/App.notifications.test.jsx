@@ -207,6 +207,96 @@ describe('notifications page', () => {
     })
   })
 
+  describe('Req 120: Coordinator action notification links', () => {
+    const coordinatorUser = { id: 'coord-1', fullName: 'Dr. Tarek Zaki', email: 'tarek.zaki@guc.edu.eg', role: 'coordinator' }
+
+    it('offers the matching Coordinator action link for all five Req 120 notification categories', async () => {
+      mockFetch(
+        listResponse([
+          { id: 'r1', type: 'graduation_plan', message: 'Graduation plan submitted.', link: 'graduation-plans', read: false, createdAt: '2026-11-23T10:00:00.000Z' },
+          { id: 'r2', type: 'exit_exam', message: 'Exit-exam request requires action.', link: 'exit-exam-requests', read: false, createdAt: '2026-11-23T09:59:00.000Z' },
+          { id: 'r3', type: 'mandatory_course_removal', message: 'Mandatory-course removal requires action.', link: 'mandatory-course-removals', read: false, createdAt: '2026-11-23T09:58:00.000Z' },
+          { id: 'r4', type: 'extra_hours', message: 'Extra-hours request requires action.', link: 'extra-hours', read: false, createdAt: '2026-11-23T09:57:00.000Z' },
+          { id: 'r5', type: 'financial_reversal', message: 'Financial-reversal request requires action.', link: 'extra-hours-finance', read: false, createdAt: '2026-11-23T09:56:00.000Z' },
+        ]),
+      )
+      seedSession({ user: coordinatorUser })
+      render(<App />)
+      await openNotifications()
+      await inMain().findByText('Graduation plan submitted.')
+
+      expect(inMain().getByRole('button', { name: 'Open Graduation plans: Graduation plan submitted.' })).toBeInTheDocument()
+      expect(inMain().getByRole('button', { name: 'Open Exit-exam requests: Exit-exam request requires action.' })).toBeInTheDocument()
+      expect(inMain().getByRole('button', { name: 'Open Mandatory-course removals: Mandatory-course removal requires action.' })).toBeInTheDocument()
+      expect(inMain().getByRole('button', { name: 'Open Extra-hours requests: Extra-hours request requires action.' })).toBeInTheDocument()
+      expect(inMain().getByRole('button', { name: 'Open Extra-hours payments: Financial-reversal request requires action.' })).toBeInTheDocument()
+    })
+  })
+
+  describe('Req 121: advising deadline reminders for Advisors and Coordinators', () => {
+    const coordinatorUser = { id: 'coord-1', fullName: 'Dr. Tarek Zaki', email: 'tarek.zaki@guc.edu.eg', role: 'coordinator' }
+
+    it('lets an Advisor check advising deadline reminders, shows open assigned schedules and opens Advising schedule draft', async () => {
+      const reminderNote = {
+        id: 'rem1',
+        type: 'deadline_reminder',
+        message: 'Reminder before the Winter 2026/2027 advising deadline (2026-11-30): 1 assigned schedule(s) remain open — Req121 Nadia OpenDraft (61-1211).',
+        link: 'advising-schedule-draft',
+        read: false,
+        createdAt: '2026-11-24T01:00:00.000Z',
+      }
+      const fetchMock = mockFetch(
+        listResponse([]),
+        jsonResponse({
+          success: true,
+          data: {
+            remindersSent: 1,
+            openCount: 1,
+            terms: [{ id: 't1', label: 'Winter 2026/2027', advisingDeadline: '2026-11-30T21:59:00.000Z' }],
+            openSchedules: [
+              {
+                student: { id: 's1', fullName: 'Req121 Nadia OpenDraft', studentId: '61-1211', email: 'req121.nadia.draft@student.guc.edu.eg' },
+                advisor: { id: 'u2', fullName: 'Dr. Nadia Farouk', email: 'nadia.farouk@guc.edu.eg' },
+                term: { id: 't1', label: 'Winter 2026/2027', advisingDeadline: '2026-11-30T21:59:00.000Z' },
+                scheduleStatus: 'Draft',
+              },
+            ],
+          },
+        }),
+        listResponse([reminderNote]),
+      )
+      seedSession({ user: advisorUser })
+      render(<App />)
+      await openNotifications()
+      await inMain().findByText(/You have no notifications yet/)
+
+      await userEvent.click(inMain().getByRole('button', { name: 'Check advising deadline reminders' }))
+
+      expect(await inMain().findByText(/1 assigned schedule\(s\) remain open before the advising deadline/)).toBeInTheDocument()
+      expect(inMain().getByText(reminderNote.message)).toBeInTheDocument()
+      expect(inMain().getByRole('button', { name: `Open Advising schedule draft: ${reminderNote.message}` })).toBeInTheDocument()
+      const postCall = fetchMock.mock.calls.find(([url, opts]) => /\/notifications\/deadline-reminders$/.test(url) && opts?.method === 'POST')
+      expect(postCall).toBeDefined()
+    })
+
+    it('shows the advising deadline reminders button for Coordinators and hides it from students', async () => {
+      mockFetch(listResponse([]))
+      seedSession({ user: coordinatorUser })
+      const { unmount } = render(<App />)
+      await openNotifications()
+      await inMain().findByText(/You have no notifications yet/)
+      expect(inMain().getByRole('button', { name: 'Check advising deadline reminders' })).toBeInTheDocument()
+      unmount()
+
+      mockFetch(listResponse([]))
+      seedSession({ user: studentUser })
+      render(<App />)
+      await openNotifications()
+      await inMain().findByText(/You have no notifications yet/)
+      expect(inMain().queryByRole('button', { name: 'Check advising deadline reminders' })).not.toBeInTheDocument()
+    })
+  })
+
   it('can go back to Home from the header', async () => {
     mockFetch(listResponse([read]))
     seedSession({ user: advisorUser })
