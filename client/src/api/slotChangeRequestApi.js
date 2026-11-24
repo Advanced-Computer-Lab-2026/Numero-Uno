@@ -31,3 +31,19 @@ export const listSlotChangeRequests = (token, filters = {}) => {
   const query = params.toString()
   return request(`/slot-change-requests${query ? `?${query}` : ''}`, { token })
 }
+
+// Req 46 & 47 (Advisor & Coordinator): open one request's details and compare current slot against alternatives.
+export const getSlotChangeRequestDetail = (token, id) =>
+  request(`/slot-change-requests/${encodeURIComponent(id)}`, { token })
+
+// Req 48 (Advisor & Coordinator): approve (with replacementSlotId) or reject a pending request, with optional note.
+export const decideSlotChangeRequest = (token, id, { decision, replacementSlotId, note }) =>
+  request(`/slot-change-requests/${encodeURIComponent(id)}/decision`, {
+    method: 'PATCH',
+    token,
+    body: {
+      decision,
+      ...(replacementSlotId ? { replacementSlotId } : {}),
+      ...(note !== undefined ? { note } : {}),
+    },
+  })

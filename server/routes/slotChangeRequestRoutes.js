@@ -13,6 +13,8 @@ const staff = [authenticate, authorize(ROLES.ADVISOR, ROLES.COORDINATOR)];
 router.get('/', ...staff, controller.list); // Req 43-45
 router.post('/', ...advisingStudent, controller.submit); // Req 40
 router.get('/mine', ...advisingStudent, controller.listMine); // Req 41
+router.get('/:id', ...staff, controller.details); // Req 46-47
+router.patch('/:id/decision', ...staff, controller.decide); // Req 48
 router.post('/:id/withdraw', ...advisingStudent, controller.withdraw); // Req 42
 
 module.exports = router;

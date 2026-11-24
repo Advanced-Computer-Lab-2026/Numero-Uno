@@ -9,8 +9,10 @@ const AppError = require('../utils/AppError');
 const { runTransaction } = require('../utils/runTransaction');
 const { ROLES } = require('../constants/roles');
 const { SLOT_TYPES } = require('../utils/offeringRules');
-const { DRAFT_STATUS } = require('../utils/advisingScheduleRules');
+const { DRAFT_STATUS, slotDto, describeSlot } = require('../utils/advisingScheduleRules');
+const { timesOverlap } = require('../utils/templateRules');
 const { termLabel, parseCalendarDay } = require('../utils/termRules');
+const { applySlotDeltas } = require('./seatService');
 const {
   SLOT_CHANGE_STATUS,
   CHANGE_REQUEST_PENDING,
@@ -28,7 +30,7 @@ const staffNotificationService = require('./staffNotificationService');
 const isId = (value) => mongoose.isObjectIdOrHexString(value);
 const idOf = (value) => String(value?._id ?? value);
 
-const { PENDING, APPROVED, WITHDRAWN } = SLOT_CHANGE_STATUS;
+const { PENDING, APPROVED, REJECTED, WITHDRAWN } = SLOT_CHANGE_STATUS;
 
 // The blocking step (Req 6) while the student waits on their Advisor, and while the Advisor waits on the student
 // (as markReady sets it).
@@ -561,4 +563,279 @@ async function listForStaff(user, filters = {}) {
   };
 }
 
-module.exports = { submitRequest, listOwnRequests, withdrawRequest, listForStaff };
+// ---------------------------------------------------------------------------------------------------------
+// Req 46-48: staff details, alternative slot comparison (seats & clashes), and atomic approve/reject
+// ---------------------------------------------------------------------------------------------------------
+
+const MAX_RESPONSE_NOTE_LENGTH = 1000;
+const DECISIONS = Object.freeze({ approve: APPROVED, reject: REJECTED });
+
+function assertCanAccessStaffRequest(user, request) {
+  if (!request) throw new AppError(404, REQUEST_NOT_FOUND);
+  if (user.role === ROLES.COORDINATOR) return;
+  if (user.role === ROLES.ADVISOR) {
+    const advisorId = request.student?.advisor ? idOf(request.student.advisor) : null;
+    if (advisorId === user.id) return;
+    throw new AppError(404, REQUEST_NOT_FOUND);
+  }
+  throw new AppError(403, 'Only Advisors and Coordinators may review advising-student slot-change requests.');
+}
+
+// Loads every currently assigned slot of the student's draft except the slot(s) for the component being changed.
+async function otherScheduledSlots(draft, targetOfferingId, excludedSlotIds, session = null) {
+  if (!draft?.courses?.length) return [];
+  const excluded = new Set(
+    (Array.isArray(excludedSlotIds) ? excludedSlotIds : [excludedSlotIds]).filter(Boolean).map(String)
+  );
+  const offeringIds = [...new Set(draft.courses.map((entry) => idOf(entry.offering)))];
+  const offerings = await CourseOffering.find({ _id: { $in: offeringIds } })
+    .populate('course', 'code name')
+    .session(session);
+  const byId = new Map(offerings.map((offering) => [offering.id, offering]));
+
+  const slots = [];
+  for (const entry of draft.courses) {
+    const offering = byId.get(idOf(entry.offering));
+    if (!offering?.course) continue;
+    for (const slotId of entry.slots) {
+      if (idOf(entry.offering) === String(targetOfferingId) && excluded.has(idOf(slotId))) continue;
+      const slot = offering.slots.id(slotId);
+      if (slot) {
+        slots.push({
+          offeringId: offering.id,
+          course: { id: idOf(offering.course), code: offering.course.code, name: offering.course.name },
+          code: offering.course.code,
+          slot,
+        });
+      }
+    }
+  }
+  return slots;
+}
+
+function whyStaffCannotDecide(request, draft, term, offering) {
+  if (request.status !== PENDING) {
+    return `This request has already been ${request.status.toLowerCase()}.`;
+  }
+  if (!draft || draft.status !== DRAFT_STATUS.READY) {
+    return 'This schedule is no longer Ready for Student Review.';
+  }
+  if (!term) return 'The academic term for this schedule could not be found.';
+  if (isDeadlinePassed(term, 'advising')) return 'The advising deadline has passed.';
+  if (!offering || !offering.published) return 'This course offering is not published.';
+  return null;
+}
+
+// Req 46 & 47: open one slot-change request's details and compare the student's current slot against every
+// alternative slot of the same component type, showing remaining seats and timetable clashes.
+async function getRequestDetail(user, requestId) {
+  if (!isId(requestId)) throw new AppError(404, REQUEST_NOT_FOUND);
+
+  const request = await SlotChangeRequest.findById(requestId).populate(STAFF_POPULATE);
+  assertCanAccessStaffRequest(user, request);
+
+  const [draft, term, offering] = await Promise.all([
+    AdvisingDraft.findById(request.draft),
+    AcademicTerm.findById(request.academicTerm),
+    CourseOffering.findById(request.offering).populate('course', 'code name'),
+  ]);
+
+  const currentSlotId = idOf(request.currentSlot.slotId);
+  const liveCurrent = offering?.slots?.id(currentSlotId) ?? null;
+  const currentSlot = liveCurrent
+    ? slotDto(liveCurrent)
+    : {
+        ...slotView(request.componentType, request.currentSlot),
+        maxCapacity: null,
+        assignedStudentCount: null,
+        remainingCapacity: null,
+      };
+
+  const others = await otherScheduledSlots(draft, request.offering, [
+    currentSlotId,
+    request.replacementSlot?.slotId ? idOf(request.replacementSlot.slotId) : null,
+  ]);
+
+  const alternatives = offering
+    ? offering.slots
+        .filter((slot) => slot.type === request.componentType && slot.id !== currentSlotId)
+        .sort((a, b) => a.groupNumber - b.groupNumber)
+        .map((slot) => {
+          const clashing = others.filter((other) => timesOverlap(slot, other.slot));
+          const clashes = clashing.map((other) => describeSlot(other.code, other.slot));
+          const full = slot.assignedStudentCount >= slot.maxCapacity;
+          return {
+            ...slotDto(slot),
+            full,
+            clashes,
+            clash: clashes.length > 0 ? clashes.join('; ') : null,
+            selectable: !full && clashes.length === 0,
+          };
+        })
+    : [];
+
+  const cannotDecideReason = whyStaffCannotDecide(request, draft, term, offering);
+
+  return {
+    request: staffRequestDto(request),
+    currentSlot,
+    alternatives,
+    scheduleSlots: others.map((item) => ({
+      course: item.course,
+      slot: slotView(item.slot.type, item.slot),
+    })),
+    draftStatus: draft?.status ?? null,
+    advisingDeadline: term?.advisingDeadline ?? null,
+    canDecide: !cannotDecideReason,
+    cannotDecideReason,
+  };
+}
+
+function parseOptionalResponseNote(value) {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string') throw new AppError(400, 'The response note must be text.');
+  const note = value.trim();
+  if (note.length > MAX_RESPONSE_NOTE_LENGTH) {
+    throw new AppError(400, `Keep the response note to ${MAX_RESPONSE_NOTE_LENGTH} characters or fewer.`);
+  }
+  return note || null;
+}
+
+// Req 48: approve or reject a pending slot-change request with an optional response note.
+// Approval requires an exact replacement slot, revalidates capacity and timetable clashes inside the transaction,
+// updates the student's Ready for Student Review schedule and both slot capacities atomically (so the final seat
+// cannot be double-assigned), and leaves the schedule Ready for Student Review until all pending requests are
+// resolved and staff process it.
+async function decideRequest(user, requestId, body = {}) {
+  if (![ROLES.ADVISOR, ROLES.COORDINATOR].includes(user?.role)) {
+    throw new AppError(403, 'Only Advisors and Coordinators may decide slot-change requests.');
+  }
+  if (!isId(requestId)) throw new AppError(404, REQUEST_NOT_FOUND);
+
+  const normalizedDecision = typeof body.decision === 'string' ? body.decision.trim().toLowerCase() : '';
+  const targetStatus = DECISIONS[normalizedDecision];
+  if (!targetStatus) throw new AppError(400, 'Decision must be approve or reject.');
+
+  const responseNote = parseOptionalResponseNote(body.note);
+  const replacementSlotId = body.replacementSlotId !== undefined && body.replacementSlotId !== null
+    ? String(body.replacementSlotId).trim()
+    : '';
+  if (targetStatus === APPROVED && !isId(replacementSlotId)) {
+    throw new AppError(400, 'Choose a replacement slot to approve this request.');
+  }
+
+  await inTransaction(async (session) => {
+    const request = await SlotChangeRequest.findById(requestId)
+      .populate('student', 'advisor role isActive')
+      .session(session);
+    assertCanAccessStaffRequest(user, request);
+
+    const studentId = request.student._id;
+    // Serialize against concurrent submissions, withdrawals, decisions, and schedule processing for this student.
+    await User.updateOne({ _id: studentId }, { $inc: { __v: 1 } }, { session });
+
+    // Re-read request after acquiring student lock so concurrent decisions cannot race.
+    const fresh = await SlotChangeRequest.findById(request._id).session(session);
+    if (!fresh) throw new AppError(404, REQUEST_NOT_FOUND);
+    if (fresh.status !== PENDING) {
+      throw new AppError(409, `This request has already been ${fresh.status.toLowerCase()}.`);
+    }
+
+    const draft = await AdvisingDraft.findById(fresh.draft).session(session);
+    const term = await AcademicTerm.findById(fresh.academicTerm).session(session);
+    if (!draft || draft.status !== DRAFT_STATUS.READY) {
+      throw new AppError(409, 'This schedule is no longer Ready for Student Review.');
+    }
+    assertBeforeDeadline(term, 'advising');
+
+    if (targetStatus === APPROVED) {
+      const entry = draft.courses.find((item) => idOf(item.offering) === idOf(fresh.offering));
+      if (!entry) throw new AppError(409, "This course is no longer in the student's schedule.");
+
+      const offering = await CourseOffering.findById(entry.offering).populate('course', 'code name').session(session);
+      if (!offering?.course || !offering.published) {
+        throw new AppError(409, 'This course offering is not published, so its slots cannot be changed.');
+      }
+
+      const currentSlotId = idOf(fresh.currentSlot.slotId);
+      const isStillAssigned = entry.slots.some((slotId) => idOf(slotId) === currentSlotId);
+      if (!isStillAssigned || !offering.slots.id(currentSlotId)) {
+        throw new AppError(409, "The student's current slot changed. Reload the request and try again.");
+      }
+
+      const replacement = offering.slots.id(replacementSlotId);
+      if (!replacement || replacement.type !== fresh.componentType) {
+        throw new AppError(400, `Choose a valid ${offering.course.code} ${fresh.componentType} slot.`);
+      }
+      if (replacement.id === currentSlotId) {
+        throw new AppError(400, "Choose a different slot from the student's current slot.");
+      }
+
+      // Revalidate timetable clashes against every other slot currently assigned in the student's schedule.
+      const others = await otherScheduledSlots(draft, offering._id, currentSlotId, session);
+      const clash = others.find((other) => timesOverlap(replacement, other.slot));
+      if (clash) {
+        throw new AppError(
+          409,
+          `${describeSlot(offering.course.code, replacement)} clashes with ${describeSlot(clash.code, clash.slot)}.`,
+        );
+      }
+
+      // Atomically decrement the old slot and increment the replacement slot (checking maxCapacity in the filter
+      // so the last seat can never be double-assigned).
+      const deltas = new Map([
+        [`${offering.id}:${currentSlotId}`, -1],
+        [`${offering.id}:${replacement.id}`, 1],
+      ]);
+      await applySlotDeltas(deltas, session);
+
+      // Update the completed schedule while keeping status === 'Ready for Student Review'.
+      entry.slots = entry.slots.map((slotId) => (idOf(slotId) === currentSlotId ? replacement._id : slotId));
+      draft.history.push({
+        actor: user._id,
+        event: 'Slot change approved',
+        note: `${offering.course.code} ${fresh.componentType} group ${fresh.currentSlot.groupNumber} → group ${replacement.groupNumber}`,
+      });
+      await draft.save({ session });
+
+      const updated = await SlotChangeRequest.findOneAndUpdate(
+        { _id: fresh._id, status: PENDING },
+        {
+          $set: {
+            status: APPROVED,
+            replacementSlot: snapshotOf(replacement),
+            responseNote,
+            respondedBy: user._id,
+            respondedAt: new Date(),
+          },
+        },
+        { returnDocument: 'after', session },
+      );
+      if (!updated) throw new AppError(409, 'This request has already been decided.');
+    } else {
+      const updated = await SlotChangeRequest.findOneAndUpdate(
+        { _id: fresh._id, status: PENDING },
+        {
+          $set: {
+            status: REJECTED,
+            responseNote,
+            respondedBy: user._id,
+            respondedAt: new Date(),
+          },
+        },
+        { returnDocument: 'after', session },
+      );
+      if (!updated) throw new AppError(409, 'This request has already been decided.');
+    }
+
+    // Release student workflow status back to 'Ready for Student Review' ONLY when no Pending requests remain.
+    await releaseWorkflow(studentId, session);
+  });
+
+  // Req 117 + Req 48: notify the Advising Student of the decision after commit (never fails the decision).
+  await require('./studentNotificationService').slotChangeDecided(requestId);
+
+  return getRequestDetail(user, requestId);
+}
+
+module.exports = { submitRequest, listOwnRequests, withdrawRequest, listForStaff, getRequestDetail, decideRequest };

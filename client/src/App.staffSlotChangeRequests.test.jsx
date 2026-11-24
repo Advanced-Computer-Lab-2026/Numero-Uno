@@ -139,4 +139,76 @@ describe('Req 43-45: staff slot-change requests list, search and filters', () =>
     render(<App />)
     expect(within(screen.getByRole('navigation')).queryByRole('button', { name: 'Slot-change requests' })).not.toBeInTheDocument()
   })
+
+  it('Req 46-48: opens a request from filtered results, compares alternatives/seats/clashes, approves with replacement slot, and returns to preserved filters', async () => {
+    const user = userEvent.setup()
+    const detailData = {
+      request: requests[0],
+      currentSlot: { ...requests[0].currentSlot, maxCapacity: 30, assignedStudentCount: 5, remainingCapacity: 25 },
+      alternatives: [
+        { id: 'alt-ok', type: 'tutorial', groupNumber: 2, day: 'Wednesday', startTime: '13:45', endTime: '15:15', room: 'C7.202', maxCapacity: 30, assignedStudentCount: 29, remainingCapacity: 1, full: false, clashes: [], clash: null, selectable: true },
+        { id: 'alt-clash', type: 'tutorial', groupNumber: 3, day: 'Tuesday', startTime: '12:00', endTime: '13:30', room: 'C7.203', maxCapacity: 30, assignedStudentCount: 10, remainingCapacity: 20, full: false, clashes: ['MATH 402 tutorial group 2 (Tuesday 12:00-13:30)'], clash: 'MATH 402 tutorial group 2 (Tuesday 12:00-13:30)', selectable: false },
+        { id: 'alt-full', type: 'tutorial', groupNumber: 4, day: 'Thursday', startTime: '10:15', endTime: '11:45', room: 'C7.204', maxCapacity: 30, assignedStudentCount: 30, remainingCapacity: 0, full: true, clashes: [], clash: null, selectable: false },
+      ],
+      scheduleSlots: [{ course: { id: 'c2', code: 'MATH 402', name: 'Elective Math' }, slot: { id: 'sl-m', type: 'tutorial', groupNumber: 2, day: 'Tuesday', startTime: '12:00', endTime: '13:30', room: 'C2.204' } }],
+      draftStatus: 'Ready for Student Review',
+      advisingDeadline: '2026-11-30T21:59:00.000Z',
+      canDecide: true,
+      cannotDecideReason: null,
+    }
+    const approvedDetail = {
+      ...detailData,
+      request: {
+        ...requests[0],
+        status: 'Approved',
+        replacementSlot: detailData.alternatives[0],
+        response: { note: 'Approved.', respondedAt: '2026-11-24T02:00:00.000Z', respondedBy: { fullName: 'Adam Advisor', role: 'advisor' } },
+      },
+      canDecide: false,
+      cannotDecideReason: 'This request has already been approved.',
+    }
+
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response({ requests: [requests[0]], filterOptions }))
+      .mockResolvedValueOnce(response({ requests: [requests[0]], filterOptions }))
+      .mockResolvedValueOnce(response(detailData))
+      .mockResolvedValueOnce(response(approvedDetail))
+      .mockResolvedValueOnce(response({ requests: [approvedDetail.request], filterOptions }))
+    vi.stubGlobal('fetch', fetchMock)
+    seedSession({ user: advisorUser })
+
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Slot-change requests' }))
+    await screen.findByText('1 slot-change request(s)')
+
+    // Filter first, then open from displayed results (Req 46)
+    await user.selectOptions(screen.getByLabelText('Request status'), 'Pending')
+    await screen.findByText('1 slot-change request(s)')
+
+    await user.click(screen.getByRole('button', { name: /Open request for Req43 Nadia StudentOne/ }))
+
+    // Req 47: alternatives, remaining seats, clash & full indicators shown
+    expect(await screen.findByText(/1 remaining \(29\/30 assigned\)/)).toBeInTheDocument()
+    expect(screen.getByText(/Clashes with MATH 402/)).toBeInTheDocument()
+    expect(screen.getByText('Full')).toBeInTheDocument()
+
+    // Clashing and full alternatives are disabled; Approve is disabled until an available slot is chosen
+    expect(screen.getByRole('radio', { name: /Select group 3/ })).toBeDisabled()
+    expect(screen.getByRole('radio', { name: /Select group 4/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Approve request' })).toBeDisabled()
+
+    // Req 48: select available slot, enter optional note, approve
+    await user.click(screen.getByRole('radio', { name: /Select group 2/ }))
+    await user.type(screen.getByLabelText('Response note (optional)'), 'Approved.')
+    await user.click(screen.getByRole('button', { name: 'Approve request' }))
+
+    expect(await screen.findByText(/Slot-change request approved/)).toBeInTheDocument()
+    const decisionCall = fetchMock.mock.calls.find(([url, opts]) => /\/slot-change-requests\/r1\/decision$/.test(url) && opts?.method === 'PATCH')
+    expect(decisionCall).toBeDefined()
+    expect(JSON.parse(decisionCall[1].body)).toEqual({ decision: 'approve', replacementSlotId: 'alt-ok', note: 'Approved.' })
+
+    // Back to results keeps the Pending filter active
+    await user.click(screen.getByRole('button', { name: 'Back to results' }))
+    expect(await screen.findByLabelText('Request status')).toHaveValue('Pending')
+  })
 })
