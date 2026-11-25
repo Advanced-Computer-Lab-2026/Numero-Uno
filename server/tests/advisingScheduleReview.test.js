@@ -4,6 +4,7 @@ setTestEnv();
 
 const AdvisingDraft = require('../models/AdvisingDraft');
 const CourseOffering = require('../models/CourseOffering');
+const MandatoryCourseRemovalRequest = require('../models/MandatoryCourseRemovalRequest');
 const Notification = require('../models/Notification');
 const ScheduleActivity = require('../models/ScheduleActivity');
 const User = require('../models/User');
@@ -80,7 +81,7 @@ describe("Req 80: mark a complete schedule ready for the student's review", () =
     expect(String(saved.history.at(-1).actor)).toBe(advisor.id);
     expect(await User.findById(student._id)).toMatchObject({ scheduleStatus: 'Ready for Student Review', blockingStep: 'Student review' });
     const [notification] = await Notification.find({ recipient: student._id });
-    expect(notification).toMatchObject({ type: 'schedule', read: false });
+    expect(notification).toMatchObject({ type: 'schedule', read: false, link: 'my-schedule' });
     expect(notification.message).toBe('Your Winter 2026/2027 schedule is ready for your review. Open My schedule to see it.');
 
     const locked = await as(advisor).put(`${base(draft)}/courses/${programming.id}/slots/tutorial`, { slotId: slotOf(programming, 'tutorial', 2).id });
@@ -164,6 +165,56 @@ describe('Req 81: process a valid schedule', () => {
     expect(await ScheduleActivity.countDocuments()).toBe(0);
   });
 
+  it('refuses while a mandatory-course removal request is pending, and processes once it is decided', async () => {
+    const { advisor, coordinator, draft, student, csen401, csen403 } = await readyScene();
+    const request = (course, fields) =>
+      MandatoryCourseRemovalRequest.create({
+        student: student._id,
+        course: course._id,
+        advisor: advisor._id,
+        reason: 'Deferral',
+        ...fields,
+      });
+    await request(csen403, { status: 'rejected' });
+    await request(csen401);
+
+    const res = await as(coordinator).post(`${base(draft)}/process`);
+
+    expect(res.status).toBe(409);
+    expect(res.body.error).toBe(
+      "This schedule can't be processed yet. The request to remove mandatory course CSEN 401 is still pending.",
+    );
+    expect((await AdvisingDraft.findById(draft._id)).status).toBe('Ready for Student Review');
+    expect(await ScheduleActivity.countDocuments()).toBe(0);
+
+    await request(csen403);
+    expect((await as(coordinator).post(`${base(draft)}/process`)).body.error).toBe(
+      "This schedule can't be processed yet. The requests to remove mandatory courses CSEN 401, CSEN 403 are still pending.",
+    );
+
+    await MandatoryCourseRemovalRequest.updateMany({ status: 'pending' }, { $set: { status: 'rejected' } });
+    expect((await as(coordinator).post(`${base(draft)}/process`)).status).toBe(200);
+  });
+
+  it("isn't blocked by another student's pending removal request", async () => {
+    const { advisor, coordinator, draft, csen401 } = await readyScene();
+    const otherStudent = await User.create({
+      fullName: 'Mariam Khaled',
+      email: 'mariam@student.guc.edu.eg',
+      password: 'Correct-Horse-1',
+      role: 'advising_student',
+      studentId: '58-1002',
+    });
+    await MandatoryCourseRemovalRequest.create({
+      student: otherStudent._id,
+      course: csen401._id,
+      advisor: advisor._id,
+      reason: 'Deferral',
+    });
+
+    expect((await as(coordinator).post(`${base(draft)}/process`)).status).toBe(200);
+  });
+
   it('refuses when the schedule stopped being valid since it was marked ready', async () => {
     const { coordinator, draft, languages } = await readyScene();
     await CourseOffering.updateOne({ _id: languages._id }, { $set: { published: false } });
@@ -196,8 +247,11 @@ describe('Req 81: process a valid schedule', () => {
       studentName: 'Ahmed Hassan',
       staff: { fullName: 'Nadia Farouk', email: 'advisor@guc.edu.eg', role: 'advisor' },
     });
-    const messages = (await Notification.find({ recipient: student._id }).sort({ createdAt: 1 })).map((n) => n.message);
-    expect(messages).toContain('Your Winter 2026/2027 schedule is processed. You can view and print it in My schedule.');
+    const notifications = await Notification.find({ recipient: student._id });
+    expect(notifications.map((n) => n.message)).toContain(
+      'Your Winter 2026/2027 schedule is processed. You can view and print it in My schedule.',
+    );
+    expect(notifications.map((n) => n.link)).toEqual(['my-schedule', 'my-schedule']);
 
     const week = await as(student).get('/api/schedule-templates/weekly');
     expect(week.body.data).toMatchObject({ status: 'Processed', canPrint: true });
