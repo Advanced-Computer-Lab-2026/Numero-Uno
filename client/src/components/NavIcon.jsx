@@ -170,6 +170,14 @@ const ICONS = {
       <path d="M12 7.5V12l3 2" />
     </>
   ),
+  'pending-work': (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M7 9h4M7 13h4M7 17h4" />
+      <path d="m14 9 1.5 1.5L18 8" />
+      <path d="M14.5 15.5h3" />
+    </>
+  ),
   'exit-exam-requests': (
     <>
       <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />

@@ -15,6 +15,7 @@ import NotificationsPage from './pages/NotificationsPage'
 import ProfilePage from './pages/ProfilePage'
 import ScheduleActivityPage from './pages/ScheduleActivityPage'
 import ExitExamRequestsPage from './pages/ExitExamRequestsPage'
+import PendingWorkPage from './pages/PendingWorkPage'
 import ScheduleTemplatesPage from './pages/ScheduleTemplatesPage'
 import StudentsDirectoryPage from './pages/StudentsDirectoryPage'
 import SwapRequestsPage from './pages/SwapRequestsPage'
@@ -210,6 +211,10 @@ function App() {
       {/* Req 123-126 */}
       {page === 'schedule-activity' && ['coordinator', 'administrator'].includes(session.user.role) && (
         <ScheduleActivityPage token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {/* Req 122 */}
+      {page === 'pending-work' && session.user.role === 'coordinator' && (
+        <PendingWorkPage token={session.token} onSessionExpired={handleSessionExpired} />
       )}
       {/* Req 109 */}
       {page === 'exit-exam-requests' && session.user.role === 'coordinator' && (
