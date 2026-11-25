@@ -4,11 +4,12 @@ import Alert from './ui/Alert'
 import Badge from './ui/Badge'
 import Button from './ui/Button'
 import { exitExamStatus } from '../utils/exitExamStatus'
+import { formatDateTime } from '../utils/formatDate'
 
 const REASON_MAX = 1000
 
 const courseText = (course) => (course ? `${course.code} – ${course.name}` : '—')
-const formatTime = (value) => (value ? new Date(value).toLocaleString() : '—')
+const formatTime = (value) => (value ? formatDateTime(value) : '—')
 
 // Req 108: in an advising student's details, an Advisor requests an exit exam for the student's single
 // remaining failed course and sees the requests made so far with their status.

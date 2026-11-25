@@ -6,6 +6,7 @@ import Card from '../components/ui/Card'
 import SelectField from '../components/ui/SelectField'
 import FormField from '../components/ui/FormField'
 import './ExtraHoursPage.css'
+import { formatDateTime } from '../utils/formatDate'
 
 const TYPE_LABELS = { lecture: 'Lecture', tutorial: 'Tutorial', lab: 'Lab' }
 
@@ -72,7 +73,7 @@ export default function AdvisingDraftsPage({ user, token, onSessionExpired, onNa
       <h2>{draft.student.fullName} · {draft.term}</h2>
       <p><strong>{draft.status}</strong> · Selected: {draft.selectedHours} · Standard allowance: {draft.allowance} · Active extra hours: {draft.extraHours} · Remaining: {draft.remainingHours}</p>
       <h3>Scheduling preferences</h3>
-      {draft.preferences ? <><ol>{draft.preferences.items.map((p) => <li key={p.priority}>{p.type} {p.day} {p.startTime} {p.endTime} {p.groupNumber}</li>)}</ol><p>{draft.preferences.note}</p><p>Updated {new Date(draft.preferences.updatedAt).toLocaleString()}</p></> : <p>No preferences submitted. You can continue building the schedule.</p>}
+      {draft.preferences ? <><ol>{draft.preferences.items.map((p) => <li key={p.priority}>{p.type} {p.day} {p.startTime} {p.endTime} {p.groupNumber}</li>)}</ol><p>{draft.preferences.note}</p><p>Updated {formatDateTime(draft.preferences.updatedAt)}</p></> : <p>No preferences submitted. You can continue building the schedule.</p>}
       <h3>Bachelor Project</h3>
       {draft.bachelorProject ? <p>Added for {draft.bachelorProject.season}.</p> : <>
         <p>{draft.bachelorProjectEligibility?.reason || 'Eligibility could not be determined.'}</p>
@@ -109,7 +110,7 @@ export default function AdvisingDraftsPage({ user, token, onSessionExpired, onNa
         {onNavigate && <Button variant="secondary" onClick={() => onNavigate('advising-schedule-draft')}>Open Advising schedule draft</Button>}
       </>}
       {draft.status === 'Processed' && <form onSubmit={(e) => { e.preventDefault(); action('reopen', { reason }) }}><FormField id="reopen-reason" label="Reason for reopening" required maxLength={2000} value={reason} onChange={(e) => setReason(e.target.value)} /><Button type="submit" disabled={busy}>Reopen as draft</Button></form>}
-      <h3>Schedule history</h3><ol>{draft.history.map((h, i) => <li key={i}>{new Date(h.at).toLocaleString()} · {h.event} {h.note}</li>)}</ol>
+      <h3>Schedule history</h3><ol>{draft.history.map((h, i) => <li key={i}>{formatDateTime(h.at)} · {h.event} {h.note}</li>)}</ol>
     </>}
   </Card></main>
 }

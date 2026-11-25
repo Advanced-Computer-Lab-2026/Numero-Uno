@@ -5,8 +5,9 @@ import Badge from '../components/ui/Badge'
 import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
 import { exitExamStatus } from '../utils/exitExamStatus'
+import { formatDateTime } from '../utils/formatDate'
 
-const formatTime = (value) => (value ? new Date(value).toLocaleString() : '—')
+const formatTime = (value) => (value ? formatDateTime(value) : '—')
 
 // What each status means for the student, in plain words.
 const MEANING = {

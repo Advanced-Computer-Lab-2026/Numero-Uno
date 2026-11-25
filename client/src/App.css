@@ -1660,58 +1660,7 @@
   overflow-wrap: anywhere;
 }
 
-/* Req 54: academic history (summary boxes, then completed / current / remaining tables with "Show more"). */
-.academic-history {
-  margin-top: 28px;
-  padding-top: 20px;
-  border-top: 1px solid var(--border);
-}
-
-.history-summary {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  margin: 12px 0 8px;
-
-  div {
-    padding: 12px 14px;
-    border: 1px solid var(--border);
-    border-radius: 10px;
-  }
-  dt {
-    font-size: 13px;
-  }
-  dd {
-    margin: 4px 0 0;
-    font-size: 22px;
-    font-weight: 600;
-    color: var(--text-h);
-  }
-}
-
-.history-group {
-  margin-top: 24px;
-
-  h3 {
-    margin-bottom: 8px;
-  }
-}
-
-.history-count {
-  font-weight: 400;
-  color: var(--text);
-}
-
-.history-table .history-grade {
-  font-weight: 600;
-  color: var(--text-h);
-}
-
-.history-more {
-  display: flex;
-  justify-content: center;
-  margin-top: 10px;
-}
+/* Req 54: the academic history's styles live in components/AcademicHistory.css. */
 
 /* Advising students page (Req 50-54), layout only: stack the student list and the opened student's details
    instead of squeezing them side by side, and give both room for their tables. Selected with :has() so the
@@ -2519,4 +2468,620 @@
   margin-top: 24px;
   padding-top: 8px;
   border-top: 1px solid var(--border);
+}
+
+/* ===========================================================================================================
+   App shell polish (TA feedback, 17 Nov): pages start at the top and use the width, a Back button and breadcrumb
+   in the top bar, Log out at the top right, and layouts that hold up on a phone.
+   =========================================================================================================== */
+
+/* One mounted page per view; the page Back returns to stays mounted but hidden. */
+.app-view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.app-view[hidden] {
+  display: none;
+}
+
+/* Every signed-in page: content starts under the top bar (it used to sit in the vertical middle of the screen,
+   leaving a band of empty space above it) and shares Home's 1200px column. */
+#root .page.page-top:not(.home-page) {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 20px;
+  width: 100%;
+  max-width: 1264px; /* 1200px of content + the side padding */
+  margin: 0 auto;
+  padding: 24px 32px 40px;
+  box-sizing: border-box;
+}
+
+/* Data pages (tables, lists, dashboards) fill the column; short forms keep a readable line length. */
+#root .page.page-top:not(.home-page) > .card {
+  max-width: none;
+  margin: 0;
+}
+#root .page.page-top:not(.home-page) > .card:not(.card-wide) {
+  max-width: 760px;
+}
+
+/* ---- Top bar: Back + breadcrumb on the left, Notifications, profile and Log out on the right ---------------- */
+.app-topbar-where {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.app-back {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px 0 8px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-h);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--surface-muted);
+    border-color: #d1d5db;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+.app-breadcrumb {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  min-width: 0;
+  font-size: 14px;
+  white-space: nowrap;
+
+  .app-crumb {
+    min-width: 0;
+  }
+
+  /* The chevron is drawn after each crumb but the last, outside the crumb (so it never sits inside a chip). */
+  .app-crumb:not(:last-child)::after {
+    content: '';
+    display: inline-block;
+    flex-shrink: 0;
+    width: 6px;
+    height: 6px;
+    margin: 0 12px 1px 8px;
+    border-top: 1.5px solid #9ca3af;
+    border-right: 1.5px solid #9ca3af;
+    transform: rotate(45deg);
+    vertical-align: middle;
+  }
+
+  a {
+    color: var(--text);
+    text-decoration: none;
+    border-radius: 4px;
+
+    &:hover {
+      color: var(--accent);
+      text-decoration: underline;
+    }
+    &:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+  }
+
+  [aria-current='page'] {
+    overflow: hidden;
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--text-h);
+    text-overflow: ellipsis;
+  }
+}
+
+.app-breadcrumb-section {
+  color: var(--text);
+}
+
+.app-topbar-actions .app-logout {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  margin-left: 4px;
+  white-space: nowrap;
+
+  .nav-icon {
+    width: 16px;
+    height: 16px;
+  }
+}
+
+/* ---- Phones and small tablets -------------------------------------------------------------------------------- */
+@media (max-width: 899.98px) {
+  /* The top bar stays reachable while scrolling a long page. */
+  .app-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding: 8px 16px;
+  }
+
+  #root .page.page-top:not(.home-page) {
+    gap: 16px;
+    padding: 16px 12px 32px;
+  }
+
+  #root .page.page-top:not(.home-page) > .card {
+    padding: 16px;
+  }
+
+  /* Wide tables scroll sideways inside their card instead of stretching the whole page off the screen. */
+  #root .page.page-top .card table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Filter rows and button rows wrap and give each control a full, tappable width. */
+  #root .page.page-top .card :is(select, input:not([type='checkbox'], [type='radio']), textarea) {
+    max-width: 100%;
+    min-height: 40px;
+    box-sizing: border-box;
+  }
+}
+
+@media (max-width: 600px) {
+  .app-breadcrumb .app-crumb:not([aria-current='page']) {
+    display: none; /* on a phone the breadcrumb is just the page name; Back is next to it */
+  }
+
+  .app-back {
+    padding: 0 8px;
+  }
+  .app-back svg + * {
+    display: none;
+  }
+  .app-logout-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .app-topbar-actions .app-logout {
+    padding: 6px 8px;
+  }
+}
+
+/* ---- Req 55/56 transcript, redesigned (TA feedback): filters in one row, then the transcript laid out like the
+   official document: who it belongs to, the year at a glance, one table per season with a Final result badge. ---- */
+.transcript-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 0.8fr);
+  gap: 16px;
+  align-items: start;
+  margin-top: 4px;
+}
+.transcript-filters.transcript-filters-single {
+  grid-template-columns: minmax(0, 320px);
+}
+
+.transcript-search {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+
+  > :first-child {
+    flex: 1;
+    min-width: 0;
+  }
+  > .button {
+    margin-top: 27px; /* lines up with the input under its label */
+  }
+}
+
+.transcript-empty-state {
+  text-align: center;
+  padding: 32px 24px;
+
+  h2 {
+    margin-bottom: 4px;
+  }
+}
+
+.card.card-transcript .transcript-season {
+  margin-top: 24px;
+}
+
+
+@media (max-width: 899.98px) {
+  .transcript-filters,
+  .transcript-filters.transcript-filters-single {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media print {
+  .transcript-controls,
+  .transcript-empty-state {
+    display: none !important;
+  }
+}
+
+/* ---- Audit D: sidebar. Slightly wider, one line per link (full name on hover), collapsible sections. ---------- */
+@media (min-width: 900px) {
+  #root:has(> .app-header) {
+    grid-template-columns: 256px minmax(0, 1fr);
+  }
+  .app-nav .button.button-link {
+    font-size: 14px;
+  }
+  .app-nav-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.app-nav-group-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  margin: 0;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-align: left;
+  text-transform: uppercase;
+  color: #94a3b8;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+
+  svg {
+    flex-shrink: 0;
+    opacity: 0.7;
+    transition: transform 120ms ease;
+  }
+  &[aria-expanded='false'] svg {
+    transform: rotate(-90deg);
+  }
+  &:hover {
+    color: #e2e8f0;
+  }
+  &:focus-visible {
+    outline: 2px solid #93c5fd;
+    outline-offset: 1px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-nav-group-label svg {
+    transition: none;
+  }
+}
+
+/* ---- Audit I: every table in a card reads the same way (teammates' table classes still win where they style). -- */
+:where(.page-top .card) :where(table) {
+  border-collapse: collapse;
+}
+:where(.page-top .card) :where(thead th) {
+  font-size: 13px;
+  font-weight: 600;
+  color: #4b5563;
+  background: var(--surface-muted);
+}
+:where(.page-top .card) :where(tbody tr) {
+  transition: background-color 80ms ease;
+}
+:where(.page-top .card) :where(tbody tr:hover) {
+  background: #f8fafc;
+}
+
+/* ---- Audit E: an empty state explains itself and offers the next step. ---------------------------------------- */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 32px 16px;
+  text-align: center;
+  border: 1px dashed #d1d5db;
+  border-radius: 8px;
+  background: var(--surface-muted);
+
+  .empty-state-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    margin-bottom: 4px;
+    color: var(--accent);
+    background: var(--accent-bg);
+    border-radius: 50%;
+  }
+  h3 {
+    margin: 0;
+    font-size: 15px;
+    color: var(--text-h);
+  }
+  p {
+    max-width: 440px;
+    font-size: 14px;
+  }
+  .empty-state-action {
+    margin-top: 8px;
+  }
+}
+
+/* ---- Audit A: filter bar footer, "More filters" and the removable chips for filters in use. ------------------- */
+.filter-bar-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 4px;
+}
+
+.filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 4px 3px 10px;
+    font-size: 13px;
+    color: #1e3a8a;
+    background: var(--accent-bg);
+    border: 1px solid #bfdbfe;
+    border-radius: 999px;
+  }
+  strong {
+    font-weight: 600;
+  }
+  button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    color: #1e40af;
+    background: transparent;
+    border: 0;
+    border-radius: 50%;
+    cursor: pointer;
+
+    &:hover {
+      background: #dbeafe;
+    }
+    &:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+  }
+}
+
+/* ---- Ctrl+K page finder (command palette) and its top-bar button. ------------------------------------------- */
+.app-topbar-search {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 8px 0 12px;
+  margin-right: 4px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--text);
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--text-h);
+    border-color: #d1d5db;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .app-topbar-search-text {
+    min-width: 110px;
+    text-align: left;
+  }
+}
+
+kbd {
+  display: inline-block;
+  padding: 1px 6px;
+  font-family: var(--sans);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+}
+
+.palette-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 12vh 16px 16px;
+  background: rgba(15, 23, 42, 0.45);
+}
+
+.palette {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 600px;
+  max-height: 70vh;
+  overflow: hidden;
+  text-align: left;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
+}
+
+.palette-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  color: var(--text);
+  border-bottom: 1px solid var(--border);
+
+  input {
+    flex: 1;
+    min-width: 0;
+    padding: 4px 0;
+    font: inherit;
+    font-size: 16px;
+    color: var(--text-h);
+    background: transparent;
+    border: 0;
+    outline: none;
+  }
+}
+
+.palette-results {
+  flex: 1;
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.palette-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+
+  &[aria-selected='true'] {
+    background: var(--accent-bg);
+
+    .palette-icon {
+      color: var(--accent);
+      background: #dbeafe;
+    }
+  }
+}
+
+.palette-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  color: var(--text);
+  background: var(--surface-muted);
+  border-radius: 8px;
+
+  .nav-icon {
+    width: 18px;
+    height: 18px;
+  }
+}
+
+.palette-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.palette-label {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-h);
+}
+.palette-hint {
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.palette-section {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: #9ca3af;
+}
+.palette-none {
+  padding: 24px 12px;
+  text-align: center;
+}
+
+.palette-footer {
+  display: flex;
+  gap: 16px;
+  padding: 8px 16px;
+  font-size: 12px;
+  color: var(--text);
+  background: var(--surface-muted);
+  border-top: 1px solid var(--border);
+
+  kbd {
+    margin-right: 2px;
+  }
+}
+
+@media (max-width: 899.98px) {
+  .app-topbar-search {
+    width: 36px;
+    padding: 0;
+    justify-content: center;
+    background: transparent;
+    border-color: transparent;
+
+    .app-topbar-search-text,
+    kbd {
+      display: none;
+    }
+  }
+  .palette-backdrop {
+    padding-top: 8px;
+  }
+  .palette-section,
+  .palette-footer {
+    display: none;
+  }
 }

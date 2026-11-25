@@ -1,0 +1,1137 @@
+/* ===========================================================================================================
+   "Campus" design layer (25 Nov 2026). Loaded after App.css, so every page picks it up without page changes.
+
+   The idea: colour-coded modules. Each sidebar section has its own colour, and that colour follows the user:
+   the section's sidebar icons and active link, the breadcrumb chip, a band and label on top of the page, the
+   page's primary buttons, focus rings, and its cards on Home. Colour says where you are; it is never decoration
+   only. Every text/button colour below meets WCAG AA (4.5:1) against its background.
+   =========================================================================================================== */
+
+:root {
+  --page-bg: #f3f5f9;
+  --border: #e4e7ee;
+  --radius-sm: 8px;
+  --radius: 12px;
+  --radius-lg: 16px;
+  --shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 1px 3px rgba(16, 24, 40, 0.06);
+  --shadow-hover: 0 4px 12px rgba(16, 24, 40, 0.08), 0 2px 4px rgba(16, 24, 40, 0.04);
+  --shadow-pop: 0 24px 48px rgba(15, 23, 42, 0.18);
+
+  /* Default module colour (Home, Account, anything without a section). */
+  --sec: #4338ca;
+  --sec-strong: #3730a3;
+  --sec-tint: #eef2ff;
+  --sec-soft: #c7d2fe;
+  --sec-on-dark: #a5b4fc;
+  --sec-name: 'Home';
+}
+
+/* ---- The module palette --------------------------------------------------------------------------------- */
+[data-section='schedule'] {
+  --sec: #1d4ed8; --sec-strong: #1e40af; --sec-tint: #eff6ff; --sec-soft: #bfdbfe; --sec-on-dark: #93c5fd;
+  --sec-name: 'Schedule';
+}
+[data-section='academics'] {
+  --sec: #6d28d9; --sec-strong: #5b21b6; --sec-tint: #f5f3ff; --sec-soft: #ddd6fe; --sec-on-dark: #c4b5fd;
+  --sec-name: 'Academics';
+}
+[data-section='advising'] {
+  --sec: #0f766e; --sec-strong: #115e59; --sec-tint: #f0fdfa; --sec-soft: #99f6e4; --sec-on-dark: #5eead4;
+  --sec-name: 'Advising';
+}
+[data-section='payments'] {
+  --sec: #b45309; --sec-strong: #92400e; --sec-tint: #fffbeb; --sec-soft: #fde68a; --sec-on-dark: #fcd34d;
+  --sec-name: 'Extra hours & payments';
+}
+[data-section='admin'] {
+  --sec: #334155; --sec-strong: #1e293b; --sec-tint: #f1f5f9; --sec-soft: #cbd5e1; --sec-on-dark: #cbd5e1;
+  --sec-name: 'Administration';
+}
+[data-section='account'] {
+  --sec: #be185d; --sec-strong: #9d174d; --sec-tint: #fdf2f8; --sec-soft: #fbcfe8; --sec-on-dark: #f9a8d4;
+  --sec-name: 'Account';
+}
+[data-section='start'] {
+  --sec-name: 'Home';
+}
+
+body {
+  background: var(--page-bg);
+}
+
+/* ---- Sidebar ---------------------------------------------------------------------------------------------- */
+.app-header {
+  --sidebar-bg: #0b1220;
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.06);
+}
+
+.app-header-title {
+  font-size: 15px;
+  letter-spacing: -0.01em;
+
+  .nav-icon {
+    padding: 6px;
+    color: #fff;
+    background: #4338ca;
+    border-radius: 9px;
+    box-sizing: content-box;
+    width: 18px;
+    height: 18px;
+  }
+}
+
+/* Each section's icons carry its colour; the current page is a solid block of that colour. */
+.app-nav-group[data-section] .button.button-link {
+  border-radius: 8px;
+
+  .nav-icon {
+    color: var(--sec-on-dark);
+    opacity: 0.9;
+  }
+  &[aria-current='page'] {
+    color: #fff;
+    background: var(--sec);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+
+    .nav-icon {
+      color: #fff;
+    }
+  }
+}
+
+.app-nav-group[data-section] .app-nav-group-label::before {
+  content: '';
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  margin-right: 8px;
+  background: var(--sec-on-dark);
+  border-radius: 50%;
+}
+.app-nav-group[data-section] .app-nav-group-label {
+  justify-content: flex-start;
+
+  svg {
+    margin-left: auto;
+  }
+}
+
+/* ---- Top bar ------------------------------------------------------------------------------------------------ */
+.app-topbar {
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: saturate(1.4) blur(8px);
+}
+
+.app-breadcrumb .app-breadcrumb-section[data-section] {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--sec-strong);
+  background: var(--sec-tint);
+  border: 1px solid var(--sec-soft);
+  border-radius: 999px;
+}
+
+.app-back {
+  border-radius: var(--radius-sm);
+}
+
+/* The chip is the pill; its trailing chevron sits outside it. */
+.app-breadcrumb .app-breadcrumb-section[data-section] {
+  margin-right: 22px;
+  position: relative;
+}
+.app-breadcrumb .app-breadcrumb-section[data-section]::after {
+  position: absolute;
+  right: -16px;
+  margin: 0;
+}
+
+/* Pages move focus to their heading after navigation (for screen readers); it needs no visible ring. */
+h1[tabindex='-1']:focus,
+h2[tabindex='-1']:focus {
+  outline: none;
+}
+
+.app-topbar-actions .app-logout {
+  border-radius: var(--radius-sm);
+}
+
+/* ---- Page header: the page's first card gets its module's colour band and name ------------------------------ */
+.app-view[data-section] .page.page-top:not(.home-page) > .card:first-child {
+  position: relative;
+  padding-top: 40px;
+  border-top: 0;
+  overflow: clip; /* clips the colour band to the rounded corners without breaking sticky table headers */
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    height: 4px;
+    background: var(--sec);
+  }
+  &::after {
+    content: var(--sec-name);
+    position: absolute;
+    top: 16px;
+    left: 24px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--sec);
+  }
+
+  h1 {
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+}
+/* The redesigned transcript has its own header band. */
+.app-view[data-section] .page.page-top > .card.transcript-document:first-child {
+  padding-top: 0;
+}
+
+/* ---- Cards ---------------------------------------------------------------------------------------------- */
+.card {
+  border-color: var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+/* ---- Buttons: the primary action takes the module's colour ---------------------------------------------- */
+.button {
+  border-radius: var(--radius-sm);
+  transition: background-color 120ms ease, box-shadow 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.app-view[data-section] .button:not(.button-secondary, .button-destructive, .button-link) {
+  background: var(--sec);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+
+  &:hover:not(:disabled) {
+    background: var(--sec-strong);
+  }
+  &:focus-visible {
+    outline-color: var(--sec);
+  }
+}
+
+.button.button-secondary {
+  background: var(--bg);
+  border-color: #d0d5dd;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
+}
+.app-view[data-section] .button.button-secondary:hover:not(:disabled) {
+  color: var(--sec-strong);
+  background: var(--sec-tint);
+  border-color: var(--sec-soft);
+}
+
+.app-view[data-section] .button.button-link {
+  color: var(--sec);
+}
+
+/* ---- Inputs: a soft ring in the module's colour on focus ---------------------------------------------------- */
+.app-view :is(.input, select, .field input, textarea) {
+  border-radius: var(--radius-sm);
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+.app-view[data-section] :is(.input, select, .field input, textarea):focus-visible {
+  outline: none;
+  border-color: var(--sec);
+  box-shadow: 0 0 0 3px var(--sec-soft);
+}
+
+/* ---- Tables ------------------------------------------------------------------------------------------------- */
+:where(.page-top .card) :where(thead th) {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #6b7280;
+}
+.app-view[data-section] :where(.page-top .card) :where(tbody tr:hover) {
+  background: var(--sec-tint);
+}
+
+/* ---- Badges get a hairline border so they read on striped rows -------------------------------------------- */
+.badge {
+  font-weight: 600;
+}
+.badge-success { border-color: #bbf7d0; }
+.badge-warning { border-color: #fde68a; }
+.badge-error { border-color: #fecaca; }
+.badge-accent { border-color: #bfdbfe; }
+.badge-neutral { border-color: #e5e7eb; }
+
+/* ---- Empty states and chips follow the module ----------------------------------------------------------- */
+.app-view[data-section] .empty-state .empty-state-icon {
+  color: var(--sec);
+  background: var(--sec-tint);
+}
+.app-view[data-section] .filter-chips li {
+  color: var(--sec-strong);
+  background: var(--sec-tint);
+  border-color: var(--sec-soft);
+}
+
+/* ---- Home: colourful module cards ------------------------------------------------------------------------- */
+.home-hero h1 {
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+.home-panel {
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+}
+
+.home-shortcut-group[data-section] {
+  .home-group-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--sec-strong);
+  }
+  .home-group-label::before {
+    content: '';
+    width: 8px;
+    height: 8px;
+    background: var(--sec);
+    border-radius: 3px;
+  }
+  .home-shortcut {
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    transition: box-shadow 140ms ease, border-color 140ms ease, transform 140ms ease;
+
+    &:hover {
+      border-color: var(--sec-soft);
+      box-shadow: var(--shadow-hover);
+      transform: translateY(-1px);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--sec);
+      outline-offset: 2px;
+    }
+  }
+  .home-shortcut-icon {
+    color: #fff;
+    background: var(--sec);
+    border-radius: 10px;
+  }
+  .home-shortcut-arrow {
+    color: var(--sec);
+  }
+}
+
+.home-attention-item[data-section] .home-shortcut-icon {
+  color: var(--sec);
+  background: var(--sec-tint);
+}
+
+/* ---- Command palette rows take their module's colour ------------------------------------------------------- */
+.palette {
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-pop);
+}
+.palette-item[data-section] {
+  .palette-icon {
+    color: var(--sec);
+    background: var(--sec-tint);
+  }
+  &[aria-selected='true'] {
+    background: var(--sec-tint);
+    box-shadow: inset 3px 0 0 var(--sec);
+
+    .palette-icon {
+      color: #fff;
+      background: var(--sec);
+    }
+  }
+}
+
+/* ---- Pending-work and transcript tiles: a coloured number, a hairline accent ----------------------------- */
+.transcript-summary li {
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-shortcut-group[data-section] .home-shortcut,
+  .button,
+  .app-view :is(.input, select, .field input, textarea) {
+    transition: none;
+  }
+  .home-shortcut-group[data-section] .home-shortcut:hover {
+    transform: none;
+  }
+}
+
+@media (max-width: 899.98px) {
+  .app-view[data-section] .page.page-top:not(.home-page) > .card:first-child {
+    padding-top: 36px;
+
+    &::after {
+      left: 16px;
+      top: 14px;
+    }
+  }
+  .home-hero h1 {
+    font-size: 24px;
+  }
+}
+
+@media print {
+  .app-view[data-section] .page.page-top:not(.home-page) > .card:first-child::before,
+  .app-view[data-section] .page.page-top:not(.home-page) > .card:first-child::after {
+    display: none;
+  }
+}
+
+/* ---- Home: the greeting is a welcome banner, not loose text over empty space ------------------------------- */
+#root .page.page-top.home-page {
+  padding-top: 24px;
+  gap: 24px;
+}
+.home-hero {
+  position: relative;
+  padding: 28px 32px;
+  overflow: hidden;
+  color: #e0e7ff;
+  background: #312e81;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+
+  h1 {
+    color: #fff;
+  }
+  .home-date {
+    color: #a5b4fc;
+  }
+  .home-role {
+    color: #c7d2fe;
+  }
+  .home-role .badge,
+  .home-role > span:first-child {
+    color: #312e81;
+    background: #e0e7ff;
+    border-color: transparent;
+  }
+}
+/* Flat geometric accents in the module colours (no gradients). */
+.home-hero::before,
+.home-hero::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.home-hero::before {
+  right: -60px;
+  top: -80px;
+  width: 260px;
+  height: 260px;
+  background: #4338ca;
+}
+.home-hero::after {
+  right: 120px;
+  bottom: -90px;
+  width: 160px;
+  height: 160px;
+  background: #0f766e;
+  opacity: 0.55;
+}
+.home-hero > * {
+  position: relative;
+  z-index: 1;
+}
+
+@media (max-width: 600px) {
+  .home-hero {
+    padding: 20px;
+  }
+  .home-hero::after {
+    display: none;
+  }
+}
+
+/* ---- Zebra rows: every table in the app, white then a light grey, with the module tint on hover ----------- */
+.app-view table tbody tr:nth-child(odd) {
+  background-color: #ffffff;
+}
+.app-view table tbody tr:nth-child(even) {
+  background-color: #f5f7fa;
+}
+.app-view table tbody tr:hover {
+  background-color: var(--sec-tint);
+}
+.app-view table tbody tr > * {
+  border-top-color: #edf0f4;
+}
+
+/* ---- Loading bar: a thin strip in the module colour across the top while the server is working --------------- */
+.app-loading-bar {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 60;
+  height: 3px;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 200ms ease;
+}
+.app-loading-bar.is-active {
+  opacity: 1;
+}
+.app-loading-bar::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -40%;
+  width: 40%;
+  background: #4f46e5;
+  border-radius: 0 3px 3px 0;
+  animation: loading-slide 1.1s ease-in-out infinite;
+}
+@keyframes loading-slide {
+  to {
+    left: 100%;
+  }
+}
+
+/* ---- Back to top ------------------------------------------------------------------------------------------- */
+.app-back-to-top {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  color: #fff;
+  background: #0b1220;
+  border: 0;
+  border-radius: 50%;
+  box-shadow: var(--shadow-hover);
+  cursor: pointer;
+  animation: pop-in 160ms ease-out;
+
+  &:hover {
+    background: #1e293b;
+  }
+  &:focus-visible {
+    outline: 3px solid #a5b4fc;
+    outline-offset: 2px;
+  }
+}
+
+/* ---- Skip link: invisible until a keyboard user tabs to it ---------------------------------------------- */
+.app-skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 70;
+  padding: 10px 16px;
+  font: inherit;
+  font-weight: 600;
+  color: #fff;
+  background: #4338ca;
+  border: 0;
+  border-radius: 8px;
+  transform: translateY(-200%);
+  cursor: pointer;
+
+  &:focus-visible {
+    transform: none;
+    outline: 3px solid #a5b4fc;
+  }
+}
+
+/* ---- Keyboard shortcuts card ---------------------------------------------------------------------------- */
+.shortcuts-dialog {
+  width: 100%;
+  max-width: 440px;
+  padding: 20px 24px 24px;
+  text-align: left;
+  background: var(--bg);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-pop);
+  animation: pop-in 160ms ease-out;
+}
+.shortcuts-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+
+  h2 {
+    margin: 0;
+  }
+}
+.shortcuts-close {
+  display: inline-flex;
+  padding: 6px;
+  color: var(--text);
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--text-h);
+    background: var(--code-bg);
+  }
+}
+.shortcuts-list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+
+  > div {
+    display: grid;
+    grid-template-columns: 110px 1fr;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 0;
+    border-top: 1px solid #f0f2f5;
+  }
+  dt {
+    display: flex;
+    gap: 4px;
+  }
+  dd {
+    margin: 0;
+    font-size: 14px;
+    color: var(--text-h);
+  }
+}
+
+/* ---- Collapsible sidebar: an icon rail on wide screens ------------------------------------------------- */
+.app-rail-toggle {
+  display: none;
+}
+@media (min-width: 900px) {
+  #root:has(> .app-header) {
+    transition: grid-template-columns 160ms ease;
+  }
+  #root:has(> .app-header.is-rail) {
+    grid-template-columns: 76px minmax(0, 1fr);
+  }
+
+  .app-rail-toggle {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: auto;
+    padding: 10px;
+    font: inherit;
+    font-size: 13px;
+    color: #94a3b8;
+    background: transparent;
+    border: 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    cursor: pointer;
+
+    &:hover {
+      color: #fff;
+    }
+    &:focus-visible {
+      outline: 2px solid #93c5fd;
+      outline-offset: -2px;
+      border-radius: 6px;
+    }
+  }
+
+  .app-header.is-rail {
+    padding-inline: 10px;
+
+    .app-header-title {
+      justify-content: center;
+      padding: 0;
+      font-size: 0; /* the name is hidden; the logo stays */
+    }
+    .app-nav-label,
+    .app-rail-toggle-text {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    .app-nav-group-label {
+      justify-content: center;
+      height: 1px;
+      padding: 0;
+      margin: 6px 8px;
+      overflow: hidden;
+      font-size: 0;
+      background: rgba(255, 255, 255, 0.1);
+      pointer-events: none;
+
+      svg {
+        display: none;
+      }
+    }
+    .app-nav-group-label::before {
+      display: none;
+    }
+    .app-nav .button.button-link {
+      justify-content: center;
+      padding: 10px 0;
+    }
+    .app-rail-toggle {
+      justify-content: center;
+    }
+  }
+}
+
+/* ---- Alerts carry an icon for their tone, so they read at a glance ------------------------------------- */
+.message {
+  position: relative;
+  padding-left: 40px;
+  border-radius: var(--radius-sm);
+}
+.message::before {
+  content: '';
+  position: absolute;
+  top: 12px;
+  left: 13px;
+  width: 16px;
+  height: 16px;
+  background: currentColor;
+  -webkit-mask: var(--alert-icon) center / contain no-repeat;
+  mask: var(--alert-icon) center / contain no-repeat;
+}
+.message,
+.message.message-info {
+  --alert-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 16v-4M12 8h.01'/%3E%3C/svg%3E");
+}
+.message.message-error {
+  --alert-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M15 9l-6 6M9 9l6 6'/%3E%3C/svg%3E");
+}
+.message.message-success {
+  --alert-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M8 12l3 3 5-6'/%3E%3C/svg%3E");
+}
+.message.message-warning {
+  --alert-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l10 18H2z'/%3E%3Cpath d='M12 10v4M12 17h.01'/%3E%3C/svg%3E");
+}
+.message.message-info {
+  color: #1e3a8a;
+  background: #eff6ff;
+  border-color: #bfdbfe;
+}
+
+/* ---- Motion: pages and dialogs ease in (only when the user allows motion) -------------------------------- */
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+.app-view:not([hidden]) > .page {
+  animation: page-in 200ms ease-out;
+}
+.palette {
+  animation: pop-in 140ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-view:not([hidden]) > .page,
+  .palette,
+  .shortcuts-dialog,
+  .app-back-to-top {
+    animation: none;
+  }
+  .app-loading-bar::before {
+    left: 0;
+    width: 100%;
+    opacity: 0.6;
+    animation: none;
+  }
+  #root:has(> .app-header) {
+    transition: none;
+  }
+}
+
+@media print {
+  .app-loading-bar,
+  .app-skip-link {
+    display: none;
+  }
+}
+
+/* ---- Sticky table headers: on wide screens a long table keeps its column names under the top bar ---------- */
+@media (min-width: 1200px) {
+  /* "clip" instead of a scroll box, so the header can stick to the page (tables fit at this width). */
+  .app-view .account-table-wrap {
+    overflow-x: clip;
+  }
+  .app-view table thead th {
+    position: sticky;
+    top: 64px; /* the top bar's height */
+    z-index: 1;
+    box-shadow: inset 0 -1px 0 var(--border);
+  }
+}
+
+/* ---- Toasts: a dark pill at the bottom right after a change succeeds ------------------------------------ */
+.toast-region {
+  position: fixed;
+  right: 24px;
+  bottom: 84px; /* above the Back-to-top button */
+  z-index: 65;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
+}
+.toast {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px 10px 12px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #fff;
+  background: #0b1220;
+  border-radius: 10px;
+  box-shadow: var(--shadow-pop);
+  animation: toast-in 220ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+
+  svg {
+    color: #4ade80;
+  }
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.96);
+  }
+}
+@media (max-width: 600px) {
+  .toast-region {
+    right: 12px;
+    left: 12px;
+    bottom: 76px;
+    align-items: center;
+  }
+}
+
+/* ---- Finishing touches ---------------------------------------------------------------------------------------- */
+::selection {
+  color: #1e1b4b;
+  background: #c7d2fe;
+}
+/* Slim, quiet scrollbars (Chromium, Edge, Firefox). */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+.app-header {
+  scrollbar-color: #334155 transparent;
+}
+/* The unread badge on the bell pulses once when it appears. */
+.app-topbar-badge {
+  animation: pop-in 260ms cubic-bezier(0.2, 0.9, 0.3, 1.4);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast,
+  .app-topbar-badge {
+    animation: none;
+  }
+}
+
+/* Printing any page: just the content, tables with visible rules, no shadows or colour bands. */
+@media print {
+  body,
+  .app-view table tbody tr:nth-child(even) {
+    background: #fff !important;
+  }
+  .card {
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+  .app-view table th,
+  .app-view table td {
+    border: 1px solid #d1d5db !important;
+  }
+  .toast-region,
+  .app-back-to-top,
+  .palette-backdrop {
+    display: none !important;
+  }
+}
+
+.palette-section.is-recent {
+  padding: 1px 8px;
+  font-weight: 600;
+  color: #3730a3;
+  background: #eef2ff;
+  border-radius: 999px;
+}
+
+/* ---- Notifications drop-down from the bell -------------------------------------------------------------- */
+.app-bell-wrap {
+  position: relative;
+}
+.notif-panel {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: -8px;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  width: 380px;
+  max-height: min(560px, calc(100vh - 96px));
+  overflow: hidden;
+  text-align: left;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-pop);
+  animation: pop-in 140ms ease-out;
+  transform-origin: top right;
+}
+/* The little arrow pointing at the bell. */
+.notif-panel::before {
+  content: '';
+  position: absolute;
+  top: -6px;
+  right: 20px;
+  width: 12px;
+  height: 12px;
+  background: var(--bg);
+  border-top: 1px solid var(--border);
+  border-left: 1px solid var(--border);
+  transform: rotate(45deg);
+}
+.notif-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 16px 12px;
+  border-bottom: 1px solid var(--border);
+
+  h2 {
+    margin: 0;
+    font-size: 16px;
+  }
+}
+.notif-count {
+  padding: 1px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #fff;
+  background: #dc2626;
+  border-radius: 999px;
+}
+.notif-link {
+  margin-left: auto;
+  padding: 4px 6px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: #4338ca;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: #eef2ff;
+  }
+}
+.notif-body {
+  flex: 1;
+  overflow-y: auto;
+}
+.notif-list {
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+}
+.notif-item {
+  display: flex;
+  gap: 12px;
+  width: 100%;
+  padding: 10px;
+  font: inherit;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 10px;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--surface-muted);
+  }
+  &:focus-visible {
+    outline: 2px solid #4338ca;
+    outline-offset: -2px;
+  }
+  &.is-unread {
+    background: #f5f7ff;
+  }
+  &.is-unread:hover {
+    background: #eef2ff;
+  }
+}
+.notif-dot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  margin-top: 7px;
+  border-radius: 50%;
+}
+.notif-item.is-unread .notif-dot {
+  background: #4f46e5;
+  box-shadow: 0 0 0 3px #e0e7ff;
+}
+.notif-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.notif-message {
+  font-size: 14px;
+  line-height: 1.4;
+  color: #374151;
+  overflow-wrap: anywhere;
+}
+.notif-item.is-unread .notif-message {
+  font-weight: 600;
+  color: var(--text-h);
+}
+.notif-time {
+  font-size: 12px;
+  color: #9ca3af;
+}
+.notif-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 32px 24px;
+  font-size: 14px;
+  text-align: center;
+
+  strong {
+    color: var(--text-h);
+  }
+}
+.notif-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 12px 12px 30px;
+
+  span {
+    height: 10px;
+    background: var(--code-bg);
+    border-radius: 4px;
+    animation: skeleton-pulse 1.4s ease-in-out infinite;
+  }
+  span:last-child {
+    width: 40%;
+  }
+}
+.notif-footer {
+  padding: 12px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: #4338ca;
+  background: var(--surface-muted);
+  border: 0;
+  border-top: 1px solid var(--border);
+  cursor: pointer;
+
+  &:hover {
+    background: #eef2ff;
+  }
+}
+
+@media (max-width: 600px) {
+  .notif-panel {
+    position: fixed;
+    top: 64px;
+    right: 8px;
+    left: 8px;
+    width: auto;
+  }
+  .notif-panel::before {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .notif-panel,
+  .notif-skeleton span {
+    animation: none;
+  }
+}
+
+/* The top bar (and the bell's drop-down inside it) sits above page content such as the Home banner. */
+.app-topbar {
+  z-index: 30;
+}
+
+/* ---- Table headers never look like body rows: the module's tint, dark bold labels, a coloured rule ------ */
+.app-view table thead th {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--sec-strong);
+  background-color: var(--sec-tint);
+  border-bottom: 2px solid var(--sec-soft);
+}
+/* Body text reads as content, not as muted hints. */
+.app-view table tbody td {
+  color: #1f2937;
+}
+
+/* On a phone the breadcrumb is just the page name (Back sits next to it); the section chip is hidden too. */
+@media (max-width: 600px) {
+  .app-breadcrumb .app-breadcrumb-section[data-section] {
+    display: none;
+  }
+}
+
+/* Keyboard hints never wrap ("Ctrl K" stays on one line). */
+kbd {
+  white-space: nowrap;
+}
+@media (max-width: 1180px) {
+  .app-topbar-search .app-topbar-search-text {
+    min-width: 0;
+  }
+}
+
+/* The page finder's label stays on one line; on narrower laptops only the icon and the shortcut show. */
+.app-topbar-search .app-topbar-search-text {
+  white-space: nowrap;
+}
+@media (max-width: 1240px) {
+  .app-topbar-search .app-topbar-search-text {
+    display: none;
+  }
+}

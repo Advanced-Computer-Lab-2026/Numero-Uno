@@ -1,0 +1,521 @@
+/* Req 54 academic history (records page and the Advisor's student details).
+   Colour by meaning, kept the same everywhere on the page:
+     hero (credit hours) = the Academics violet, completed = green, current = blue, remaining = amber.
+   All text colours meet WCAG AA on their backgrounds. */
+
+.academic-history {
+  --done: #047857;
+  --done-strong: #065f46;
+  --done-tint: #ecfdf5;
+  --done-line: #a7f3d0;
+  --now: #1d4ed8;
+  --now-strong: #1e40af;
+  --now-tint: #eff6ff;
+  --now-line: #bfdbfe;
+  --todo: #b45309;
+  --todo-strong: #92400e;
+  --todo-tint: #fffbeb;
+  --todo-line: #fde68a;
+
+  margin-top: 28px;
+  padding-top: 24px;
+  border-top: 1px solid var(--border);
+
+  > h2 {
+    margin-bottom: 16px;
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+}
+
+/* ---- Summary: one hero card, three coloured cards ----------------------------------------------------------- */
+.academic-history .history-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin: 0 0 8px;
+}
+
+.history-stat {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 18px 18px 16px;
+  overflow: clip;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
+
+  dt {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #374151;
+  }
+  dd {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+  }
+}
+/* A coloured bar along the top of each card. */
+.history-stat::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 4px;
+  background: var(--stat-line, transparent);
+}
+
+.history-stat-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  color: var(--stat-color);
+  background: var(--stat-tint);
+  border-radius: 10px;
+}
+.history-stat-value {
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: var(--stat-color);
+  font-variant-numeric: tabular-nums;
+}
+.history-stat-unit {
+  margin-top: 2px;
+  font-size: 13px;
+  color: #6b7280;
+}
+
+.history-stat.tone-completed {
+  --stat-color: var(--done);
+  --stat-tint: var(--done-tint);
+  --stat-line: #10b981;
+}
+.history-stat.tone-current {
+  --stat-color: var(--now);
+  --stat-tint: var(--now-tint);
+  --stat-line: #3b82f6;
+}
+.history-stat.tone-remaining {
+  --stat-color: var(--todo);
+  --stat-tint: var(--todo-tint);
+  --stat-line: #f59e0b;
+}
+
+/* The most important number: a solid Academics-violet card with the degree progress bar. */
+.history-stat.history-stat-hero {
+  color: #ede9fe;
+  background: #5b21b6;
+  border-color: #5b21b6;
+  box-shadow: 0 8px 20px rgba(91, 33, 182, 0.25);
+
+  dt {
+    color: #ede9fe;
+  }
+  .history-stat-icon {
+    color: #fff;
+    background: rgba(255, 255, 255, 0.16);
+  }
+  .history-stat-value {
+    font-size: 44px;
+    color: #fff;
+  }
+  .history-stat-unit {
+    color: #ddd6fe;
+  }
+}
+/* Flat decorative circle (no gradient), in keeping with the Home banner. */
+.history-stat.history-stat-hero::after {
+  content: '';
+  position: absolute;
+  top: -50px;
+  right: -40px;
+  width: 150px;
+  height: 150px;
+  background: #6d28d9;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.history-stat-hero > * {
+  position: relative;
+  z-index: 1;
+}
+
+.history-progress {
+  gap: 6px;
+}
+.history-progress-label {
+  font-size: 13px;
+  color: #ddd6fe;
+
+  strong {
+    color: #fff;
+  }
+}
+.history-progress-track {
+  display: block;
+  height: 8px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+}
+.history-progress-fill {
+  display: block;
+  height: 100%;
+  background: #fde68a;
+  border-radius: 999px;
+}
+
+/* ---- Course groups: a coloured heading and a framed table ------------------------------------------------ */
+.history-group {
+  margin-top: 28px;
+}
+.history-group.tone-completed {
+  --group-color: var(--done);
+  --group-strong: var(--done-strong);
+  --group-tint: var(--done-tint);
+  --group-line: var(--done-line);
+}
+.history-group.tone-current {
+  --group-color: var(--now);
+  --group-strong: var(--now-strong);
+  --group-tint: var(--now-tint);
+  --group-line: var(--now-line);
+}
+.history-group.tone-remaining {
+  --group-color: var(--todo);
+  --group-strong: var(--todo-strong);
+  --group-tint: var(--todo-tint);
+  --group-line: var(--todo-line);
+}
+
+.history-group-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+
+  h3 {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--text-h);
+  }
+}
+.history-group-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  color: #fff;
+  background: var(--group-color);
+  border-radius: 8px;
+}
+.history-group .history-count {
+  margin-left: 4px;
+  padding: 1px 9px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--group-strong);
+  background: var(--group-tint);
+  border: 1px solid var(--group-line);
+  border-radius: 999px;
+}
+
+.history-empty {
+  padding: 20px;
+  font-size: 14px;
+  text-align: center;
+  background: var(--surface-muted);
+  border: 1px dashed #d1d5db;
+  border-radius: 12px;
+}
+
+.history-table-card {
+  overflow: clip;
+  background: var(--bg);
+  border: 1px solid #dfe3ea;
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
+}
+
+/* The header row is clearly not a body row: the group's tint, dark bold labels and a coloured rule under it. */
+.app-view .history-table-card table.history-table {
+  min-width: 720px;
+  margin: 0;
+
+  thead th {
+    padding: 12px 16px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--group-strong);
+    background: var(--group-tint);
+    border-top: 0;
+    border-bottom: 2px solid var(--group-line);
+    box-shadow: none;
+  }
+
+  tbody td {
+    padding: 13px 16px;
+    font-size: 14px;
+    color: #1f2937;
+    vertical-align: middle;
+    border-top: 1px solid #eef0f4;
+  }
+  tbody tr:first-child td {
+    border-top: 0;
+  }
+  tbody tr:nth-child(odd) {
+    background-color: #ffffff;
+  }
+  tbody tr:nth-child(even) {
+    background-color: #f8fafc;
+  }
+  tbody tr:hover {
+    background-color: var(--group-tint);
+  }
+
+  .num {
+    text-align: center;
+  }
+}
+
+.history-code {
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 600;
+  color: #111827;
+}
+.history-name {
+  min-width: 200px;
+  font-weight: 500;
+  color: #111827;
+}
+.history-muted {
+  color: #6b7280;
+}
+
+.history-hours {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 26px;
+  padding: 0 8px;
+  font-weight: 700;
+  color: #374151;
+  background: #f1f5f9;
+  border-radius: 7px;
+  font-variant-numeric: tabular-nums;
+}
+
+.history-grade {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  height: 26px;
+  padding: 0 8px;
+  font-size: 13px;
+  font-weight: 700;
+  border: 1px solid transparent;
+  border-radius: 7px;
+}
+.grade-a { color: #065f46; background: #d1fae5; border-color: #a7f3d0; }
+.grade-b { color: #1e40af; background: #dbeafe; border-color: #bfdbfe; }
+.grade-c { color: #92400e; background: #fef3c7; border-color: #fde68a; }
+.grade-d { color: #9a3412; background: #ffedd5; border-color: #fed7aa; }
+.grade-f { color: #991b1b; background: #fee2e2; border-color: #fecaca; }
+.grade-none { color: #374151; background: #f3f4f6; }
+
+.history-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.history-chip {
+  padding: 2px 8px;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: #4c1d95;
+  background: #f5f3ff;
+  border: 1px solid #ddd6fe;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.history-season {
+  padding: 2px 9px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.season-winter { color: #1e40af; background: #dbeafe; }
+.season-spring { color: #065f46; background: #d1fae5; }
+.season-summer { color: #92400e; background: #fef3c7; }
+
+.history-more {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  background: var(--surface-muted);
+  border-top: 1px solid #eef0f4;
+}
+.history-more-note {
+  font-size: 13px;
+  color: #6b7280;
+}
+
+/* ---- Phones and small tablets ---------------------------------------------------------------------------- */
+@media (max-width: 1100px) {
+  .academic-history .history-summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .history-stat.history-stat-hero {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 600px) {
+  .academic-history .history-summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .history-stat-value {
+    font-size: 30px;
+  }
+  .history-stat.history-stat-hero .history-stat-value {
+    font-size: 38px;
+  }
+  .history-more {
+    flex-direction: column;
+    align-items: stretch;
+    text-align: center;
+  }
+}
+
+@media print {
+  .history-stat.history-stat-hero {
+    color: #111827;
+    background: #fff;
+    border-color: #d1d5db;
+    box-shadow: none;
+  }
+  .history-stat.history-stat-hero::after {
+    display: none;
+  }
+}
+
+/* ---- Records page: the student's profile header and key facts ------------------------------------------- */
+.records-profile {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 18px;
+
+  h2 {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+  }
+  p {
+    margin-top: 2px;
+    font-size: 14px;
+    color: #6b7280;
+    overflow-wrap: anywhere;
+  }
+}
+.records-profile-text {
+  flex: 1;
+  min-width: 0;
+}
+.records-avatar {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  font-size: 19px;
+  font-weight: 700;
+  color: #fff;
+  background: #6d28d9;
+  border-radius: 16px;
+  box-shadow: 0 6px 14px rgba(109, 40, 217, 0.3);
+}
+.records-standing {
+  flex-shrink: 0;
+  padding: 5px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  border: 1px solid transparent;
+  border-radius: 999px;
+}
+.standing-good { color: #065f46; background: #d1fae5; border-color: #a7f3d0; }
+.standing-warn { color: #92400e; background: #fef3c7; border-color: #fde68a; }
+.standing-bad { color: #991b1b; background: #fee2e2; border-color: #fecaca; }
+.standing-neutral { color: #374151; background: #f3f4f6; border-color: #e5e7eb; }
+
+.records-facts {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+
+  > div {
+    padding: 12px 14px;
+    background: var(--surface-muted);
+    border: 1px solid #eef0f4;
+    border-radius: 10px;
+  }
+  dt {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #6b7280;
+  }
+  dd {
+    margin: 4px 0 0;
+    font-size: 15px;
+    font-weight: 600;
+    color: #111827;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 900px) {
+  .records-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .records-profile {
+    flex-wrap: wrap;
+  }
+  .records-standing {
+    margin-left: 72px;
+  }
+}
+
+/* Column headings stay on one line (the table scrolls sideways on narrow screens instead). */
+.app-view .history-table-card table.history-table thead th {
+  white-space: nowrap;
+}

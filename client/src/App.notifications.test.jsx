@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
@@ -22,7 +22,13 @@ function mockFetch(...responses) {
 }
 
 const inMain = () => within(screen.getByRole('main'))
-const openNotifications = () => userEvent.click(screen.getByRole('button', { name: 'Notifications' }))
+// The bell now opens a drop-down (NotificationsPanel); the full Notifications page is opened by its address, as
+// "View all notifications" in the drop-down does.
+const openNotifications = () =>
+  act(async () => {
+    window.location.hash = '/notifications'
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  })
 
 afterEach(() => vi.unstubAllGlobals())
 
