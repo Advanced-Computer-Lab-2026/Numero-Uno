@@ -312,7 +312,9 @@ function App() {
     <>
       <AppHeader user={session.user} token={session.token} onNotificationsChanged={refreshUnread} currentPage={page} unreadCount={unreadCount} onNavigate={navigate} onLogout={handleLogout}
         canGoBack={canGoBack} onBack={goBack} />
-      {mountedViews.map((entry) => (
+      {/* The page showing comes first in the document, so where two pages share an element id (a label's htmlFor,
+          aria-labelledby) the id resolves to the visible page, never to the hidden one kept for Back. */}
+      {[...mountedViews].sort((a, b) => Number(b.key === current.key) - Number(a.key === current.key)).map((entry) => (
         <div key={entry.key} className="app-view" hidden={entry.key !== current.key} data-page={entry.page}
           data-section={pageSection(entry.key === current.key ? page : entry.page)}>
           {renderPage(entry.key === current.key ? page : entry.page)}

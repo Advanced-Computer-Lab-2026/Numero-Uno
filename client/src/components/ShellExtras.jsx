@@ -113,9 +113,12 @@ function ShellExtras({ onNavigate, onBack }) {
   useEffect(() => {
     let pendingG = 0
     const onKeyDown = (event) => {
+      // With no app page to go back to, Alt+Left is left to the browser (its normal Back).
       if (event.altKey && event.key === 'ArrowLeft') {
-        event.preventDefault()
-        onBack?.()
+        if (onBack) {
+          event.preventDefault()
+          onBack()
+        }
         return
       }
       if (event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target)) return

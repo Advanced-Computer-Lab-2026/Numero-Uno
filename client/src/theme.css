@@ -777,12 +777,9 @@ h2[tabindex='-1']:focus {
   }
 }
 
-/* ---- Sticky table headers: on wide screens a long table keeps its column names under the top bar ---------- */
+/* ---- Sticky table headers: a long table that is not in its own scroll box keeps its column names under the
+   top bar. Tables in a scroll box (.account-table-wrap) keep scrolling sideways instead, so nothing is cut off. */
 @media (min-width: 1200px) {
-  /* "clip" instead of a scroll box, so the header can stick to the page (tables fit at this width). */
-  .app-view .account-table-wrap {
-    overflow-x: clip;
-  }
   .app-view table thead th {
     position: sticky;
     top: 64px; /* the top bar's height */
@@ -1134,4 +1131,11 @@ kbd {
   .app-topbar-search .app-topbar-search-text {
     display: none;
   }
+}
+
+/* Rows that mark something (the chosen slot in the slot picker) keep their highlight over the zebra stripes. */
+.app-view table tbody tr.draft-slot-chosen,
+.app-view table tbody tr.draft-slot-chosen:hover {
+  background-color: var(--accent-bg);
+  box-shadow: inset 3px 0 0 var(--accent);
 }
