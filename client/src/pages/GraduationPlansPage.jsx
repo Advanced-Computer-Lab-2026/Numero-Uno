@@ -19,8 +19,9 @@ import { assignmentFromPlan } from '../utils/graduationPlanRules'
 import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
 import SelectField from '../components/ui/SelectField'
+import { formatDateTime } from '../utils/formatDate'
 
-const formatTime = (value) => (value ? new Date(value).toLocaleString() : '—')
+const formatTime = (value) => (value ? formatDateTime(value) : '—')
 
 // Req 103 (Advisor): pick one of my assigned advising students and plan their remaining courses over the next
 // Winter, Spring and Summer terms. Req 106: plans are saved as private drafts, which may still be unfinished.

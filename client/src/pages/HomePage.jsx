@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getHomeStatus, getTodaysClasses } from '../api/homeStatusApi'
 import NavIcon from '../components/NavIcon'
-import { NAV_GROUPS, homeShortcuts, pageLabel } from '../components/navItems'
+import { NAV_GROUPS, homeShortcuts, pageLabel, pageSection } from '../components/navItems'
 import Badge from '../components/ui/Badge'
 import { isStudentRole, roleLabel } from '../utils/roles'
 
@@ -124,7 +124,7 @@ function HomePage({ user, token, unreadCount, onNavigate }) {
             <ul className="home-attention-list">
               {attention.map(({ page, text }) => (
                 <li key={page}>
-                  <button type="button" className="home-attention-item" onClick={() => onNavigate(page)}>
+                  <button type="button" className="home-attention-item" data-section={pageSection(page)} onClick={() => onNavigate(page)}>
                     <span className="home-shortcut-icon" aria-hidden="true"><NavIcon name={page} /></span>
                     <span className="home-attention-text">
                       <strong>{text}</strong>
@@ -153,7 +153,7 @@ function HomePage({ user, token, unreadCount, onNavigate }) {
             {groups.map(({ id, label, cards }) => (
               // Each section spans its label's row and one row per card, sharing the rows of the sections beside
               // it (CSS subgrid), so cards side by side are the same height.
-              <div key={id} className="home-shortcut-group" role="group" aria-labelledby={`home-group-${id}`}
+              <div key={id} className="home-shortcut-group" data-section={id} role="group" aria-labelledby={`home-group-${id}`}
                 style={{ '--rows': cards.length + 1 }}>
                 <h3 id={`home-group-${id}`} className="home-group-label">{label}</h3>
                 <ul className="home-shortcut-list">

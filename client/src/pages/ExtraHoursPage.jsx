@@ -8,9 +8,10 @@ import Card from '../components/ui/Card'
 import FormField from '../components/ui/FormField'
 import SelectField from '../components/ui/SelectField'
 import './ExtraHoursPage.css'
+import { formatDateTime } from '../utils/formatDate'
 
 const money = (n) => `EGP ${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2 })}`
-const date = (value) => new Date(value).toLocaleString()
+const date = (value) => formatDateTime(value)
 const initialFilters = { studentId: '', advisor: '', decision: '', settlementOption: '', settlementStatus: '' }
 export default function ExtraHoursPage({ user, token, onSessionExpired }) {
   const [data, setData] = useState(null)

@@ -6,10 +6,11 @@ import Badge from './ui/Badge'
 import Button from './ui/Button'
 import FormField from './ui/FormField'
 import SelectField from './ui/SelectField'
+import { formatDateTime } from '../utils/formatDate'
 
 const EMPTY_FILTERS = { search: '', status: '', advisor: '', submittedFrom: '', submittedTo: '' }
 
-const formatTime = (value) => (value ? new Date(value).toLocaleString() : '—')
+const formatTime = (value) => (value ? formatDateTime(value) : '—')
 
 // Req 110: submitted graduation plans and their statuses. The server decides which: an Advisor's own, or every
 // submitted plan for a Coordinator. Private drafts never appear here.

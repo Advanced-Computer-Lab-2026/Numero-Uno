@@ -3,8 +3,9 @@ import { disconnectCalendar, getCalendarStatus, startGoogleConnection, syncCalen
 import Alert from '../components/ui/Alert'
 import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
+import { formatDateTime } from '../utils/formatDate'
 
-const formatTime = (value) => (value ? new Date(value).toLocaleString() : 'Never')
+const formatTime = (value) => (value ? formatDateTime(value) : 'Never')
 
 // Only ever leave the app for Google's own sign-in page over HTTPS, whatever the response contains.
 function googleSignInUrl(value) {

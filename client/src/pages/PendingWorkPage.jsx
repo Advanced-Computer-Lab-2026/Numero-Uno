@@ -13,6 +13,7 @@ import {
 import Alert from '../components/ui/Alert'
 import Badge from '../components/ui/Badge'
 import Button from '../components/ui/Button'
+import EmptyState from '../components/ui/EmptyState'
 import Card from '../components/ui/Card'
 import FormField from '../components/ui/FormField'
 import SelectField from '../components/ui/SelectField'
@@ -190,6 +191,8 @@ function PendingWorkPage({ token, onSessionExpired }) {
               </div>
             </dl>
 
+            <StatusChart students={students} />
+
             <p className="pw-count" role="status">
               {filtersActive
                 ? `${shown.length} of ${students.length} students match.`
@@ -197,11 +200,14 @@ function PendingWorkPage({ token, onSessionExpired }) {
             </p>
 
             {shown.length === 0 ? (
-              <Alert tone="info">
-                {students.length === 0
-                  ? 'There are no active students yet.'
-                  : 'No students match. Change or clear the filters to see more.'}
-              </Alert>
+              students.length === 0 ? (
+                <EmptyState title="No students yet">There are no active students yet.</EmptyState>
+              ) : (
+                <EmptyState icon="search" title="No matching students"
+                  action={<Button variant="secondary" size="sm" onClick={clearFilters}>Clear filters</Button>}>
+                  No students match. Change or clear the filters to see more.
+                </EmptyState>
+              )
             ) : groupBy === 'requestType' ? (
               <RequestGroups students={shown} />
             ) : (
@@ -211,6 +217,38 @@ function PendingWorkPage({ token, onSessionExpired }) {
         )}
       </Card>
     </main>
+  )
+}
+
+// Where every student stands, at a glance: one bar split by workflow status, coloured by what the status means
+// (green done, amber waiting, red a problem, blue in progress, grey not started), with the counts in a legend.
+const TONE_ORDER = ['success', 'accent', 'warning', 'error', 'neutral']
+function StatusChart({ students }) {
+  if (students.length === 0) return null
+  const counts = new Map()
+  for (const student of students) counts.set(student.workflowStatus, (counts.get(student.workflowStatus) ?? 0) + 1)
+  const rows = [...counts.entries()]
+    .map(([status, count]) => ({ status, count, tone: statusTone(status) }))
+    .sort((a, b) => TONE_ORDER.indexOf(a.tone) - TONE_ORDER.indexOf(b.tone) || b.count - a.count)
+  return (
+    <figure className="pw-chart">
+      <figcaption>Workflow status of all {students.length} students</figcaption>
+      <div className="pw-chart-bar" role="img"
+        aria-label={rows.map((row) => `${row.status}: ${row.count}`).join(', ')}>
+        {rows.map((row) => (
+          <span key={row.status} className={`pw-chart-seg tone-${row.tone}`}
+            style={{ flexGrow: row.count }} title={`${row.status}: ${row.count}`} />
+        ))}
+      </div>
+      <ul className="pw-chart-legend" aria-hidden="true">
+        {rows.map((row) => (
+          <li key={row.status}>
+            <span className={`pw-chart-dot tone-${row.tone}`} />
+            {row.status} <strong>{row.count}</strong>
+          </li>
+        ))}
+      </ul>
+    </figure>
   )
 }
 

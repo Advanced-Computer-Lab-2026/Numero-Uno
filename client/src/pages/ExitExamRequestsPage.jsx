@@ -3,14 +3,16 @@ import { decideExitExamRequest, getAllExitExamRequests } from '../api/exitExamAp
 import Alert from '../components/ui/Alert'
 import Badge from '../components/ui/Badge'
 import Button from '../components/ui/Button'
+import EmptyState from '../components/ui/EmptyState'
 import Card from '../components/ui/Card'
 import SelectField from '../components/ui/SelectField'
 import { EXIT_EXAM_STATUS, exitExamStatus } from '../utils/exitExamStatus'
+import { formatDateTime } from '../utils/formatDate'
 
 const NOTE_MAX = 1000
 const STATUS_OPTIONS = Object.entries(EXIT_EXAM_STATUS).map(([value, { label }]) => ({ value, label }))
 
-const formatTime = (value) => (value ? new Date(value).toLocaleString() : '—')
+const formatTime = (value) => (value ? formatDateTime(value) : '—')
 const studentText = (student) => `${student.fullName ?? '—'} (${student.studentId ?? 'no ID'})`
 const courseText = (course) => (course ? `${course.code} – ${course.name}` : '—')
 
@@ -144,7 +146,14 @@ function ExitExamRequestsPage({ token, onSessionExpired }) {
         )}
 
         {data.status === 'loaded' && data.requests.length === 0 && (
-          <p>{status === 'pending' ? 'No exit-exam requests are waiting for a decision.' : 'No exit-exam requests match.'}</p>
+          status === 'pending' ? (
+            <EmptyState icon="check" title="All caught up"
+              action={<Button variant="secondary" size="sm" onClick={() => setStatus('')}>Show all requests</Button>}>
+              No exit-exam requests are waiting for a decision.
+            </EmptyState>
+          ) : (
+            <EmptyState icon="search" title="Nothing here">No exit-exam requests match.</EmptyState>
+          )
         )}
 
         {data.status === 'loaded' && data.requests.length > 0 && (

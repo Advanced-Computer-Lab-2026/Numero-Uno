@@ -1,5 +1,6 @@
 import { planStatus } from '../utils/graduationPlanDisplay'
 import Badge from './ui/Badge'
+import { formatDateTime } from '../utils/formatDate'
 
 // A graduation plan, read-only: who it is for and by, then each term with its courses and credit hours.
 function GraduationPlanView({ plan }) {
@@ -64,7 +65,7 @@ function GraduationPlanView({ plan }) {
                 </Badge>{' '}
                 <span>{review.note}</span>
                 <span className="details-meta">
-                  {review.decidedBy?.fullName ?? 'Coordinator'} · {new Date(review.decidedAt).toLocaleString()}
+                  {review.decidedBy?.fullName ?? 'Coordinator'} · {formatDateTime(review.decidedAt)}
                 </span>
               </li>
             ))}

@@ -6,6 +6,7 @@ import { roleLabel } from '../utils/roles'
 import Alert from './ui/Alert'
 import Badge from './ui/Badge'
 import Button from './ui/Button'
+import EmptyState from './ui/EmptyState'
 import FormField from './ui/FormField'
 import SelectField from './ui/SelectField'
 import Skeleton from './ui/Skeleton'
@@ -185,7 +186,8 @@ function ScheduleActivityHistory({ token, studentId, filterable = false, onSessi
           )}
 
           {state.status === 'loaded' && state.entries.length === 0 && (
-            <Alert tone="info">
+            <EmptyState icon={filtersActive ? 'search' : 'inbox'} title={filtersActive ? 'No matching activity' : 'No activity yet'}
+              action={filtersActive ? <Button variant="secondary" size="sm" onClick={clearAll}>Clear filters</Button> : null}>
               {filtersActive
                 ? filters.search
                   ? `No entries match "${filters.search}"${filters.action || filters.from || filters.to ? ' with these filters' : ''}. Search looks in the student ID and the staff member's name and GUC email.`
@@ -193,7 +195,7 @@ function ScheduleActivityHistory({ token, studentId, filterable = false, onSessi
                 : studentId
                   ? "No schedule activity has been recorded for this student yet. An entry is added automatically each time the student's schedule is processed or reopened."
                   : 'No schedule activity has been recorded yet. An entry is added automatically each time an advising schedule is processed or reopened.'}
-            </Alert>
+            </EmptyState>
           )}
 
           {state.status === 'loaded' && state.entries.length > 0 && (

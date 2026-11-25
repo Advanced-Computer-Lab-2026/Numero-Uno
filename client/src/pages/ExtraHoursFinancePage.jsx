@@ -8,6 +8,7 @@ import Card from '../components/ui/Card'
 import FormField from '../components/ui/FormField'
 import SelectField from '../components/ui/SelectField'
 import './ExtraHoursPage.css'
+import { formatDateTime } from '../utils/formatDate'
 
 // Req 98-102 (Coordinator and Administrator): extra-hours financial records.
 //   Req 98  the list: student, request, amount, settlement option, reference, date and status
@@ -18,7 +19,7 @@ import './ExtraHoursPage.css'
 
 const money = (n) => `EGP ${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2 })}`
 const day = (value) => (value ? new Date(value).toLocaleDateString(undefined, { dateStyle: 'medium' }) : '—')
-const when = (value) => new Date(value).toLocaleString()
+const when = (value) => formatDateTime(value)
 const STATUS_TONE = { Paid: 'success', Outstanding: 'warning', Refunded: 'neutral', Cancelled: 'neutral' }
 const NO_FILTERS = { search: '', settlementOption: '', status: '', from: '', to: '' }
 const MAX_SEARCH_LENGTH = 100

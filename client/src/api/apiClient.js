@@ -1,3 +1,6 @@
+import { networkActivity } from '../utils/networkActivity'
+import { toast } from '../utils/toast'
+
 const BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:5000/api'
 
 // An error whose message is already safe and friendly to show to the user.
@@ -11,7 +14,26 @@ export class ApiError extends Error {
 
 // Calls the API and unwraps the { success, data | error } envelope.
 // Resolves with `data`; rejects with an ApiError carrying a readable message.
-export async function request(path, { method = 'GET', body, token } = {}) {
+export async function request(path, options = {}) {
+  // Counted while in flight, so the loading bar at the top of the app shows something is happening.
+  networkActivity.begin()
+  try {
+    const data = await send(path, options)
+    confirmChange(path, options.method)
+    return data
+  } finally {
+    networkActivity.end()
+  }
+}
+
+// A short "Saved" toast after a change succeeds (not after reads, signing in or out, or marking notifications read).
+const CHANGE_MESSAGES = { POST: 'Done', PUT: 'Changes saved', PATCH: 'Changes saved', DELETE: 'Deleted' }
+function confirmChange(path, method = 'GET') {
+  const message = CHANGE_MESSAGES[method]
+  if (message && !path.startsWith('/auth') && !path.startsWith('/notifications')) toast.show(message)
+}
+
+async function send(path, { method = 'GET', body, token } = {}) {
   let response
   try {
     response = await fetch(`${BASE_URL}${path}`, {

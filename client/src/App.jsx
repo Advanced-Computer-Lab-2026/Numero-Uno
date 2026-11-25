@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { getUnreadCount } from './api/homeStatusApi'
 import { useSession } from './auth/useSession'
 import AppHeader from './components/AppHeader'
-import { canOpenPage, pageLabel } from './components/navItems'
+import { canOpenPage, pageLabel, pageSection } from './components/navItems'
 import AccountManagementPage from './pages/AccountManagementPage'
 import AdvisingStudentsPage from './pages/AdvisingStudentsPage'
 import AdvisorAssignmentsPage from './pages/AdvisorAssignmentsPage'
@@ -37,6 +37,7 @@ import AdvisingScheduleDraftPage from './pages/AdvisingScheduleDraftPage'
 import SchedulingPreferencesPage from './pages/SchedulingPreferencesPage'
 import MandatoryCourseRemovalRequestsPage from './pages/MandatoryCourseRemovalRequestsPage'
 import './App.css'
+import './theme.css'
 
 // The auth gate: signed-out users only ever get the login page, signed-in users get the header
 // (with its links and Log out) around whichever page is showing. Pages are switched with plain state
@@ -49,48 +50,103 @@ const APP_NAME = 'University Scheduling System'
 const readCalendarReturn = () => new URLSearchParams(window.location.search).get('calendar')
 const readHashPage = () => decodeURIComponent(window.location.hash.replace(/^#\/?/, '')) || 'home'
 
+// How many pages Back can walk through, and how many of them stay mounted (the one showing plus the one before it).
+const MAX_HISTORY = 30
+const KEEP_MOUNTED = 2
+let viewKeySeed = 0
+const nextViewKey = () => {
+  viewKeySeed += 1
+  return viewKeySeed
+}
+
 function App() {
   const { session, signIn, signOut } = useSession()
   // What the login screen shows above the form after being sent back to it: { tone, message } or null.
   const [loginNotice, setLoginNotice] = useState(null)
   const [calendarReturn] = useState(readCalendarReturn)
-  const [requestedPage, setRequestedPage] = useState(() => (readCalendarReturn() ? 'calendar-sync' : readHashPage()))
+  // The pages visited in this tab, oldest first: { page, key }. The last entry is showing. Back pops it, so the
+  // previous page comes back; the most recent pages stay mounted (hidden) meanwhile, so Back returns to them exactly
+  // as they were left: typed searches, chosen filters, an opened record and the scroll position.
+  const [stack, setStack] = useState(() => [
+    { page: readCalendarReturn() ? 'calendar-sync' : readHashPage(), key: nextViewKey() },
+  ])
+  const current = stack[stack.length - 1]
+  const requestedPage = current.page
   // An unknown page, or one this role can't open (an old bookmark, another user's link), shows Home.
   const page = session && canOpenPage(requestedPage, session.user.role) ? requestedPage : 'home'
+  const canGoBack = stack.length > 1
+  // Scroll position of each page left behind, put back when Back returns to it.
+  const scrollOf = useRef(new Map())
 
   // Drop the outcome from the address bar, so a reload or a later visit does not show it again.
   useEffect(() => {
     if (calendarReturn) window.history.replaceState(null, '', `${window.location.pathname}#/calendar-sync`)
   }, [calendarReturn])
 
-  // Back and Forward (and links typed into the address bar) change the hash.
+  // Opening a page puts it on top of the stack, as a fresh copy (so it shows current data).
+  const open = useCallback((next) => {
+    setStack((prev) => {
+      const top = prev[prev.length - 1]
+      if (top.page === next) return prev
+      scrollOf.current.set(top.key, window.scrollY || document.documentElement.scrollTop)
+      return [...prev, { page: next, key: nextViewKey() }].slice(-MAX_HISTORY)
+    })
+  }, [])
+
+  // Back and Forward (the browser's, the app's Back button, or a link typed into the address bar) change the hash.
+  // Arriving at the page just below the top is a Back: that page returns as it was left. Anything else is opened.
   useEffect(() => {
-    const sync = () => setRequestedPage(readHashPage())
+    const sync = () => {
+      const next = readHashPage()
+      setStack((prev) => {
+        if (prev[prev.length - 1].page === next) return prev
+        if (prev.length > 1 && prev[prev.length - 2].page === next) return prev.slice(0, -1)
+        scrollOf.current.set(prev[prev.length - 1].key, window.scrollY || document.documentElement.scrollTop)
+        return [...prev, { page: next, key: nextViewKey() }].slice(-MAX_HISTORY)
+      })
+    }
     window.addEventListener('hashchange', sync)
     return () => window.removeEventListener('hashchange', sync)
   }, [])
 
   const navigate = useCallback((next) => {
-    setRequestedPage(next)
+    open(next)
     if (readHashPage() !== next) window.location.hash = `/${next}`
-  }, [])
+  }, [open])
 
-  // A new page starts at the top (the sidebar stays put, so the old scroll position would carry over) and names
-  // the browser tab.
+  // The app's Back button: the same as the browser's, so the address bar and history stay in step.
+  const goBack = useCallback(() => {
+    if (stack.length > 1) window.history.back()
+  }, [stack.length])
+
+  // A newly opened page starts at the top (the sidebar stays put, so the old scroll position would carry over); a
+  // page returned to with Back gets its own position back. The browser tab is named after the page.
   useEffect(() => {
     if (!session) {
       document.title = APP_NAME
       return
     }
-    document.documentElement.scrollTop = 0
-    document.body.scrollTop = 0
+    const y = scrollOf.current.get(current.key) ?? 0
+    scrollOf.current.delete(current.key)
+    window.scrollTo?.(0, y)
     const label = pageLabel(page)
     document.title = label && page !== 'home' ? `${label} · ${APP_NAME}` : APP_NAME
-  }, [page, session])
+  }, [page, session, current.key])
+
+  // Only the page showing and the one Back would return to stay mounted. A page opened again from the menu is a
+  // fresh copy, so an older hidden copy of it is dropped.
+  const mountedViews = []
+  for (let i = stack.length - 1; i >= 0 && mountedViews.length < KEEP_MOUNTED; i -= 1) {
+    if (!mountedViews.some((entry) => entry.page === stack[i].page)) mountedViews.push(stack[i])
+  }
+  mountedViews.reverse()
 
   // The bell's unread count (also listed on Home). Checked again on every page change, so it drops after the
   // Notifications page marks things read. null while the first check is running.
   const [unreadCount, setUnreadCount] = useState(null)
+  // Bumped when the bell's panel marks notifications read, so the count is checked again straight away.
+  const [unreadCheck, setUnreadCheck] = useState(0)
+  const refreshUnread = useCallback(() => setUnreadCheck((n) => n + 1), [])
   const token = session?.token
   useEffect(() => {
     if (!token) return undefined
@@ -100,7 +156,7 @@ function App() {
       () => { if (!cancelled) setUnreadCount(0) },
     )
     return () => { cancelled = true }
-  }, [token, page])
+  }, [token, page, unreadCheck])
 
   const handleLoggedIn = (newSession) => {
     setLoginNotice(null)
@@ -112,7 +168,9 @@ function App() {
     setLoginNotice({ tone: 'success', message: 'You have been logged out.' })
     // The next person to sign in on this browser starts at Home. (An expired session keeps the page, so signing
     // back in returns to it.)
-    navigate('home')
+    // Back history belongs to this person's visit, so it is cleared too.
+    if (readHashPage() !== 'home') window.location.hash = '/home'
+    setStack([{ page: 'home', key: nextViewKey() }])
     await signOut()
   }
 
@@ -126,126 +184,142 @@ function App() {
     [signOut],
   )
 
+  // Every page this role may open, by name. Wrapped in a function so the previous page can stay mounted (hidden) and
+  // come back exactly as it was left when the user presses Back.
+  const renderPage = (p) => (
+    <>
+      {p === 'profile' && (
+        <ProfilePage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {p === 'notifications' && (
+        <NotificationsPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} onNavigate={navigate} />
+      )}
+      {/* Req 16 & 18: only administrators get these header links; the server rejects anyone else too. */}
+      {p === 'advising-drafts' && ['advisor', 'coordinator'].includes(session.user.role) && (
+        <AdvisingDraftsPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} onNavigate={navigate} />
+      )}
+      {p === 'terms' && session.user.role === 'administrator' && (
+        <TermsPage token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {p === 'courses' && session.user.role === 'administrator' && (
+        <CoursesPage token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {p === 'course-offerings' && session.user.role === 'administrator' && (
+        <CourseOfferingsPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {p === 'account-management' && session.user.role === 'administrator' && (
+        <AccountManagementPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {p === 'advisor-management' && session.user.role === 'coordinator' && (
+        <AdvisorManagementPage token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {p === 'advisor-assignments' && session.user.role === 'coordinator' && (
+        <AdvisorAssignmentsPage token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {/* Req 6-9 */}
+      {p === 'students' && ['coordinator', 'administrator'].includes(session.user.role) && (
+        <StudentsDirectoryPage token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {/* Req 28-30 */}
+      {p === 'schedule-templates' && session.user.role === 'coordinator' && (
+        <ScheduleTemplatesPage token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {/* Req 31-34, 49 */}
+      {p === 'my-schedule' && ['normal_student', 'advising_student'].includes(session.user.role) && (
+        <MySchedulePage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {/* Req 35-39 */}
+      {p === 'swap-requests' && session.user.role === 'normal_student' && (
+        <SwapRequestsPage token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {/* Req 40-45 */}
+      {p === 'slot-change-requests' && session.user.role === 'advising_student' && (
+        <SlotChangeRequestsPage token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {p === 'slot-change-requests' && ['advisor', 'coordinator'].includes(session.user.role) && (
+        <StaffSlotChangeRequestsPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {/* Req 50-53 */}
+      {p === 'advising-students' && ['advisor', 'coordinator', 'administrator'].includes(session.user.role) && (
+        <AdvisingStudentsPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {p === 'mandatory-course-removals' && session.user.role === 'coordinator' && (
+        <MandatoryCourseRemovalRequestsPage token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {/* Req 55 */}
+      {p === 'transcript' && ['advising_student', 'advisor', 'coordinator'].includes(session.user.role) && (
+        <TranscriptPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {/* Req 54, 58, 61 */}
+      {p === 'academic-records' && ['advising_student', 'advisor', 'coordinator'].includes(session.user.role) && (
+        <AcademicRecordsPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {p === 'advising-schedule-draft' && ['advisor', 'coordinator'].includes(session.user.role) && (
+        <AdvisingScheduleDraftPage token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {/* Req 57 */}
+      {p === 'scheduling-preferences' && session.user.role === 'advising_student' && (
+        <SchedulingPreferencesPage token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {/* Req 89 */}
+      {p === 'wallet' && session.user.role === 'advising_student' && (
+        <WalletPage token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {/* Req 123-126 */}
+      {p === 'schedule-activity' && ['coordinator', 'administrator'].includes(session.user.role) && (
+        <ScheduleActivityPage token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {/* Req 122 */}
+      {p === 'pending-work' && session.user.role === 'coordinator' && (
+        <PendingWorkPage token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {/* Req 109 */}
+      {p === 'exit-exam-requests' && session.user.role === 'coordinator' && (
+        <ExitExamRequestsPage token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {/* Req 103-107, 110 */}
+      {p === 'graduation-plans' && ['advisor', 'coordinator'].includes(session.user.role) && (
+        <GraduationPlansPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {/* Req 114 */}
+      {p === 'my-graduation-plan' && session.user.role === 'advising_student' && (
+        <MyGraduationPlanPage token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {/* Req 115 */}
+      {p === 'my-exit-exam' && session.user.role === 'advising_student' && (
+        <MyExitExamPage token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {/* Req 116 */}
+      {p === 'calendar-sync' && ['normal_student', 'advising_student'].includes(session.user.role) && (
+        <CalendarSyncPage token={session.token} onSessionExpired={handleSessionExpired} returnStatus={calendarReturn} />
+      )}
+      {p === 'home' && (
+        <HomePage user={session.user} token={session.token} unreadCount={unreadCount} onNavigate={navigate} />
+      )}
+      {p === 'extra-hours' && ['advisor', 'coordinator', 'advising_student'].includes(session.user.role) && (
+        <ExtraHoursPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {/* Req 98-102 */}
+      {p === 'extra-hours-finance' && ['coordinator', 'administrator'].includes(session.user.role) && (
+        <ExtraHoursFinancePage token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+    </>
+  )
+
   if (!session) return <LoginPage onLoggedIn={handleLoggedIn} initialNotice={loginNotice} />
 
   return (
     <>
-      <AppHeader user={session.user} currentPage={page} unreadCount={unreadCount} onNavigate={navigate} onLogout={handleLogout} />
-      {page === 'profile' && (
-        <ProfilePage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
-      )}
-      {page === 'notifications' && (
-        <NotificationsPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} onNavigate={navigate} />
-      )}
-      {/* Req 16 & 18: only administrators get these header links; the server rejects anyone else too. */}
-      {page === 'advising-drafts' && ['advisor', 'coordinator'].includes(session.user.role) && (
-        <AdvisingDraftsPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} onNavigate={navigate} />
-      )}
-      {page === 'terms' && session.user.role === 'administrator' && (
-        <TermsPage token={session.token} onSessionExpired={handleSessionExpired} />
-      )}
-      {page === 'courses' && session.user.role === 'administrator' && (
-        <CoursesPage token={session.token} onSessionExpired={handleSessionExpired} />
-      )}
-      {page === 'course-offerings' && session.user.role === 'administrator' && (
-        <CourseOfferingsPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
-      )}
-      {page === 'account-management' && session.user.role === 'administrator' && (
-        <AccountManagementPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
-      )}
-      {page === 'advisor-management' && session.user.role === 'coordinator' && (
-        <AdvisorManagementPage token={session.token} onSessionExpired={handleSessionExpired} />
-      )}
-      {page === 'advisor-assignments' && session.user.role === 'coordinator' && (
-        <AdvisorAssignmentsPage token={session.token} onSessionExpired={handleSessionExpired} />
-      )}
-      {/* Req 6-9 */}
-      {page === 'students' && ['coordinator', 'administrator'].includes(session.user.role) && (
-        <StudentsDirectoryPage token={session.token} onSessionExpired={handleSessionExpired} />
-      )}
-      {/* Req 28-30 */}
-      {page === 'schedule-templates' && session.user.role === 'coordinator' && (
-        <ScheduleTemplatesPage token={session.token} onSessionExpired={handleSessionExpired} />
-      )}
-      {/* Req 31-34, 49 */}
-      {page === 'my-schedule' && ['normal_student', 'advising_student'].includes(session.user.role) && (
-        <MySchedulePage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
-      )}
-      {/* Req 35-39 */}
-      {page === 'swap-requests' && session.user.role === 'normal_student' && (
-        <SwapRequestsPage token={session.token} onSessionExpired={handleSessionExpired} />
-      )}
-      {/* Req 40-45 */}
-      {page === 'slot-change-requests' && session.user.role === 'advising_student' && (
-        <SlotChangeRequestsPage token={session.token} onSessionExpired={handleSessionExpired} />
-      )}
-      {page === 'slot-change-requests' && ['advisor', 'coordinator'].includes(session.user.role) && (
-        <StaffSlotChangeRequestsPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
-      )}
-      {/* Req 50-53 */}
-      {page === 'advising-students' && ['advisor', 'coordinator', 'administrator'].includes(session.user.role) && (
-        <AdvisingStudentsPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
-      )}
-      {page === 'mandatory-course-removals' && session.user.role === 'coordinator' && (
-        <MandatoryCourseRemovalRequestsPage token={session.token} onSessionExpired={handleSessionExpired} />
-      )}
-      {/* Req 55 */}
-      {page === 'transcript' && ['advising_student', 'advisor', 'coordinator'].includes(session.user.role) && (
-        <TranscriptPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
-      )}
-      {/* Req 54, 58, 61 */}
-      {page === 'academic-records' && ['advising_student', 'advisor', 'coordinator'].includes(session.user.role) && (
-        <AcademicRecordsPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
-      )}
-      {page === 'advising-schedule-draft' && ['advisor', 'coordinator'].includes(session.user.role) && (
-        <AdvisingScheduleDraftPage token={session.token} onSessionExpired={handleSessionExpired} />
-      )}
-      {/* Req 57 */}
-      {page === 'scheduling-preferences' && session.user.role === 'advising_student' && (
-        <SchedulingPreferencesPage token={session.token} onSessionExpired={handleSessionExpired} />
-      )}
-      {/* Req 89 */}
-      {page === 'wallet' && session.user.role === 'advising_student' && (
-        <WalletPage token={session.token} onSessionExpired={handleSessionExpired} />
-      )}
-      {/* Req 123-126 */}
-      {page === 'schedule-activity' && ['coordinator', 'administrator'].includes(session.user.role) && (
-        <ScheduleActivityPage token={session.token} onSessionExpired={handleSessionExpired} />
-      )}
-      {/* Req 122 */}
-      {page === 'pending-work' && session.user.role === 'coordinator' && (
-        <PendingWorkPage token={session.token} onSessionExpired={handleSessionExpired} />
-      )}
-      {/* Req 109 */}
-      {page === 'exit-exam-requests' && session.user.role === 'coordinator' && (
-        <ExitExamRequestsPage token={session.token} onSessionExpired={handleSessionExpired} />
-      )}
-      {/* Req 103-107, 110 */}
-      {page === 'graduation-plans' && ['advisor', 'coordinator'].includes(session.user.role) && (
-        <GraduationPlansPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
-      )}
-      {/* Req 114 */}
-      {page === 'my-graduation-plan' && session.user.role === 'advising_student' && (
-        <MyGraduationPlanPage token={session.token} onSessionExpired={handleSessionExpired} />
-      )}
-      {/* Req 115 */}
-      {page === 'my-exit-exam' && session.user.role === 'advising_student' && (
-        <MyExitExamPage token={session.token} onSessionExpired={handleSessionExpired} />
-      )}
-      {/* Req 116 */}
-      {page === 'calendar-sync' && ['normal_student', 'advising_student'].includes(session.user.role) && (
-        <CalendarSyncPage token={session.token} onSessionExpired={handleSessionExpired} returnStatus={calendarReturn} />
-      )}
-      {page === 'home' && (
-        <HomePage user={session.user} token={session.token} unreadCount={unreadCount} onNavigate={navigate} />
-      )}
-      {page === 'extra-hours' && ['advisor', 'coordinator', 'advising_student'].includes(session.user.role) && (
-        <ExtraHoursPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
-      )}
-      {/* Req 98-102 */}
-      {page === 'extra-hours-finance' && ['coordinator', 'administrator'].includes(session.user.role) && (
-        <ExtraHoursFinancePage token={session.token} onSessionExpired={handleSessionExpired} />
-      )}
+      <AppHeader user={session.user} token={session.token} onNotificationsChanged={refreshUnread} currentPage={page} unreadCount={unreadCount} onNavigate={navigate} onLogout={handleLogout}
+        canGoBack={canGoBack} onBack={goBack} />
+      {/* The page showing comes first in the document, so where two pages share an element id (a label's htmlFor,
+          aria-labelledby) the id resolves to the visible page, never to the hidden one kept for Back. */}
+      {[...mountedViews].sort((a, b) => Number(b.key === current.key) - Number(a.key === current.key)).map((entry) => (
+        <div key={entry.key} className="app-view" hidden={entry.key !== current.key} data-page={entry.page}
+          data-section={pageSection(entry.key === current.key ? page : entry.page)}>
+          {renderPage(entry.key === current.key ? page : entry.page)}
+        </div>
+      ))}
     </>
   )
 }

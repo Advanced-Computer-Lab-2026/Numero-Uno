@@ -8,6 +8,7 @@ import SelectField from '../components/ui/SelectField'
 import ScheduleActivityHistory from '../components/ScheduleActivityHistory'
 import StudentWeeklySchedule from '../components/StudentWeeklySchedule'
 import { roleLabel } from '../utils/roles'
+import { formatDateTime } from '../utils/formatDate'
 
 const EMPTY_FILTERS = {
   search: '',
@@ -28,13 +29,28 @@ const ACCOUNT_STATUSES = [
 ]
 
 const toOptions = (values) => values.map((value) => ({ value, label: value }))
+
+// The less-used filters sit behind "More filters" (UI notes: frequent filters first, the rest in a panel).
+const MORE_FILTERS = ['major', 'currentSemester', 'academicStanding', 'blockingStep']
+const FILTER_LABELS = {
+  search: 'Search',
+  role: 'Student type',
+  advisor: 'Advisor',
+  major: 'Major',
+  currentSemester: 'Semester',
+  academicStanding: 'Standing',
+  scheduleStatus: 'Workflow status',
+  blockingStep: 'Blocking step',
+  isActive: 'Account',
+}
 const show = (value) => value ?? '—'
-const formatTime = (value) => (value ? new Date(value).toLocaleString() : '—')
+const formatTime = (value) => (value ? formatDateTime(value) : '—')
 
 // Req 6-9 (Coordinator, Administrator): every GUC student with their scheduling workflow status. Search by
 // student ID, name or email, combine any filters, and open a student to see all their details.
 function StudentsDirectoryPage({ token, onSessionExpired }) {
   const [filters, setFilters] = useState(EMPTY_FILTERS)
+  const [moreOpen, setMoreOpen] = useState(false)
   // The filters last sent to the server; typing in the search box does not reload until submitted.
   const [applied, setApplied] = useState(EMPTY_FILTERS)
   const [state, setState] = useState({ status: 'loading' })
@@ -171,6 +187,17 @@ function StudentsDirectoryPage({ token, onSessionExpired }) {
   }
 
   const filtersActive = Object.values(filters).some((value) => value.trim())
+  // "More filters" stays open while one of its filters is in use, so an active filter is never hidden.
+  const showMore = moreOpen || MORE_FILTERS.some((name) => filters[name])
+  // One removable chip per filter in use, in words ("Advisor: Dr. Nadia Farouk").
+  const chipValue = (name, value) => {
+    if (name === 'role') return roleLabel(value)
+    if (name === 'advisor') return options?.advisors?.find((advisor) => advisor.id === value)?.fullName ?? value
+    if (name === 'isActive') return value === 'true' ? 'Active' : 'Inactive'
+    if (name === 'currentSemester') return `Semester ${value}`
+    return value
+  }
+  const chips = Object.entries(applied).filter(([, value]) => value && value.trim())
 
   return (
     <main className="page page-top">
@@ -212,44 +239,12 @@ function StudentsDirectoryPage({ token, onSessionExpired }) {
             placeholder="All advisors"
           />
           <SelectField
-            id="directory-major"
-            label="Major"
-            value={filters.major}
-            onChange={setFilter('major')}
-            options={toOptions(options?.majors ?? [])}
-            placeholder="All majors"
-          />
-          <SelectField
-            id="directory-semester"
-            label="Current semester"
-            value={filters.currentSemester}
-            onChange={setFilter('currentSemester')}
-            options={SEMESTERS}
-            placeholder="All semesters"
-          />
-          <SelectField
-            id="directory-standing"
-            label="Academic standing"
-            value={filters.academicStanding}
-            onChange={setFilter('academicStanding')}
-            options={toOptions(options?.academicStandings ?? [])}
-            placeholder="All standings"
-          />
-          <SelectField
             id="directory-status"
             label="Workflow status"
             value={filters.scheduleStatus}
             onChange={setFilter('scheduleStatus')}
             options={toOptions(options?.scheduleStatuses ?? [])}
             placeholder="All statuses"
-          />
-          <SelectField
-            id="directory-blocking"
-            label="Blocking step"
-            value={filters.blockingStep}
-            onChange={setFilter('blockingStep')}
-            options={toOptions(options?.blockingSteps ?? [])}
-            placeholder="All steps"
           />
           <SelectField
             id="directory-account"
@@ -259,13 +254,68 @@ function StudentsDirectoryPage({ token, onSessionExpired }) {
             options={ACCOUNT_STATUSES}
             placeholder="All accounts"
           />
+          {showMore && (
+            <>
+              <SelectField
+              id="directory-major"
+              label="Major"
+              value={filters.major}
+              onChange={setFilter('major')}
+              options={toOptions(options?.majors ?? [])}
+              placeholder="All majors"
+            />
+            <SelectField
+              id="directory-semester"
+              label="Current semester"
+              value={filters.currentSemester}
+              onChange={setFilter('currentSemester')}
+              options={SEMESTERS}
+              placeholder="All semesters"
+            />
+            <SelectField
+              id="directory-standing"
+              label="Academic standing"
+              value={filters.academicStanding}
+              onChange={setFilter('academicStanding')}
+              options={toOptions(options?.academicStandings ?? [])}
+              placeholder="All standings"
+            />
+            <SelectField
+              id="directory-blocking"
+              label="Blocking step"
+              value={filters.blockingStep}
+              onChange={setFilter('blockingStep')}
+              options={toOptions(options?.blockingSteps ?? [])}
+              placeholder="All steps"
+            />
+            </>
+          )}
         </div>
-
-        {filtersActive && (
-          <Button variant="link" onClick={() => apply(EMPTY_FILTERS)}>
-            Clear search and filters
+        <div className="filter-bar-footer">
+          <Button variant="link" className="filter-more-toggle" aria-expanded={showMore}
+            onClick={() => setMoreOpen((open) => !open)} disabled={MORE_FILTERS.some((name) => filters[name])}>
+            {showMore ? 'Fewer filters' : `More filters (${MORE_FILTERS.length})`}
           </Button>
-        )}
+          {chips.length > 0 && (
+            <ul className="filter-chips" aria-label="Filters in use">
+              {chips.map(([name, value]) => (
+                <li key={name}>
+                  <span>{FILTER_LABELS[name]}: <strong>{chipValue(name, value)}</strong></span>
+                  <button type="button" aria-label={`Remove filter ${FILTER_LABELS[name]}`}
+                    onClick={() => apply({ ...applied, [name]: '' })}>
+                    <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor"
+                      strokeWidth="2.2" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {filtersActive && (
+            <Button variant="link" onClick={() => apply(EMPTY_FILTERS)}>
+              Clear search and filters
+            </Button>
+          )}
+        </div>
 
         {state.status === 'loading' && <p>Loading students...</p>}
         {state.status === 'error' && (

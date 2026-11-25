@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getAcademicHistory, getMandatoryCourses, getTranscriptStudents } from '../api/advisingStudentApi'
 import { createMandatoryCourseRemovalRequest } from '../api/mandatoryCourseRemovalApi'
+import { initials } from '../utils/initials'
 import AcademicHistory from '../components/AcademicHistory'
 import StudentPreferences from '../components/StudentPreferences'
 import Alert from '../components/ui/Alert'
@@ -69,6 +70,14 @@ function MandatoryCandidates({ courses }) {
 
 // Req 54, 58 and 61: an advising student's academic history, plus (for Advisors and Coordinators) the failed
 // and unattended courses that are mandatory-course candidates and the student's scheduling preferences. Advising Students see only their own.
+// The standing chip's colour: probation red, a warning amber, good standing green.
+const standingTone = (standing) => {
+  if (/probation/i.test(standing)) return 'bad'
+  if (/warning/i.test(standing)) return 'warn'
+  if (/good/i.test(standing)) return 'good'
+  return 'neutral'
+}
+
 function AcademicRecordsPage({ user, token, onSessionExpired }) {
   const isAdvisingStudent = user?.role === 'advising_student'
   const isStaff = ['advisor', 'coordinator'].includes(user?.role)
@@ -212,8 +221,21 @@ function AcademicRecordsPage({ user, token, onSessionExpired }) {
 
       {student && (
         <Card wide className="card-records">
-          <h2>{student.fullName}</h2>
-          <dl className="advising-details">
+          <header className="records-profile">
+            <span className="records-avatar" aria-hidden="true">{initials(student.fullName)}</span>
+            <div className="records-profile-text">
+              <h2>{student.fullName}</h2>
+              <p>
+                {[student.studentId, student.email].filter(Boolean).join(' · ')}
+              </p>
+            </div>
+            {student.academicStanding && (
+              <span className={`records-standing standing-${standingTone(student.academicStanding)}`}>
+                {student.academicStanding}
+              </span>
+            )}
+          </header>
+          <dl className="records-facts">
             {[
               ['Student ID', student.studentId],
               ['Advisor', student.advisor?.fullName ?? 'Unassigned'],

@@ -1,0 +1,323 @@
+/* Req 55/56 academic transcript, in the same visual language as the academic records page
+   (components/AcademicHistory.css provides the profile, stat cards, grade badges and framed tables).
+   Season colours: Winter blue, Spring green, Summer amber. */
+
+/* ---- The transcript document: a violet banner, then the body ------------------------------------------- */
+#root .page.page-top:not(.home-page) > .card.transcript-document {
+  padding: 0;
+  overflow: clip;
+  border-color: #e4e1f5;
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.06), 0 12px 32px rgba(76, 29, 149, 0.08);
+}
+
+.tx-banner {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+  padding: 26px 28px;
+  overflow: clip;
+  color: #ede9fe;
+  background: #4c1d95;
+
+  > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  h2 {
+    margin: 4px 0 2px;
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: #fff;
+  }
+}
+/* Flat decorative circles (no gradients), like the Home banner. */
+.tx-banner::before,
+.tx-banner::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.tx-banner::before {
+  top: -90px;
+  right: 120px;
+  width: 220px;
+  height: 220px;
+  background: #5b21b6;
+}
+.tx-banner::after {
+  right: -50px;
+  bottom: -110px;
+  width: 200px;
+  height: 200px;
+  background: #6d28d9;
+}
+
+.tx-kicker {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #c4b5fd;
+}
+.tx-banner-sub {
+  font-size: 14px;
+  color: #ddd6fe;
+}
+
+.tx-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.tx-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 16px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+
+  &:focus-visible {
+    outline: 3px solid #fde68a;
+    outline-offset: 2px;
+  }
+  &:disabled {
+    cursor: progress;
+    opacity: 0.85;
+  }
+}
+.tx-btn-ghost {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.16);
+  }
+}
+.tx-btn-solid {
+  color: #4c1d95;
+  background: #fff;
+  border: 1px solid #fff;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+
+  &:hover:not(:disabled) {
+    background: #f5f3ff;
+  }
+}
+
+.tx-body {
+  padding: 24px 28px 28px;
+
+  .records-profile {
+    margin-bottom: 16px;
+  }
+}
+.tx-student-name {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--text-h);
+}
+.records-facts.tx-facts {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+/* The summary sits right under the facts. */
+.academic-history .history-summary,
+.history-summary.tx-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin: 22px 0 8px;
+}
+.history-summary.tx-summary {
+  --done: #047857;
+  --done-tint: #ecfdf5;
+  --now: #1d4ed8;
+  --now-tint: #eff6ff;
+}
+.history-stat.tone-failed {
+  --stat-color: #b91c1c;
+  --stat-tint: #fef2f2;
+  --stat-line: #ef4444;
+}
+.history-stat.tone-clear {
+  --stat-color: #374151;
+  --stat-tint: #f3f4f6;
+  --stat-line: #d1d5db;
+}
+.tx-summary .history-stat.tone-completed {
+  --stat-color: var(--done);
+  --stat-tint: var(--done-tint);
+  --stat-line: #10b981;
+}
+.tx-summary .history-stat.tone-current {
+  --stat-color: var(--now);
+  --stat-tint: var(--now-tint);
+  --stat-line: #3b82f6;
+}
+
+.tx-none {
+  margin-top: 20px;
+}
+
+/* ---- Season sections ---------------------------------------------------------------------------------------- */
+.history-group.tone-winter {
+  --group-color: #1d4ed8;
+  --group-strong: #1e40af;
+  --group-tint: #eff6ff;
+  --group-line: #bfdbfe;
+}
+.history-group.tone-spring {
+  --group-color: #047857;
+  --group-strong: #065f46;
+  --group-tint: #ecfdf5;
+  --group-line: #a7f3d0;
+}
+.history-group.tone-summer {
+  --group-color: #b45309;
+  --group-strong: #92400e;
+  --group-tint: #fffbeb;
+  --group-line: #fde68a;
+}
+.transcript-season .history-group-head h3 {
+  font-size: 18px;
+}
+.tx-season-hours {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 600;
+  color: #6b7280;
+}
+
+/* Exam-session results: soft badges; the Final result: a solid, stronger badge. */
+.history-grade.tx-soft {
+  min-width: 34px;
+  height: 24px;
+  font-size: 12px;
+  background: transparent;
+}
+.history-grade.tx-soft.grade-none {
+  color: #4b5563;
+  border-color: #d1d5db;
+}
+.history-grade.tx-final {
+  min-width: 44px;
+  height: 28px;
+  font-size: 13px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.08);
+}
+.tx-dash {
+  color: #c0c6d0;
+  font-weight: 600;
+}
+
+/* ---- Loading skeleton --------------------------------------------------------------------------------------- */
+#root .page.page-top:not(.home-page) > .card.tx-loading {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.tx-skel {
+  background: #eef0f4;
+  border-radius: 12px;
+  animation: skeleton-pulse 1.4s ease-in-out infinite;
+}
+.tx-skel-banner {
+  height: 96px;
+  background: #ede9fe;
+}
+.tx-skel-row {
+  display: grid;
+  grid-template-columns: 1.6fr repeat(3, 1fr);
+  gap: 14px;
+}
+.tx-skel-tile {
+  height: 110px;
+}
+.tx-skel-table {
+  height: 220px;
+}
+
+/* ---- Phones and small tablets ------------------------------------------------------------------------------ */
+@media (max-width: 1100px) {
+  .history-summary.tx-summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .tx-summary .history-stat-hero {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 760px) {
+  .tx-banner {
+    padding: 20px;
+  }
+  .tx-body {
+    padding: 18px 16px 20px;
+  }
+  .records-facts.tx-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .tx-skel-row {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 600px) {
+  .history-summary.tx-summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tx-banner h2 {
+    font-size: 22px;
+  }
+  .tx-banner-actions,
+  .tx-btn {
+    width: 100%;
+  }
+  .tx-btn {
+    justify-content: center;
+  }
+  .tx-season-hours {
+    flex-basis: 100%;
+    margin-left: 38px;
+  }
+  .transcript-season .history-group-head {
+    flex-wrap: wrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tx-skel {
+    animation: none;
+  }
+}
+
+/* Printing: the document only, in black on white. */
+@media print {
+  .tx-banner {
+    color: #111827;
+    background: #fff;
+    border-bottom: 2px solid #111827;
+  }
+  .tx-banner h2,
+  .tx-kicker,
+  .tx-banner-sub {
+    color: #111827;
+  }
+  .tx-banner::before,
+  .tx-banner::after {
+    display: none;
+  }
+}

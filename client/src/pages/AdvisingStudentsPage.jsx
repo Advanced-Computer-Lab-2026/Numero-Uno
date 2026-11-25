@@ -8,6 +8,7 @@ import FormField from '../components/ui/FormField'
 import SelectField from '../components/ui/SelectField'
 import StudentWeeklySchedule from '../components/StudentWeeklySchedule'
 import ExitExamRequests from '../components/ExitExamRequests'
+import { formatDateTime } from '../utils/formatDate'
 
 const EMPTY_FILTERS = {
   search: '',
@@ -20,7 +21,7 @@ const EMPTY_FILTERS = {
 
 const toOptions = (values) => values.map((value) => ({ value, label: value }))
 const show = (value) => value ?? '—'
-const formatTime = (value) => (value ? new Date(value).toLocaleString() : '—')
+const formatTime = (value) => (value ? formatDateTime(value) : '—')
 
 // Req 50-53, 54, and 118 (Advisor):
 // Search and filter advising students, view student details and academic history,

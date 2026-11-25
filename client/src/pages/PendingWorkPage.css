@@ -143,3 +143,60 @@
     max-width: none;
   }
 }
+
+/* Status chart: one bar split by workflow status, coloured by what the status means. */
+.pw-chart {
+  margin: 4px 0 0;
+  padding: 16px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+
+  figcaption {
+    margin-bottom: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-h);
+  }
+}
+.pw-chart-bar {
+  display: flex;
+  gap: 2px;
+  height: 14px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #f1f5f9;
+}
+.pw-chart-seg {
+  flex-basis: 0;
+  min-width: 6px;
+}
+.pw-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: var(--text);
+
+  li {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  strong {
+    color: var(--text-h);
+  }
+}
+.pw-chart-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+.tone-success { background: #16a34a; }
+.tone-accent { background: #2563eb; }
+.tone-warning { background: #d97706; }
+.tone-error { background: #dc2626; }
+.tone-neutral { background: #9ca3af; }
