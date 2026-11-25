@@ -61,6 +61,7 @@ function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
   const [draft, setDraft] = useState(null)
   const [eligible, setEligible] = useState([])
   const [mandatory, setMandatory] = useState([])
+  const [validationIssues, setValidationIssues] = useState([])
   const [preferences, setPreferences] = useState(null)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState(null)
@@ -109,6 +110,7 @@ function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
     setDraft(nextDraft)
     setEligible(courses)
     setMandatory(mandatoryCourses)
+    setValidationIssues(nextDraft.issues ?? [])
     setPreferences(nextDraft.preferences)
   }
 
@@ -241,6 +243,12 @@ function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
         {draft.entries.length === 0 ? <p>No courses selected yet.</p> : <div className="account-table-wrap"><table className="account-table stack-on-mobile"><thead><tr><th>Code</th><th>Course</th><th>Hours</th><th>Type</th><th>Slots</th><th>Action</th></tr></thead><tbody>{draft.entries.map((entry) => <tr key={entry.offering.id}><th scope="row">{entry.offering.course.code}</th><td>{entry.offering.course.name}</td><td data-label="Credit hours">{entry.offering.course.creditHours}</td><td data-label="Type">{entry.mandatory ? 'Mandatory' : 'Elective / other'}</td><td><ChosenSlots entry={entry} /><Button size="sm" variant="secondary" onClick={() => setSlotsFor(entry.offering.id)} aria-label={`${editable ? 'Choose' : 'View'} slots for ${entry.offering.course.code}`}>{editable ? 'Choose slots' : 'View slots'}</Button></td><td>{entry.mandatory ? 'Required course' : entry.extraRequest ? 'Settled extra course — cancellation required' : editable ? <Button size="sm" variant="destructive" disabled={busy} onClick={() => mutate(() => removeDraftCourse(token, draft.id, entry.offering.id), `${entry.offering.course.code} removed from draft.`)}>Remove</Button> : '—'}</td></tr>)}</tbody></table></div>}
         {/* Req 75-78: the chosen course's lecture, tutorial and lab groups, chosen, changed or removed here */}
         {slotsEntry && <DraftCourseSlots key={slotsEntry.offering.id} token={token} draftId={draft.id} offeringId={slotsEntry.offering.id} editable={editable} onChanged={setDraft} onClose={() => setSlotsFor(null)} onSessionExpired={onSessionExpired} />}
+      </section>
+      <section className="records-section" aria-labelledby="draft-validation-heading">
+        <h3 id="draft-validation-heading">Validation issues</h3>
+        {validationIssues.length > 0
+          ? <><p className="field-hint">Resolve these before marking the schedule ready for student review.</p><ul aria-live="polite">{validationIssues.map((issue, index) => <li key={`${index}-${issue}`}>{issue}</li>)}</ul></>
+          : <p role="status">No validation issues. The schedule can proceed once every course slot is assigned.</p>}
       </section>
     </Card>
     {editable && <Card wide className="card-draft">

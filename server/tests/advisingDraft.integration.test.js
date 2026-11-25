@@ -189,6 +189,22 @@ it('Req63 requires mandatory courses first and Req79 reports missing mandatory c
   expect((await post(s.advisor, `${base}/${s.draft.id}/add-course`, { course: s.courses[0].id })).status).toBe(200);
   expect((await post(s.advisor, `${base}/${s.draft.id}/remove-course`, { course: s.courses[0].id })).status).toBe(409);
 });
+it('Req79 reports every category of blocking issue without throwing on an unknown credit allowance', async () => {
+  const s = await scene();
+  await require('../models/StudentCourseRecord').create({ student: s.student._id, course: s.courses[0]._id, academicTerm: s.term._id, status: 'failed' });
+  await User.updateOne({ _id: s.student._id }, { $unset: { currentSemester: 1 } });
+  await Draft.updateOne({ _id: s.draft.id }, { $push: { courses: {
+    course: s.courses[1]._id, offering: s.offerings[1]._id,
+    slots: [new (require('mongoose').Types.ObjectId)()],
+  } } });
+  const detail = (await get(s.advisor, `${base}/${s.draft.id}`)).body.data.draft;
+  expect(detail.issues).toEqual(expect.arrayContaining([
+    expect.stringMatching(/no verified credit-hour allowance/i),
+    expect.stringMatching(/Missing mandatory course/),
+    expect.stringMatching(/requires one lecture slot/i),
+    expect.stringMatching(/removed slot/i),
+  ]));
+});
 it('Req91 verified gateway payment activates the real draft exactly once without wallet movement', async () => {
   const s = await scene(); await fill(s); const row = await submit(s); await approve(s, row);
   const gateway = require('../services/extraHoursGateway');
