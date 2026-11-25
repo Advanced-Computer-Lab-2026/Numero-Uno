@@ -9,8 +9,9 @@ import Button from './ui/Button'
 //   - a "Delete course" button
 //   - after that button, an inline confirmation that receives focus; "Keep course" closes it and puts focus
 //     back on the Delete button
-// Calls onDeleted(course) once the server has deleted it. A server refusal (the course is offered in a term,
-// or another admin made it a prerequisite a moment ago) is shown inside the confirmation, which stays open.
+// Calls onDeleted(course) once the server has deleted it. A server refusal (the course is offered in a term or
+// used in student data, or another admin made it a prerequisite a moment ago) is shown inside the confirmation,
+// which stays open.
 function DeleteCourse({ course, dependents, token, onDeleted, onSessionExpired }) {
   const [confirming, setConfirming] = useState(false)
   const [deleting, setDeleting] = useState(false)

@@ -1,5 +1,11 @@
 const Course = require('../models/Course');
 const CourseOffering = require('../models/CourseOffering');
+const StudentCourseRecord = require('../models/StudentCourseRecord');
+const GraduationPlan = require('../models/GraduationPlan');
+const ExtraHoursRequest = require('../models/ExtraHoursRequest');
+const MandatoryCourseRemovalRequest = require('../models/MandatoryCourseRemovalRequest');
+const ExitExamRequest = require('../models/ExitExamRequest');
+const SlotChangeRequest = require('../models/SlotChangeRequest');
 const AppError = require('../utils/AppError');
 const { SEASONS, termLabel } = require('../utils/termRules');
 const {
@@ -223,10 +229,22 @@ async function updateCourse(id, body) {
 const listInWords = (items) =>
   items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
 
+// Req 21: the student data that refers to a course by id, with what each kind is called in messages. A course any
+// of it uses stays in the catalogue: transcripts and completed hours would lose it, and a failed one would stay
+// mandatory (Req 61) with no course left to take.
+const STUDENT_DATA = [
+  { model: StudentCourseRecord, path: 'course', name: 'student course records' },
+  { model: GraduationPlan, path: 'terms.courses', name: 'graduation plans' },
+  { model: ExtraHoursRequest, path: 'courses.course', name: 'extra-hours requests' },
+  { model: MandatoryCourseRemovalRequest, path: 'course', name: 'mandatory-course removal requests' },
+  { model: ExitExamRequest, path: 'course', name: 'exit-exam requests' },
+  { model: SlotChangeRequest, path: 'course', name: 'slot-change requests' },
+];
+
 // Req 21: an Administrator deletes a course. It stays while other courses list it as a prerequisite (the
-// admin removes it from them first, Req 20) or while it is offered in a term (the admin deletes those
-// offerings first, Req 26, which also protects their assigned students). Nothing changes silently, and no
-// offering or schedule is left pointing at a course that no longer exists. Returns what was deleted.
+// admin removes it from them first, Req 20), while it is offered in a term (the admin deletes those
+// offerings first, Req 26, which also protects their assigned students), or while student data uses it. Nothing
+// changes silently, and nothing is left pointing at a course that no longer exists. Returns what was deleted.
 async function deleteCourse(id) {
   if (!OBJECT_ID.test(String(id))) throw new AppError(404, NOT_FOUND);
 
@@ -261,6 +279,12 @@ async function deleteCourse(id) {
         offerings.length === 1 ? 'that offering' : 'those offerings'
       } first.`,
     );
+  }
+
+  const used = await Promise.all(STUDENT_DATA.map(({ model, path }) => model.exists({ [path]: course._id })));
+  const uses = STUDENT_DATA.filter((_, index) => used[index]).map(({ name }) => name);
+  if (uses.length > 0) {
+    throw new AppError(409, `${course.code} can't be deleted because it is used in ${listInWords(uses)}.`);
   }
 
   const { deletedCount } = await Course.deleteOne({ _id: course._id });

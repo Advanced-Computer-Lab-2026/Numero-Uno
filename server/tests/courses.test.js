@@ -9,6 +9,12 @@ const User = require('../models/User');
 const Course = require('../models/Course');
 const AcademicTerm = require('../models/AcademicTerm');
 const CourseOffering = require('../models/CourseOffering');
+const StudentCourseRecord = require('../models/StudentCourseRecord');
+const GraduationPlan = require('../models/GraduationPlan');
+const ExtraHoursRequest = require('../models/ExtraHoursRequest');
+const MandatoryCourseRemovalRequest = require('../models/MandatoryCourseRemovalRequest');
+const ExitExamRequest = require('../models/ExitExamRequest');
+const SlotChangeRequest = require('../models/SlotChangeRequest');
 const { ROLES } = require('../constants/roles');
 const { signToken } = require('../services/tokenService');
 
@@ -826,6 +832,103 @@ describe('DELETE /api/courses/:id', () => {
 
       expect((await deleteCourse(token, maths.id)).status).toBe(200);
       expect(await CourseOffering.countDocuments()).toBe(1);
+    });
+  });
+
+  describe('a course that student data uses', () => {
+    const id = () => new mongoose.Types.ObjectId();
+    const slotSnapshot = () => ({ slotId: id(), groupNumber: 1, day: 'Sunday', startTime: '08:30', endTime: '10:00', room: 'H1' });
+    const record = (course, status) =>
+      StudentCourseRecord.create({
+        student: id(),
+        course: course.id,
+        academicTerm: id(),
+        status,
+        grade: status === 'failed' ? '5.0' : '2.0',
+      });
+    const plan = (course) =>
+      GraduationPlan.create({
+        student: id(),
+        createdBy: id(),
+        terms: [{ season: 'Winter', academicYear: '2026/2027', courses: [course.id] }],
+      });
+
+    const USES = [
+      ['student course records', (course) => record(course, 'completed')],
+      ['graduation plans', plan],
+      [
+        'extra-hours requests',
+        (course) =>
+          ExtraHoursRequest.create({
+            student: id(),
+            advisor: id(),
+            academicTerm: id(),
+            courses: [{ course: course.id, code: course.code, name: course.name, hours: 8, repeated: false }],
+            allowance: 34,
+            baseHours: 30,
+            graduatingWithinYear: false,
+          }),
+      ],
+      [
+        'mandatory-course removal requests',
+        (course) =>
+          MandatoryCourseRemovalRequest.create({ student: id(), course: course.id, advisor: id(), reason: 'Deferral' }),
+      ],
+      [
+        'exit-exam requests',
+        (course) =>
+          ExitExamRequest.create({ student: id(), course: course.id, reason: 'Not offered', requestedBy: id() }),
+      ],
+      [
+        'slot-change requests',
+        (course) =>
+          SlotChangeRequest.create({
+            student: id(),
+            draft: id(),
+            academicTerm: id(),
+            course: course.id,
+            offering: id(),
+            componentType: 'lecture',
+            currentSlot: slotSnapshot(),
+          }),
+      ],
+    ];
+
+    it.each(USES)('returns 409 while it is used in %s, and keeps it', async (name, use) => {
+      await use(maths);
+
+      expectRejected(
+        await deleteCourse(token, maths.id),
+        409,
+        `MATH 103 can't be deleted because it is used in ${name}.`,
+      );
+      expect(await Course.findById(maths.id)).not.toBeNull();
+    });
+
+    it.each(['completed', 'current', 'failed', 'unattended'])('keeps a course with a %s record', async (status) => {
+      const saved = await record(maths, status);
+
+      expect((await deleteCourse(token, maths.id)).status).toBe(409);
+      const kept = await StudentCourseRecord.findById(saved._id).populate('course');
+      expect(kept.course.code).toBe('MATH 103');
+    });
+
+    it('names every kind of data that uses it', async () => {
+      await record(maths, 'failed');
+      await plan(maths);
+
+      expectRejected(
+        await deleteCourse(token, maths.id),
+        409,
+        "MATH 103 can't be deleted because it is used in student course records and graduation plans.",
+      );
+    });
+
+    it("isn't blocked by other courses' data", async () => {
+      await record(programming, 'completed');
+      await plan(programming);
+
+      expect((await deleteCourse(token, maths.id)).status).toBe(200);
     });
   });
 
