@@ -46,6 +46,8 @@ export const NAV_ITEMS = [
   { page: 'exit-exam-requests', label: 'Exit-exam requests', group: 'academics', roles: ['coordinator'],
     description: 'Review and decide on exit-exam requests.' },
 
+  { page: 'pending-work', label: 'Pending work', group: 'advising', roles: ['coordinator'],
+    description: "Every student's workflow status, what blocks them and requests awaiting action." },
   { page: 'advising-students', label: 'Advising students', group: 'advising', roles: ['advisor', 'coordinator', 'administrator'],
     description: 'Find advising students and open their details.' },
   { page: 'mandatory-course-removals', label: 'Mandatory-course removals', group: 'advising', roles: ['coordinator'],

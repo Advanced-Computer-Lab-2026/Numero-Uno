@@ -1,0 +1,145 @@
+/* Req 122: pending-work dashboard. Flat white + blue team theme; colours come from the shared variables. */
+.card-pending-work.card-wide {
+  max-width: 1240px;
+}
+
+.pw-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.pw-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px 16px;
+  align-items: end;
+  margin: 16px 0 8px;
+}
+
+.pw-clear {
+  align-self: end;
+  margin-bottom: 4px;
+}
+
+.pw-skeleton {
+  display: grid;
+  gap: 12px;
+}
+
+.pw-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 16px 0 8px;
+}
+
+.pw-stat {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 16px;
+  background: var(--bg);
+}
+
+.pw-stat dt {
+  font-size: 13px;
+  color: var(--text);
+}
+
+.pw-stat dd {
+  margin: 4px 0 0;
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.pw-stat-accent {
+  border-color: var(--accent-border);
+  background: var(--accent-bg);
+}
+
+.pw-stat-accent dd {
+  color: var(--accent);
+}
+
+.pw-count {
+  margin: 8px 0 4px;
+  font-size: 14px;
+}
+
+.pw-group {
+  margin-top: 24px;
+}
+
+.pw-group-title {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 17px;
+  margin: 0 0 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.pw-group-meta {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text);
+}
+
+.pw-table td {
+  vertical-align: top;
+}
+
+.pw-blocking {
+  min-width: 220px;
+  max-width: 340px;
+  white-space: normal;
+}
+
+.pw-waiting {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #b45309; /* darker amber, readable on white */
+}
+
+.pw-none {
+  color: var(--text);
+}
+
+.pw-request-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.pw-request-list strong {
+  color: var(--text-h);
+  font-weight: 600;
+}
+
+.pw-nowrap {
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  .pw-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .pw-header {
+    flex-direction: column;
+  }
+  .pw-blocking {
+    min-width: 0;
+    max-width: none;
+  }
+}
