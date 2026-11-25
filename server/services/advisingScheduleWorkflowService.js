@@ -3,6 +3,7 @@ const AdvisingDraft = require('../models/AdvisingDraft');
 const AcademicTerm = require('../models/AcademicTerm');
 const CourseOffering = require('../models/CourseOffering');
 const ExtraHoursRequest = require('../models/ExtraHoursRequest');
+const MandatoryCourseRemovalRequest = require('../models/MandatoryCourseRemovalRequest');
 const SlotChangeRequest = require('../models/SlotChangeRequest');
 const User = require('../models/User');
 const AppError = require('../utils/AppError');
@@ -20,7 +21,7 @@ const {
 } = require('../utils/advisingScheduleRules');
 const { applySlotDeltas } = require('./seatService');
 const { recordProcessed } = require('./scheduleActivityService');
-const { createNotification } = require('./notificationService');
+const { notifyStudent } = require('./studentNotificationService');
 
 // Req 75-81 on an advising student's schedule (AdvisingDraft, shared with extra-hours settlement): choosing each
 // course's lecture, tutorial and lab group, then marking the schedule ready for the student's review and
@@ -249,9 +250,25 @@ async function pendingSlotChanges(draft, session) {
     : `${pending} slot-change requests from the student are still pending.`;
 }
 
+// Req 81: a mandatory-course removal request (Req 64) the Coordinator hasn't decided is an unresolved approval.
+// Approving it (Req 69) takes the course out of unprocessed schedules only, so it has to be decided first.
+async function pendingCourseRemovals(draft, session) {
+  const requests = await MandatoryCourseRemovalRequest.find({
+    student: draft.student,
+    status: MandatoryCourseRemovalRequest.STATUSES.PENDING,
+  })
+    .populate('course', 'code')
+    .session(session);
+  if (requests.length === 0) return null;
+  const codes = requests.map((request) => request.course?.code ?? 'a deleted course').sort();
+  return codes.length === 1
+    ? `The request to remove mandatory course ${codes[0]} is still pending.`
+    : `The requests to remove mandatory courses ${codes.join(', ')} are still pending.`;
+}
+
 // What else keeps a ready schedule from being processed: the student's workflow waiting on a slot-change request,
-// an approval or a payment choice, a pending slot-change request, or an unresolved extra-hours request. Requests that
-// later requirements add (pending mandatory-course removals) add a check here returning a sentence, or null.
+// an approval or a payment choice, a pending slot-change or mandatory-course removal request, or an unresolved
+// extra-hours request. Requests that later requirements add get a check here returning a sentence, or null.
 const processingBlockers = [
   async (draft, session) => {
     const student = await User.findById(draft.student).select('scheduleStatus').session(session);
@@ -260,6 +277,7 @@ const processingBlockers = [
       : null;
   },
   pendingSlotChanges,
+  pendingCourseRemovals,
   unresolvedExtraHours,
 ];
 
@@ -269,11 +287,8 @@ async function firstBlockers(checks, draft, session) {
   return found.filter(Boolean);
 }
 
-// In-app notifications (Req 5) never block the change they describe.
-const notifyStudent = (draft, message) =>
-  createNotification({ recipient: draft.student, message, type: 'schedule' }).catch((error) =>
-    console.error('Could not notify the student of a schedule change:', error),
-  );
+// Req 117: the student's in-app notification, which opens My schedule. It never blocks the change it describes.
+const notifyOfSchedule = (draft, message) => notifyStudent(draft.student, 'schedule', message, 'my-schedule');
 
 const termOf = (term) => (term?.season ? termLabel(term) : 'term');
 
@@ -310,7 +325,7 @@ async function markReady(draftId, staff) {
     );
   });
 
-  await notifyStudent(loaded.draft, `Your ${termOf(loaded.term)} schedule is ready for your review. Open My schedule to see it.`);
+  await notifyOfSchedule(loaded.draft, `Your ${termOf(loaded.term)} schedule is ready for your review. Open My schedule to see it.`);
 }
 
 // Req 81: a schedule that is ready for review, still valid and not waiting on anything is processed (finalized).
@@ -345,7 +360,7 @@ async function processSchedule(draftId, staff) {
     await recordProcessed({ student: draft.student, scheduleVersion: draft.version, staff }, { session });
   });
 
-  await notifyStudent(loaded.draft, `Your ${termOf(loaded.term)} schedule is processed. You can view and print it in My schedule.`);
+  await notifyOfSchedule(loaded.draft, `Your ${termOf(loaded.term)} schedule is processed. You can view and print it in My schedule.`);
 }
 
 module.exports = {
