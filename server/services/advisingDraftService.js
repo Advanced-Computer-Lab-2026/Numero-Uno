@@ -72,13 +72,16 @@ async function load(draftId, session) {
 function selectedHours(draft, ctx) { return draft.courses.reduce((sum, e) => sum + (ctx.all.get(id(e.course))?.creditHours || 0), 0); }
 function issuesFor(draft, ctx) {
   const issues = [];
-  if (ctx.allowance === null) issues.push('The student academic profile is incomplete; no verified credit-hour allowance is available.');
+  const allowanceKnown = Number.isInteger(ctx.allowance);
+  if (!allowanceKnown) issues.push('The student academic profile is incomplete; no verified credit-hour allowance is available.');
   const selected = new Set(draft.courses.map((e) => id(e.course)));
   for (const mandatory of ctx.mandatory) if (!selected.has(mandatory)) issues.push(`Missing mandatory course ${ctx.all.get(mandatory)?.code || mandatory}.`);
   const chosen = [];
   for (const entry of draft.courses) {
-    const course = ctx.all.get(id(entry.course)); const offering = ctx.offered.get(id(entry.course));
-    if (!offering || id(offering) !== id(entry.offering)) { issues.push(`${course?.code || 'Course'} has no published offering.`); continue; }
+    const course = ctx.all.get(id(entry.course));
+    if (!course) { issues.push('A selected course is missing from the course catalogue. Remove or repair this course before continuing.'); continue; }
+    const offering = ctx.offered.get(id(entry.course));
+    if (!offering || id(offering) !== id(entry.offering)) { issues.push(`${course.code} has no matching published offering in this term.`); continue; }
     if (!ctx.eligible.some((c) => c.id === id(entry.course))) issues.push(`${course?.code || 'Course'} is not academically eligible.`);
     if (entry.extraRequest && !ctx.active.some((a) => id(a.request) === id(entry.extraRequest) && a.courses.some((c) => id(c) === id(entry.course)))) issues.push(`${course?.code} extra hours are not active.`);
     const slots = entry.slots.map((s) => offering.slots.id(s)).filter(Boolean);
@@ -90,8 +93,11 @@ function issuesFor(draft, ctx) {
       chosen.push(slot);
     }
   }
-  const allowed = ctx.allowance + ctx.active.reduce((sum, a) => sum + a.hours, 0);
-  if (selectedHours(draft, ctx) > Math.min(34, allowed)) issues.push('Selected credit hours exceed the allowed and active extra hours.');
+  const activeExtraHours = ctx.active.reduce((sum, item) => sum + item.hours, 0);
+  if (allowanceKnown) {
+    const totalAllowed = Math.min(34, ctx.allowance + activeExtraHours);
+    if (selectedHours(draft, ctx) > totalAllowed) issues.push(`Selected credit hours exceed the ${totalAllowed}-hour limit, including active approved extra hours.`);
+  }
   if (!draft.courses.length) issues.push('Select at least one course.');
   return issues;
 }
