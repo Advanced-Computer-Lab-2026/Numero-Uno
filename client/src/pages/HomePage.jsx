@@ -1,28 +1,30 @@
 import { useEffect, useState } from 'react'
 import { getHomeStatus, getTodaysClasses } from '../api/homeStatusApi'
 import NavIcon from '../components/NavIcon'
-import { NAV_GROUPS, homeShortcuts, pageLabel, pageSection } from '../components/navItems'
-import Badge from '../components/ui/Badge'
-import { isStudentRole, roleLabel } from '../utils/roles'
+import { canOpenPage, pageLabel, pageSection } from '../components/navItems'
+import { readRecentPages } from '../utils/recentPages'
+import { isStudentRole } from '../utils/roles'
 
-const today = () =>
-  new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+const longDate = (date) =>
+  date.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 
-const greeting = () => {
-  const hour = new Date().getHours()
+const greeting = (date) => {
+  const hour = date.getHours()
   return hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
 }
 
-// What the role badge means, said next to it.
-const ROLE_MEANING = {
-  normal_student: 'Your timetable comes from your study group. You can swap tutorial or lab groups and sync it to your calendar.',
-  advising_student: 'Your advisor builds your schedule and requests extra hours. You review approved requests, choose how to settle them and request slot changes.',
-  advisor: 'You build schedules, extra-hours requests and graduation plans for the advising students assigned to you.',
-  coordinator: "You review advisors' schedules and decide on the students' requests.",
-  administrator: 'You set up academic terms, courses and offerings, and manage user accounts.',
+// "today", "tomorrow", "in 5 days", or the date itself once it is more than two weeks away.
+function whenLabel(at, now) {
+  const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+  const days = Math.round((startOfDay(at) - startOfDay(now)) / (24 * 60 * 60 * 1000))
+  if (days <= 0) return 'Today'
+  if (days === 1) return 'Tomorrow'
+  if (days <= 14) return `In ${days} days`
+  return at.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 }
 
 const TYPE_LABELS = { lecture: 'Lecture', tutorial: 'Tutorial', lab: 'Lab' }
+const RECENT_COUNT = 3
 
 // Runs `load` once for this user and returns its result, null while it runs, or `fallback` if it fails.
 function useLoaded(load, fallback, key) {
@@ -40,13 +42,32 @@ function useLoaded(load, fallback, key) {
   return value
 }
 
-// A student's classes today, or when the next one is. Opens My schedule.
-function TodayPanel({ classes, onNavigate }) {
+// One row that opens a page: its icon in the page's section colour, the text, and an arrow.
+function PageRow({ page, onNavigate, children, className = '' }) {
+  return (
+    <button type="button" className={`home-row ${className}`} data-section={pageSection(page)} onClick={() => onNavigate(page)}>
+      <span className="home-row-icon" aria-hidden="true"><NavIcon name={page} /></span>
+      <span className="home-row-text">{children}</span>
+      <span className="home-row-arrow" aria-hidden="true">→</span>
+    </button>
+  )
+}
+
+// Now: a student's classes today, or when the next one is. Before the schedule exists it says who it is waiting on.
+function TodayPanel({ classes, role, onNavigate }) {
   let body
   if (classes === null) body = <p className="home-panel-note" role="status">Loading today&apos;s classes...</p>
   else if (classes.failed) body = <p className="home-panel-note">Today&apos;s classes could not be loaded. My schedule has the full week.</p>
-  else if (!classes.hasSchedule) body = <p className="home-panel-note">Your schedule isn&apos;t published yet. It appears here once it is.</p>
-  else if (classes.today.length > 0) {
+  else if (!classes.hasSchedule) {
+    body = role === 'advising_student' ? (
+      <>
+        <p className="home-panel-note">Your advisor is still building your schedule. It appears here once it is published.</p>
+        <button type="button" className="home-panel-link" onClick={() => onNavigate('scheduling-preferences')}>
+          Tell your advisor which days and times suit you →
+        </button>
+      </>
+    ) : <p className="home-panel-note">Your timetable isn&apos;t published yet. It appears here once it is.</p>
+  } else if (classes.today.length > 0) {
     body = (
       <ol className="home-today-list">
         {classes.today.map((slot) => (
@@ -64,7 +85,7 @@ function TodayPanel({ classes, onNavigate }) {
     body = (
       <p className="home-panel-note">
         No classes today.
-        {classes.next && <> Next: <strong>{classes.next.slot.courseCode}</strong> on {classes.next.day} at {classes.next.slot.startTime}.</>}
+        {classes.next && <> Next: <strong>{classes.next.slot.courseCode}</strong> on {classes.next.day} at {classes.next.slot.startTime}{classes.next.slot.room ? `, ${classes.next.slot.room}` : ''}.</>}
       </p>
     )
   }
@@ -72,116 +93,134 @@ function TodayPanel({ classes, onNavigate }) {
     <section className="home-panel home-today" aria-labelledby="home-today-heading">
       <div className="home-panel-head">
         <h2 id="home-today-heading">Today&apos;s classes</h2>
-        <button type="button" className="home-panel-link" onClick={() => onNavigate('my-schedule')}>Full week →</button>
+        {classes?.hasSchedule && (
+          <button type="button" className="home-panel-link" onClick={() => onNavigate('my-schedule')}>Full week →</button>
+        )}
       </div>
       {body}
     </section>
   )
 }
 
-// Landing page after login: who is signed in and what their role means; for students, today's classes; what is
-// waiting for this user right now; then this role's main pages in the same sections, with the same names, as the
-// sidebar, each saying what it is for.
+// Home answers three questions the menu can't: what is waiting for this user, what is happening now (students' classes)
+// and what is due soon, plus a few figures worth knowing and the pages they were last on. Links to every page stay in
+// the sidebar, so Home does not repeat them.
 function HomePage({ user, token, unreadCount, onNavigate }) {
-  const shortcuts = homeShortcuts(user.role)
+  const [now] = useState(() => new Date())
   const student = isStudentRole(user.role)
   const key = `${token}:${user.role}`
-  const status = useLoaded(() => getHomeStatus(token, user.role), {}, key) // { [page]: { text, needsAction } }
-  const classes = useLoaded(
-    () => (student ? getTodaysClasses(token) : Promise.resolve(null)), { failed: true }, key,
-  )
+  const status = useLoaded(() => getHomeStatus(token, user.role, { userId: user.id, now }), { waiting: [], upcoming: [], facts: [] }, key)
+  const classes = useLoaded(() => (student ? getTodaysClasses(token) : Promise.resolve(null)), { failed: true }, key)
+  const [recent] = useState(() => readRecentPages().filter((page) => canOpenPage(page, user.role)).slice(0, RECENT_COUNT))
 
-  const groups = NAV_GROUPS
-    .map((group) => ({ ...group, cards: shortcuts.filter((item) => item.group === group.id) }))
-    .filter((group) => group.cards.length > 0)
-
-  const attention = [
+  const waiting = [
     ...(unreadCount > 0 ? [{ page: 'notifications', text: `${unreadCount} unread notification${unreadCount === 1 ? '' : 's'}` }] : []),
-    ...Object.entries(status ?? {})
-      .filter(([, figure]) => figure.needsAction)
-      .map(([page, figure]) => ({ page, text: figure.text })),
+    ...(status?.waiting ?? []),
   ]
   const checking = status === null || unreadCount === null
-  const caughtUp = !checking && attention.length === 0
+  const caughtUp = !checking && waiting.length === 0
 
+  const upcoming = status?.upcoming ?? []
+  const facts = status?.facts ?? []
+  const hasAside = upcoming.length > 0 || recent.length > 0
+
+  // Fixed places, so every role's Home reads the same way: the figures in one row across the top; then a main column
+  // with what needs doing (and, for students, today's classes); and a narrower side column with what is due soon and
+  // where they left off. On a phone it is one column in that same order.
   return (
     <main className="page page-top home-page">
-      <section className="home-hero">
-        <p className="home-date">{greeting()} · {today()}</p>
+      <header className="home-greeting">
+        <p className="home-date">{greeting(now)} · {longDate(now)}</p>
         <h1>Welcome, {user.fullName}</h1>
-        <p className="home-role">
-          <Badge tone="accent">{roleLabel(user.role)}</Badge>
-          <span>{ROLE_MEANING[user.role] ?? 'Choose a page from the menu to get started.'}</span>
-        </p>
-      </section>
+      </header>
 
-      <div className={`home-panels${student ? ' has-today' : ''}`}>
-        {student && <TodayPanel classes={classes} onNavigate={onNavigate} />}
+      {facts.length > 0 && (
+        <section className="home-stats" aria-labelledby="home-stats-heading">
+          <h2 id="home-stats-heading" className="visually-hidden">At a glance</h2>
+          <ul>
+            {facts.map(({ page, label, value, detail }) => (
+              <li key={`${page}-${label}`}>
+                <button type="button" className="home-stat" data-section={pageSection(page)} onClick={() => onNavigate(page)}>
+                  <span className="home-stat-label">{label}</span>
+                  <span className="home-stat-value">{value}</span>
+                  {detail && <span className="home-stat-detail">{detail}</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
-        <section className={`home-panel home-attention${caughtUp ? ' is-clear' : ''}`} aria-labelledby="home-attention-heading">
-          <h2 id="home-attention-heading">Needs your attention</h2>
-          {attention.length > 0 ? (
-            <ul className="home-attention-list">
-              {attention.map(({ page, text }) => (
-                <li key={page}>
-                  <button type="button" className="home-attention-item" data-section={pageSection(page)} onClick={() => onNavigate(page)}>
-                    <span className="home-shortcut-icon" aria-hidden="true"><NavIcon name={page} /></span>
-                    <span className="home-attention-text">
+      <div className={`home-layout${hasAside ? ' has-aside' : ''}`}>
+        <div className="home-main">
+          <section className={`home-panel home-waiting${caughtUp ? ' is-clear' : ''}`} aria-labelledby="home-waiting-heading">
+            <div className="home-panel-head">
+              <h2 id="home-waiting-heading">Waiting for you</h2>
+              {waiting.length > 0 && <span className="home-count" aria-hidden="true">{waiting.length}</span>}
+            </div>
+            {waiting.length > 0 ? (
+              <ul className="home-list">
+                {waiting.map(({ page, text }) => (
+                  <li key={`${page}-${text}`}>
+                    <PageRow page={page} onNavigate={onNavigate} className="is-action">
                       <strong>{text}</strong>
                       <span>{pageLabel(page)}</span>
-                    </span>
-                    <span className="home-shortcut-arrow" aria-hidden="true">→</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="home-panel-note" role="status">
-              {checking ? 'Checking for anything waiting for you...' : (
-                <><span className="home-clear-mark" aria-hidden="true">✓</span>You&apos;re all caught up. Nothing is waiting for you.</>
-              )}
-            </p>
-          )}
-        </section>
-      </div>
+                    </PageRow>
+                  </li>
+                ))}
+                {checking && <li className="home-panel-note" role="status">Checking for more...</li>}
+              </ul>
+            ) : (
+              <p className="home-panel-note" role="status">
+                {checking ? 'Checking for anything waiting for you...' : (
+                  <><span className="home-clear-mark" aria-hidden="true">✓</span>You&apos;re all caught up.</>
+                )}
+              </p>
+            )}
+          </section>
 
-      {groups.length > 0 && (
-        <section className="home-shortcuts" aria-labelledby="home-shortcuts-heading">
-          <h2 id="home-shortcuts-heading">Start here</h2>
-          <p className="home-shortcuts-hint">Your main pages and what each one is for, in the same sections as the menu.</p>
-          <div className="home-shortcut-groups">
-            {groups.map(({ id, label, cards }) => (
-              // Each section spans its label's row and one row per card, sharing the rows of the sections beside
-              // it (CSS subgrid), so cards side by side are the same height.
-              <div key={id} className="home-shortcut-group" data-section={id} role="group" aria-labelledby={`home-group-${id}`}
-                style={{ '--rows': cards.length + 1 }}>
-                <h3 id={`home-group-${id}`} className="home-group-label">{label}</h3>
-                <ul className="home-shortcut-list">
-                  {cards.map(({ page, label: title, description }) => (
-                    <li key={page}>
-                      <button type="button" className="home-shortcut" onClick={() => onNavigate(page)}>
-                        <span className="home-shortcut-icon" aria-hidden="true">
-                          <NavIcon name={page} />
+          {student && <TodayPanel classes={classes} role={user.role} onNavigate={onNavigate} />}
+        </div>
+
+        {hasAside && (
+          <aside className="home-aside">
+            {upcoming.length > 0 && (
+              <section className="home-panel home-upcoming" aria-labelledby="home-upcoming-heading">
+                <h2 id="home-upcoming-heading">Coming up</h2>
+                <ul className="home-list">
+                  {upcoming.map(({ page, text, at }) => (
+                    <li key={`${page}-${text}`}>
+                      <button type="button" className="home-row home-event" data-section={pageSection(page)} onClick={() => onNavigate(page)}>
+                        <time className="home-date-chip" dateTime={at.toISOString()}>
+                          <span className="home-date-chip-day">{at.getDate()}</span>
+                          <span className="home-date-chip-month">{at.toLocaleDateString('en-GB', { month: 'short' })}</span>
+                        </time>
+                        <span className="home-row-text">
+                          <span className="home-when">{whenLabel(at, now)}</span>
+                          <strong>{text}</strong>
                         </span>
-                        <span className="home-shortcut-text">
-                          <span className="home-shortcut-title">{title}</span>
-                          <span className="home-shortcut-description">{description}</span>
-                          {status?.[page] && (
-                            <span className={`home-shortcut-status${status[page].needsAction ? ' is-action' : ''}`}>
-                              {status[page].text}
-                            </span>
-                          )}
-                        </span>
-                        <span className="home-shortcut-arrow" aria-hidden="true">→</span>
                       </button>
                     </li>
                   ))}
                 </ul>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
+              </section>
+            )}
+
+            {recent.length > 0 && (
+              <section className="home-panel home-recent" aria-labelledby="home-recent-heading">
+                <h2 id="home-recent-heading">Continue where you left off</h2>
+                <ul className="home-list">
+                  {recent.map((page) => (
+                    <li key={page}>
+                      <PageRow page={page} onNavigate={onNavigate}><strong>{pageLabel(page)}</strong></PageRow>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </aside>
+        )}
+      </div>
     </main>
   )
 }

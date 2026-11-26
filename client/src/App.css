@@ -1735,82 +1735,148 @@
   margin-top: 12px;
 }
 
-/* Home: a short greeting with the role explained, what is waiting for this user, then this role's most-used pages
-   in the menu's sections. Secondary text here is darker than --text, so it stays readable on dim screens. */
+/* Home: a one-line greeting, then panels that answer "what now, what is waiting for me, what is due soon". Panels
+   flow in a plain grid (no shared rows), so a short panel never leaves a hole beside a tall one. Secondary text is
+   darker than --text, so it stays readable on dim screens. */
 .page.page-top.home-page {
   --home-muted: #4b5563;
   --home-border: #d1d5db;
 
   flex-direction: column;
   align-items: center;
-  gap: 28px;
-  padding: 36px 32px;
+  justify-content: flex-start;
+  gap: 20px;
+  padding: 28px 32px;
 
-  > section,
-  > .home-panels {
+  > header,
+  > .home-stats,
+  > .home-layout {
     width: 100%;
     max-width: 1200px;
     box-sizing: border-box;
     text-align: left;
   }
-
-  h2 {
-    margin: 0 0 4px;
-    font-size: 20px;
-  }
 }
 
-.home-hero {
+.home-greeting {
   h1 {
-    margin: 0 0 12px;
-    font-size: 32px;
-    line-height: 1.2;
-    letter-spacing: -0.4px;
+    margin: 0;
+    font-size: 26px;
+    line-height: 1.25;
+    letter-spacing: -0.02em;
   }
 }
 
 .home-date {
-  margin: 0 0 6px;
-  font-size: 15px;
+  margin: 0 0 4px;
+  font-size: 14px;
   font-weight: 500;
   color: var(--accent);
 }
 
-.home-role {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  align-items: center;
+/* The figures: a row of equal tiles across the top (empty tracks are kept, so one figure stays tile-sized instead
+   of stretching across the page), two per row on a phone. */
+.home-stats ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+  gap: 12px;
   margin: 0;
-  font-size: 16px;
-  color: var(--home-muted);
+  padding: 0;
+  list-style: none;
+}
 
-  .badge {
-    font-size: 13px;
+.home-stats li {
+  display: flex;
+}
+
+.home-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 14px 16px;
+  font: inherit;
+  text-align: left;
+  background: var(--bg);
+  border: 1px solid var(--home-border);
+  border-top: 3px solid var(--sec, var(--accent));
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  transition: box-shadow 0.15s, border-color 0.15s;
+
+  &:hover {
+    box-shadow: var(--shadow-hover, 0 4px 12px rgba(16, 24, 40, 0.08));
+  }
+  &:focus-visible {
+    outline: 2px solid var(--sec, var(--accent));
+    outline-offset: 2px;
   }
 }
 
-/* Today's classes (students) and "Needs your attention", side by side on wide screens. */
-.home-panels {
+.home-stat-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--home-muted);
+}
+
+.home-stat-value {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-h);
+}
+
+.home-stat-detail {
+  font-size: 12px;
+  color: var(--home-muted);
+}
+
+/* Main column (what needs doing, today's classes) and a narrower side column (coming up, recent pages). Each column
+   stacks its own panels, so a short panel never leaves a gap beside a tall one. */
+.home-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 20px;
   align-items: start;
 
-  &.has-today {
-    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  &.has-aside {
+    grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
   }
 }
 
+.home-main,
+.home-aside {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+/* How many things are waiting, next to the heading. */
+.home-count {
+  min-width: 22px;
+  padding: 1px 8px;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  color: #92400e;
+  background: #fef3c7;
+  border-radius: 999px;
+}
+
 .home-panel {
-  padding: 18px 22px;
+  padding: 18px 20px;
   background: var(--bg);
   border: 1px solid var(--home-border);
-  border-radius: 14px;
+  border-radius: var(--radius-lg, 14px);
+  box-shadow: var(--shadow);
 
   h2 {
     margin: 0 0 12px;
-    font-size: 18px;
+    font-size: 17px;
   }
 }
 
@@ -1819,22 +1885,23 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-
-  h2 {
-    margin-bottom: 12px;
-  }
 }
 
 .home-panel-link {
+  margin-top: 10px;
   padding: 0;
   font: inherit;
   font-size: 14px;
   font-weight: 500;
+  text-align: left;
   color: var(--accent);
   background: none;
   border: 0;
   cursor: pointer;
 
+  .home-panel-head & {
+    margin-top: 0;
+  }
   &:hover {
     text-decoration: underline;
   }
@@ -1849,8 +1916,8 @@
   color: var(--home-muted);
 }
 
-/* Nothing waiting: one slim line instead of a tall empty box. */
-.home-attention.is-clear {
+/* Nothing waiting: one slim green line instead of a tall empty box. */
+.home-waiting.is-clear {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 16px;
@@ -1858,6 +1925,7 @@
   padding: 12px 18px;
   background: #f0fdf4;
   border-color: #bbf7d0;
+  box-shadow: none;
 
   h2 {
     margin: 0;
@@ -1910,203 +1978,176 @@
   color: var(--home-muted);
 }
 
-.home-attention-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 12px;
+/* Rows that open a page: waiting items, dates, figures and recent pages all share this shape. */
+.home-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.home-attention-item {
+.home-row {
   display: flex;
-  gap: 14px;
+  gap: 12px;
   align-items: center;
   width: 100%;
-  padding: 12px 16px;
+  padding: 10px 12px;
   font: inherit;
   text-align: left;
   color: var(--home-muted);
-  background: #fffbeb;
-  border: 1px solid #fcd34d;
-  border-left-width: 4px;
+  background: none;
+  border: 1px solid transparent;
   border-radius: 10px;
   cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s;
 
   &:hover {
-    border-color: #f59e0b;
+    background: var(--sec-tint, var(--accent-bg));
   }
-  &:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
-  strong {
-    color: var(--text-h);
-  }
-  .home-shortcut-icon {
-    color: #b45309;
-    background: #fef3c7;
-  }
-}
-
-.home-attention-text {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-  font-size: 14px;
-}
-
-/* "Start here": one column per menu section, so the cards sit where the same links sit in the sidebar. */
-.home-shortcuts-hint {
-  margin: 0 0 16px;
-  color: var(--home-muted);
-}
-
-/* Sections share row tracks (subgrid): each spans its label row plus one row per card (--rows), so cards side
-   by side line up and are the same height. Browsers without subgrid just stack each section's cards. */
-.home-shortcut-groups {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 12px 20px;
-  align-items: stretch;
-}
-
-.home-shortcut-group {
-  display: grid;
-  grid-row: span var(--rows);
-  grid-template-rows: subgrid;
-  gap: 12px;
-}
-
-.home-group-label {
-  align-self: end;
-  margin: 0;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--home-muted);
-}
-
-.home-shortcut-list {
-  display: contents;
-
-  li {
-    display: flex;
-    list-style: none;
-  }
-}
-
-.home-shortcut {
-  display: flex;
-  align-items: flex-start;
-  gap: 14px;
-  width: 100%;
-  padding: 16px 18px;
-  font: inherit;
-  color: var(--home-muted);
-  text-align: left;
-  background: var(--bg);
-  border: 1px solid var(--home-border);
-  border-radius: 12px;
-  box-shadow: var(--shadow);
-  cursor: pointer;
-  transition: border-color 0.15s, box-shadow 0.15s;
-
-  &:hover {
-    border-color: var(--accent-border);
-    box-shadow: 0 4px 12px rgba(16, 24, 40, 0.08);
-  }
-  &:hover .home-shortcut-arrow {
-    color: var(--accent);
+  &:hover .home-row-arrow {
+    color: var(--sec, var(--accent));
     transform: translateX(2px);
   }
   &:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--sec, var(--accent));
     outline-offset: 2px;
+  }
+
+  /* Something this user has to do: amber, so it reads as a to-do rather than a link. */
+  &.is-action {
+    background: #fffbeb;
+    border-color: #fcd34d;
+    border-left-width: 4px;
+
+    &:hover {
+      border-color: #f59e0b;
+    }
   }
 }
 
-.home-shortcut-icon {
+.home-row-icon {
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
-  color: var(--accent);
-  background: var(--accent-bg);
-  border-radius: 10px;
+  width: 34px;
+  height: 34px;
+  color: var(--sec, var(--accent));
+  background: var(--sec-tint, var(--accent-bg));
+  border-radius: 9px;
 
   .nav-icon {
-    width: 20px;
-    height: 20px;
+    width: 18px;
+    height: 18px;
   }
 }
 
-.home-shortcut-text {
+.home-row-text {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
   min-width: 0;
-}
-
-.home-shortcut-title {
-  font-weight: 600;
-  color: var(--text-h);
-}
-
-.home-shortcut-description {
   font-size: 14px;
-  line-height: 1.45;
-}
 
-/* A live figure on a card (wallet balance, requests waiting); amber when it is waiting on this user. */
-.home-shortcut-status {
-  align-self: flex-start;
-  margin-top: 4px;
-  padding: 2px 10px;
-  font-size: 13px;
-  font-weight: 500;
-  color: #1e40af;
-  background: #dbeafe;
-  border-radius: 999px;
-
-  &.is-action {
-    color: #92400e;
-    background: #fef3c7;
+  strong {
+    font-weight: 600;
+    color: var(--text-h);
   }
 }
 
-.home-shortcut-arrow {
+.home-row-arrow {
   flex-shrink: 0;
-  align-self: center;
   color: var(--home-muted);
   transition: transform 0.15s, color 0.15s;
 }
 
+/* A dated item: a small calendar leaf (day over month), then "In 5 days" above what it is. */
+.home-date-chip {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 46px;
+  line-height: 1;
+  color: var(--sec-strong, var(--accent));
+  background: var(--sec-tint, var(--accent-bg));
+  border: 1px solid var(--sec-soft, var(--accent-border));
+  border-radius: 8px;
+}
+
+.home-date-chip-day {
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.home-date-chip-month {
+  margin-top: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.home-when {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--sec-strong, var(--accent));
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .home-shortcut,
-  .home-shortcut-arrow {
+  .home-row,
+  .home-row-arrow,
+  .home-stat {
     transition: none;
+  }
+  .home-row:hover .home-row-arrow {
+    transform: none;
+  }
+}
+
+/* Below the sidebar breakpoint: one column, in the same order (waiting, today, coming up, recent). */
+@media (max-width: 899.98px) {
+  .home-layout.has-aside {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
 @media (max-width: 600px) {
   .page.page-top.home-page {
-    gap: 22px;
-    padding: 24px 16px;
+    gap: 16px;
+    padding: 18px 16px;
   }
 
-  .home-hero h1 {
-    font-size: 26px;
+  .home-stats ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .home-stat {
+    padding: 12px;
+  }
+
+  .home-stat-value {
+    font-size: 20px;
+  }
+
+  .home-greeting h1 {
+    font-size: 21px;
+  }
+
+  .home-date {
+    font-size: 14px;
   }
 
   .home-panel {
-    padding: 16px;
+    padding: 14px;
   }
 }
 
@@ -3094,5 +3135,43 @@ kbd {
   .palette-section,
   .palette-footer {
     display: none;
+  }
+}
+
+/* ---- Phones: one bar, not two. Closed, the sidebar shrinks to its Menu button, laid over the left end of the top bar
+   (which leaves room for it); opened, it becomes a full-screen menu over the page. ------------------------------- */
+@media (max-width: 899.98px) {
+  /* Above the sticky top bar (z-index 30), which it sits on. */
+  .app-header:not(.is-menu-open) {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 31;
+    height: 64px;
+    padding: 0 0 0 12px;
+    background: transparent;
+
+    .app-header-title {
+      display: none;
+    }
+    /* Icon only: the word "Menu" stays in the button for screen readers but takes no room. */
+    .app-menu-toggle {
+      gap: 0;
+      padding: 7px;
+      font-size: 0;
+      color: var(--text-h);
+      background: var(--bg);
+      border-color: var(--border);
+    }
+  }
+  .app-header.is-menu-open {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    align-content: flex-start;
+    overflow-y: auto;
+  }
+  .app-topbar {
+    padding-left: 64px;
   }
 }

@@ -30,41 +30,143 @@ export async function getTodaysClasses(token, now = new Date()) {
   return { hasSchedule: true, term: week.term, today, next }
 }
 
-// Resolves with { [page]: { text, needsAction } }: a short figure for each of this role's Home cards that has one.
-// `needsAction` marks the ones waiting on this user (Home lists those under "Needs your attention").
-// A figure whose request fails is left out; the card still opens its page, which shows the error.
-export async function getHomeStatus(token, role) {
-  const figures = {}
+// How far ahead "Coming up" looks.
+const HORIZON_DAYS = 60
+const DAY_MS = 24 * 60 * 60 * 1000
+
+// Each term's date of one kind (advising deadline, swap deadline, start) that is still ahead and within the horizon.
+function termDates(terms, field, now) {
+  const until = now.getTime() + HORIZON_DAYS * DAY_MS
+  return terms
+    .map((term) => ({ term, at: new Date(term[field]) }))
+    .filter(({ at }) => !Number.isNaN(at.getTime()) && at.getTime() >= now.getTime() && at.getTime() <= until)
+}
+
+// The term running today, if any.
+const runningTerm = (terms, now) =>
+  terms.find((term) => new Date(term.termStart) <= now && now <= new Date(`${String(term.termEnd).slice(0, 10)}T23:59:59.999Z`))
+
+// The next term to start after today, if any.
+const nextTerm = (terms, now) =>
+  [...terms].filter((term) => new Date(term.termStart) > now).sort((a, b) => new Date(a.termStart) - new Date(b.termStart))[0]
+
+// Who the coordinator's pending-work lines are about, by request type: the page that handles them and how to say it.
+const COORDINATOR_REQUESTS = {
+  'Extra hours': { page: 'extra-hours', one: 'extra-hours request to decide', many: 'extra-hours requests to decide' },
+  'Mandatory-course removal': { page: 'mandatory-course-removals', one: 'mandatory-course removal to decide', many: 'mandatory-course removals to decide' },
+  'Exit exam': { page: 'exit-exam-requests', one: 'exit-exam request to decide', many: 'exit-exam requests to decide' },
+  'Graduation plan': { page: 'graduation-plans', one: 'graduation plan to review', many: 'graduation plans to review' },
+  'Slot change': { page: 'slot-change-requests', one: 'slot-change request to review', many: 'slot-change requests to review' },
+}
+const FOR_COORDINATOR = ['Coordinator', 'Advisor or Coordinator']
+
+// What Home shows besides today's classes, for this user. Resolves with
+//   waiting:  [{ page, text }]            things this user has to act on, each opening the page that handles it
+//   upcoming: [{ page, text, at }]        dated things ahead (deadlines, installments, term starts), soonest first
+//   facts:    [{ page, label, value, detail? }]  a few figures worth knowing, shown as stat tiles: a short value
+//                                            (a number, an amount, a term), what it counts, and optional context
+// Every source is independent: one that fails is left out, and its page still shows the error when opened.
+export async function getHomeStatus(token, role, { userId = null, now = new Date() } = {}) {
+  const waiting = []
+  const upcoming = []
+  const facts = []
+  const get = (path) => request(path, { token })
+  const tasks = []
+  const terms = get('/terms').then(({ terms: list }) => list ?? [])
 
   if (role === 'advising_student') {
-    figures.wallet = request('/wallet', { token })
-      .then(({ balance, currency }) => ({ text: `${formatMoney(balance, currency)} balance` }))
-    figures['extra-hours'] = request('/extra-hours', { token }).then(({ requests }) => {
-      const n = requests.filter((r) => ['Awaiting Payment Choice', 'Awaiting Payment'].includes(r.settlementStatus)).length
-      return n ? { text: plural(n, 'approved request to pay', 'approved requests to pay'), needsAction: true } : { text: 'Nothing to pay' }
-    })
+    tasks.push(get('/extra-hours').then(({ requests = [], nextInstallment }) => {
+      const toPay = requests.filter((r) => ['Awaiting Payment Choice', 'Awaiting Payment', 'Failed'].includes(r.settlementStatus)).length
+      if (toPay) waiting.push({ page: 'extra-hours', text: plural(toPay, 'approved extra-hours request to pay', 'approved extra-hours requests to pay') })
+      if (nextInstallment?.dueDate && nextInstallment.totalAmountDue !== null && nextInstallment.totalAmountDue !== undefined) {
+        upcoming.push({ page: 'extra-hours', at: new Date(nextInstallment.dueDate),
+          text: `Installment ${nextInstallment.reference} due: ${formatMoney(nextInstallment.totalAmountDue)}` })
+      }
+    }))
+    tasks.push(get('/wallet').then(({ balance, currency }) => {
+      facts.push({ page: 'wallet', label: 'Wallet balance', value: formatMoney(balance, currency) })
+    }))
+    tasks.push(get('/slot-change-requests/mine').then(({ requests = [] }) => {
+      const pending = requests.filter((r) => r.status === 'Pending').length
+      if (pending) facts.push({ page: 'slot-change-requests', label: 'Slot-change requests waiting for your advisor', value: String(pending) })
+    }))
+    tasks.push(terms.then((list) => termDates(list, 'advisingDeadline', now).forEach(({ term, at }) => upcoming.push({
+      page: 'scheduling-preferences', at, text: `Advising deadline for ${term.label}: preferences and slot changes close` }))))
   }
 
-  if (role === 'coordinator') {
-    figures['extra-hours'] = request('/extra-hours?decision=Pending', { token }).then(({ requests }) => {
-      const n = requests.length
-      return n ? { text: plural(n, 'request waiting for your decision', 'requests waiting for your decision'), needsAction: true } : { text: 'No requests waiting' }
-    })
-    figures['mandatory-course-removals'] = request('/mandatory-course-removal-requests?status=pending', { token }).then(({ requests }) => {
-      const n = requests.length
-      return n ? { text: plural(n, 'request waiting for your decision', 'requests waiting for your decision'), needsAction: true } : { text: 'No requests waiting' }
-    })
+  if (role === 'normal_student') {
+    tasks.push(get('/swap-requests/open').then(({ requests = [] }) => {
+      if (requests.length) waiting.push({ page: 'swap-requests', text: plural(requests.length, 'swap request you can take', 'swap requests you can take') })
+    }))
+    tasks.push(get('/swap-requests/mine').then(({ submitted = [] }) => {
+      const open = submitted.filter((r) => r.status === 'Open').length
+      if (open) facts.push({ page: 'swap-requests', label: 'Your swap request', value: 'Open', detail: 'Waiting for another student' })
+    }))
+    tasks.push(terms.then((list) => termDates(list, 'swapDeadline', now).forEach(({ term, at }) => upcoming.push({
+      page: 'swap-requests', at, text: `Swap deadline for ${term.label}` }))))
   }
 
   if (role === 'advisor') {
-    figures['extra-hours'] = request('/extra-hours', { token }).then(({ requests }) => {
-      const n = requests.filter((r) => r.decision === 'Pending').length
-      return { text: n ? plural(n, 'request waiting for the Coordinator', 'requests waiting for the Coordinator') : 'No requests waiting' }
-    })
+    tasks.push(get('/slot-change-requests?status=Pending').then(({ requests = [] }) => {
+      if (requests.length) waiting.push({ page: 'slot-change-requests', text: plural(requests.length, 'slot-change request to review', 'slot-change requests to review') })
+    }))
+    tasks.push(get('/extra-hours').then(({ requests = [] }) => {
+      const pending = requests.filter((r) => r.decision === 'Pending').length
+      if (pending) facts.push({ page: 'extra-hours', label: 'Extra-hours requests with the coordinator', value: String(pending) })
+    }))
+    if (userId) {
+      tasks.push(get(`/advising-students?advisor=${encodeURIComponent(userId)}`).then(({ students = [] }) => {
+        facts.push({ page: 'advising-students', label: 'Your advising students', value: String(students.length) })
+      }))
+    }
+    tasks.push(terms.then((list) => termDates(list, 'advisingDeadline', now).forEach(({ term, at }) => upcoming.push({
+      page: 'advising-schedule-draft', at, text: `Advising deadline for ${term.label}: schedules must be ready` }))))
   }
 
-  const settled = await Promise.all(
-    Object.entries(figures).map(([page, pending]) => pending.then((figure) => [page, figure], () => null)),
-  )
-  return Object.fromEntries(settled.filter(Boolean))
+  if (role === 'coordinator') {
+    tasks.push(get('/pending-work').then(({ term, students = [] }) => {
+      const counts = {}
+      for (const student of students) {
+        for (const item of student.requests ?? []) {
+          if (FOR_COORDINATOR.includes(item.waitingOn) && COORDINATOR_REQUESTS[item.type]) counts[item.type] = (counts[item.type] ?? 0) + 1
+        }
+      }
+      const toProcess = students.filter((s) => s.workflowStatus === 'Ready for student review').length
+      if (toProcess) waiting.push({ page: 'advising-schedule-draft', text: plural(toProcess, 'schedule to process', 'schedules to process') })
+      for (const [type, n] of Object.entries(counts)) {
+        const { page, one, many } = COORDINATOR_REQUESTS[type]
+        waiting.push({ page, text: plural(n, one, many) })
+      }
+      const notStarted = students.filter((s) => s.studentType === 'Advising Student' && s.workflowStatus === 'Not started').length
+      if (term) {
+        facts.push({ page: 'pending-work', label: 'Advising students not started', value: String(notStarted), detail: term.label })
+      }
+    }))
+    tasks.push(terms.then((list) => termDates(list, 'advisingDeadline', now).forEach(({ term, at }) => upcoming.push({
+      page: 'pending-work', at, text: `Advising deadline for ${term.label}` }))))
+  }
+
+  if (role === 'administrator') {
+    tasks.push(terms.then(async (list) => {
+      const running = runningTerm(list, now)
+      const next = nextTerm(list, now)
+      if (running) facts.push({ page: 'terms', label: 'Current term', value: running.label, detail: `Ends ${String(running.termEnd).slice(0, 10)}` })
+      if (!next) {
+        waiting.push({ page: 'terms', text: 'No upcoming academic term. Create the next one.' })
+        return
+      }
+      termDates([next], 'termStart', now).forEach(({ term, at }) => upcoming.push({ page: 'terms', at, text: `${term.label} starts` }))
+      const { offerings = [] } = await get(`/course-offerings?term=${encodeURIComponent(next.id)}`)
+      const published = offerings.filter((o) => o.published).length
+      if (offerings.length === 0) waiting.push({ page: 'course-offerings', text: `${next.label} has no course offerings yet` })
+      else {
+        facts.push({ page: 'course-offerings', label: 'Published offerings', value: String(published), detail: next.label })
+        facts.push({ page: 'course-offerings', label: 'Draft offerings', value: String(offerings.length - published), detail: next.label })
+      }
+    }))
+  }
+
+  await Promise.allSettled(tasks)
+  upcoming.sort((a, b) => a.at - b.at)
+  return { waiting, upcoming, facts }
 }
