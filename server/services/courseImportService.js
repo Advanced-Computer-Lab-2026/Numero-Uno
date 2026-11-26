@@ -16,7 +16,7 @@ const {
   isWholeNumberBetween,
   requires,
 } = require('../utils/courseRules');
-const { parseCourseInput } = require('./courseService');
+const { parseCourseInput, scheduleConflicts } = require('./courseService');
 
 const MAX_ROWS = 500;
 
@@ -46,10 +46,21 @@ const splitList = (value) =>
 const codeKey = (code) => code.toLowerCase(); // codes are unique ignoring case (see the Course model)
 const isPlainObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 
+// A spreadsheet saved with another separator puts the whole header in one cell, e.g. "code;name;credit hours;...".
+const OTHER_SEPARATORS = Object.freeze({ ';': 'semicolons', '\t': 'tabs' });
+
 // Finds each known column in the header row. Unknown columns are ignored.
 function mapColumns(header) {
   const index = {};
   const problems = [];
+  const separator = header.length === 1 && Object.keys(OTHER_SEPARATORS).find((mark) => header[0].includes(mark));
+  if (separator) {
+    problems.push(
+      `The columns are separated by ${OTHER_SEPARATORS[separator]}, not commas. Save the file as "CSV UTF-8 ` +
+        '(Comma delimited)" and choose it again.',
+    );
+    return { index, problems };
+  }
   header.forEach((name, i) => {
     const field = Object.keys(ALL_COLUMNS).find((f) => ALL_COLUMNS[f].names.includes(headerKey(name)));
     if (!field) return;
@@ -284,7 +295,7 @@ async function importCourses(body, admin) {
 
   // 3. Against the catalogue: which rows update an existing course, and every course's id, so prerequisites can
   //    point at existing courses or at other rows. New courses get their ids now.
-  const existing = await Course.find().select('code prerequisites').lean();
+  const existing = await Course.find().select('code prerequisites seasons majors').lean();
   const existingByKey = new Map(existing.map((c) => [codeKey(c.code), c]));
   const idByKey = new Map(existing.map((c) => [codeKey(c.code), String(c._id)]));
   const codeById = new Map(existing.map((c) => [String(c._id), c.code]));
@@ -314,6 +325,19 @@ async function importCourses(body, admin) {
       }
     });
   });
+
+  // 4b. A row that updates a course may not take it away from an offering or an advising schedule that uses it
+  //     (the same rule as editing one course, Req 20).
+  const updates = parsed.filter((r) => r.existing && r.problems.length === 0);
+  const conflicts = await scheduleConflicts(
+    updates.map((r) => ({
+      id: r.id,
+      code: r.existing.code,
+      before: { seasons: r.existing.seasons, majors: r.existing.majors, prerequisites: r.existing.prerequisites.map(String) },
+      after: { seasons: r.fields.seasons, majors: r.fields.majors, prerequisites: r.prerequisiteIds },
+    })),
+  );
+  updates.forEach((r) => r.problems.push(...(conflicts.get(r.id) ?? [])));
 
   // 5. No loops in the catalogue as it would be after the import: the file's rows replace the links of the
   //    courses they describe.
