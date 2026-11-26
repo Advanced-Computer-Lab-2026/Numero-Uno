@@ -14,7 +14,7 @@ export function usePageBackTarget(page) {
         (node.dataset.backLabel || /^[←\s]*Back to\s/i.test(node.textContent.trim())),
       )
       const label = element ? (element.dataset.backLabel || element.textContent.trim().replace(/^[←\s]*Back to\s+/i, '').replace(/^./, letter => letter.toUpperCase())) : ''
-      setTarget(previous => previous?.element === element && previous?.label === label ? previous : element ? { element, label, currentLabel: element.dataset.currentLabel } : null)
+      setTarget(previous => previous?.element === element && previous?.label === label && previous?.currentLabel === element?.dataset.currentLabel ? previous : element ? { element, label, currentLabel: element.dataset.currentLabel } : null)
     }
     const observer = new MutationObserver(update)
     // Watch the whole body: the app's #root may not exist (tests draw the app into their own container),

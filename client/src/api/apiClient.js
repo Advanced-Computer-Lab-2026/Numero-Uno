@@ -21,8 +21,10 @@ export async function request(path, options = {}) {
     const data = await send(path, options)
     confirmChange(path, options.method)
     return data
-    // No error toast: every page shows and announces its own error next to the action that failed, so a toast
-    // would only repeat it (and background requests would raise toasts for failures nobody asked about).
+  } catch (error) {
+    if (error.name === 'AbortError') throw error
+    toast.show(error.message || 'Could not complete the action. Please try again.', 'error', 6500)
+    throw error
   } finally {
     networkActivity.end()
   }
@@ -35,25 +37,48 @@ function confirmChange(path, method = 'GET') {
   if (message && !path.startsWith('/auth') && !path.startsWith('/notifications')) toast.show(message)
 }
 
-async function send(path, { method = 'GET', body, token } = {}) {
+async function send(path, { method = 'GET', body, token, signal } = {}) {
+  // Bound reads only. A timed-out payment/write may still complete on the server;
+  // never imply it failed or automatically replay it.
+  const controller = new AbortController()
+  let timedOut = false
+  const cancel = () => controller.abort()
+  if (signal?.aborted) cancel()
+  signal?.addEventListener('abort', cancel, { once: true })
+  const timer = method === 'GET' ? setTimeout(() => { timedOut = true; controller.abort() }, 15000) : null
+  try {
+    return await fetchData(path, { method, body, token, signal: controller.signal })
+  } catch (error) {
+    if (timedOut) throw new ApiError('The server is taking too long to respond. Please try again.', 408)
+    throw error
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', cancel)
+  }
+}
+
+async function fetchData(path, { method, body, token, signal }) {
   let response
   try {
     response = await fetch(`${BASE_URL}${path}`, {
       method,
+      signal,
       headers: {
         ...(body !== undefined && { 'Content-Type': 'application/json' }),
         ...(token && { Authorization: `Bearer ${token}` }),
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     })
-  } catch {
+  } catch (error) {
+    if (signal.aborted) throw error
     throw new ApiError('Cannot reach the server. Check your connection and try again.', 0)
   }
 
   let payload
   try {
     payload = await response.json()
-  } catch {
+  } catch (error) {
+    if (signal.aborted) throw error
     throw new ApiError('The server sent an unexpected response. Please try again.', response.status)
   }
 

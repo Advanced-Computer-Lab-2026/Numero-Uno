@@ -1169,3 +1169,15 @@ kbd {
   background-color: var(--accent-bg);
   box-shadow: inset 3px 0 0 var(--accent);
 }
+
+/* Notification cards stay readable without competing with the page's main action. */
+.toast-region { max-width: min(420px, calc(100vw - 32px)); gap: 12px; }
+.toast { width: 100%; box-sizing: border-box; padding: 18px; border-radius: 14px; text-align: left; line-height: 1.5; gap: 12px; }
+.toast.toast-error { background: #fff; color: #475569; border: 1px solid #fecdd3; border-left: 4px solid #e11d48; box-shadow: 0 12px 36px #0f172a1f, 0 2px 6px #0f172a08; }
+.toast.toast-error > svg { box-sizing: content-box; padding: 9px; width: 20px; height: 20px; border-radius: 11px; background: #fff1f2; color: #be123c; margin: 0; }
+.toast-error .toast-content strong { color: #881337; font-size: 14px; font-weight: 700; }
+.toast-error .toast-content > span { font-size: 13px; font-weight: 400; }
+.toast-dismiss { display: grid; place-items: center; width: 28px; height: 28px; margin: -4px -4px 0 0; border-radius: 7px; }
+.toast-error .toast-dismiss { color: #64748b; }
+.toast-dismiss:hover { background: #e2e8f044; }
+@media (max-width: 600px) { .toast-region { max-width: none; } }

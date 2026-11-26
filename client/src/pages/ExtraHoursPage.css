@@ -204,3 +204,16 @@
   .extra-hours-details { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .extra-hours-details dd { margin-bottom: 12px; }
 }
+
+/* Campus request detail layout: grouped facts, clear cost and one primary decision. */
+.extra-hours-details.request-detail-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.request-detail-field { padding: 16px; border: 1px solid var(--border); border-radius: 10px; background: #f8fafc; min-width: 0; }
+.request-detail-field dt { font-size: 12px; margin-bottom: 8px; line-height: 1.5; }
+.request-detail-field dd { font-size: 14px; font-weight: 550; line-height: 1.6; }
+.request-cost-total { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; align-items: center; padding: 18px 20px; margin-top: 16px; border-radius: 10px; background: var(--sec-tint); border: 1px solid var(--sec-soft); color: var(--sec-strong); }
+.request-cost-total strong { font-size: 22px; }
+.extra-hours-decision { padding-top: 24px; border-top: 1px solid var(--border); }
+@media (max-width: 900px) { .extra-hours-details.request-detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 540px) { .extra-hours-details.request-detail-grid { grid-template-columns: minmax(0, 1fr); } }
+
+.request-error-message { display: block; margin-top: 6px; }
