@@ -46,7 +46,7 @@ async function resolveId(id, staff) {
   await User.updateOne({_id:legacy.student},{$set:{scheduleStatus:'Draft',blockingStep:'Advisor review'}});
   return canonical.id;
 }
-const offeringDto = (course) => ({id:course.offering.id,course:{id:course.id,code:course.code,name:course.name,creditHours:course.creditHours,prerequisites:course.prerequisites||[]},
+const offeringDto = (course) => ({id:course.offering.id,course:{id:course.id,code:course.code,name:course.name,creditHours:course.creditHours,type:course.type,prerequisites:course.prerequisites||[]},
   remainingSlots:course.offering.slots.reduce((sum,s)=>sum+Math.max(0,s.remainingCapacity),0),
   // Req 75-78: the slot types the course needs a group of.
   slotTypes:SLOT_TYPES.filter((type)=>course.offering.slots.some((s)=>s.type===type))});
@@ -65,6 +65,8 @@ async function describe(view) {
     creditHours:{selected:view.selectedHours,allowed:view.allowance,extra:view.extraHours,remaining:view.remainingHours},
     entries:view.courses.map(c=>({offering:offeringDto(c),mandatory:c.mandatory,extraRequest:c.extraRequest,slots:chosenSlotsDto(c)})),
     bachelorProject:view.bachelorProject, bachelorProjectEligibility:view.bachelorProjectEligibility,
+    // Req 79: every problem that keeps the schedule from being marked ready or processed (Req 80 & 81 check the same).
+    issues:view.issues??[],
     preferences:view.preferences,updatedAt:stored.updatedAt};
 }
 async function getContext(){

@@ -24,6 +24,7 @@ const draft = {
   creditHours: { selected: 4, allowed: 34, extra: 0, remaining: 30 },
   term: { id: 't1', label: 'Winter 2026/2027', season: 'Winter', academicYear: '2026/2027' },
   preferences: null,
+  issues: [],
   entries: [
     {
       offering: { id: 'o1', course: { id: 'c401', code: 'CSEN 401', name: 'Computer Programming Lab', creditHours: 4, prerequisites: [] }, remainingSlots: 50, slotTypes: ['lecture', 'tutorial'] },
@@ -127,7 +128,7 @@ describe('Req 80 & 81: mark a schedule ready for review, then process it', () =>
 
   it('lists what is still needed and keeps the button off until it is chosen', async () => {
     const user = userEvent.setup()
-    const incomplete = { ...draft, entries: [{ ...draft.entries[0], slots: { lecture, tutorial: null, lab: null } }] }
+    const incomplete = { ...draft, issues: ['CSEN 401 requires one tutorial slot.'], entries: [{ ...draft.entries[0], slots: { lecture, tutorial: null, lab: null } }] }
     const fetchMock = vi.fn(async (url, options = {}) => {
       if (url.endsWith('/advising-schedule-drafts/context')) {
         return response({ students: [{ id: 's1', fullName: 'Ahmed Hassan', email: 'ahmed@student.guc.edu.eg', studentId: '58-1001' }], terms: [{ id: 't1', label: 'Winter 2026/2027' }] })
@@ -144,8 +145,46 @@ describe('Req 80 & 81: mark a schedule ready for review, then process it', () =>
 
     await openDraft(user)
 
-    expect(screen.getByText('Still needed before review: Tutorial for CSEN 401.')).toBeInTheDocument()
+    expect(screen.getByText('Not ready for student review yet: resolve the 1 validation issue listed under Validation issues.')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Validation issues' })).getByText('CSEN 401 requires one tutorial slot.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Mark ready for student review' })).toBeDisabled()
+  })
+
+  it('sends a ready schedule back to draft after asking for a reason', async () => {
+    const user = userEvent.setup()
+    let current = readyDraft
+    let sent = null
+    const fetchMock = vi.fn(async (url, options = {}) => {
+      if (url.endsWith('/advising-schedule-drafts/context')) {
+        return response({ students: [{ id: 's1', fullName: 'Ahmed Hassan', email: 'ahmed@student.guc.edu.eg', studentId: '58-1001' }], terms: [{ id: 't1', label: 'Winter 2026/2027' }] })
+      }
+      if (url.endsWith('/advising-schedule-drafts') && options.method === 'POST') return response({ draft: current })
+      if (url.endsWith('/advising-schedule-drafts/d1')) return response({ draft: current })
+      if (url.endsWith('/advising-schedule-drafts/d1/eligible-courses')) return response({ courses: [] })
+      if (url.endsWith('/advising-schedule-drafts/d1/mandatory-courses')) return response({ courses: [] })
+      if (url.endsWith('/advising-schedule-drafts/d1/return-to-draft') && options.method === 'POST') {
+        sent = JSON.parse(options.body)
+        current = draft
+        return response({ draft })
+      }
+      return response('Route not found.', 404)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    seedSession({ user: advisorUser })
+
+    await openDraft(user)
+    await user.click(screen.getByRole('button', { name: 'Send back to draft' }))
+    expect(screen.getByText(/Send this schedule back to draft\? Ahmed Hassan won't see it/)).toBeInTheDocument()
+    const confirm = screen.getByRole('button', { name: 'Send back' })
+    expect(confirm).toBeDisabled()
+
+    await user.type(screen.getByLabelText(/^Reason/), 'A new exam result changed his courses.')
+    await user.click(confirm)
+
+    expect(await screen.findByText('Sent back to draft. Change what is needed, then mark it ready again.')).toBeInTheDocument()
+    expect(sent).toEqual({ reason: 'A new exam result changed his courses.' })
+    expect(screen.getByText('Draft', { selector: '.status-badge' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Mark ready for student review' })).toBeInTheDocument()
   })
 
   it('does nothing when the confirmation is cancelled', async () => {

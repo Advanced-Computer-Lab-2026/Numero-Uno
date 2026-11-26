@@ -994,3 +994,75 @@ describe('Course model', () => {
     expect(course.faculty).toBe('MET');
   });
 });
+
+// Req 20: an update may not take a course away from an offering or an advising schedule that uses it, in a term that
+// hasn't ended. The scene: Winter 2026/2027 offers CSEN 401 and CSEN 403 (CS semester 4), and Ahmed Hassan (CS
+// semester 4) has both in his unprocessed advising schedule.
+describe('PATCH /api/courses/:id: offerings and advising schedules that use the course', () => {
+  const { makeScene } = require('./helpers/advisingScheduleScene');
+  const AdvisingDraft = require('../models/AdvisingDraft');
+  let scene;
+  let token;
+  const patchAs = (id, body) => patchCourse(token, id, body);
+
+  beforeEach(async () => {
+    scene = await makeScene();
+    token = signToken(scene.admin);
+  });
+
+  it('refuses to remove a season the course is offered in, and keeps the course', async () => {
+    expectRejected(
+      await patchAs(scene.csen401.id, { seasons: ['Spring'] }),
+      409,
+      "CSEN 401 is offered in Winter 2026/2027, so Winter can't be removed from its offering seasons. Delete that offering first.",
+    );
+    expect((await Course.findById(scene.csen401._id)).seasons).toEqual(['Winter']);
+  });
+
+  it('allows adding a season and removing one the course is not offered in', async () => {
+    expect((await patchAs(scene.csen401.id, { seasons: ['Winter', 'Spring'] })).status).toBe(200);
+    expect((await patchAs(scene.csen401.id, { seasons: ['Winter'] })).status).toBe(200);
+  });
+
+  it('ignores offerings and schedules in terms that have ended', async () => {
+    await AcademicTerm.updateOne(
+      { _id: scene.term._id },
+      { $set: { termStart: new Date('2025-10-01'), teachingStart: new Date('2025-10-05'), teachingEnd: new Date('2026-01-20'), termEnd: new Date('2026-01-31') } },
+    );
+
+    expect((await patchAs(scene.csen401.id, { seasons: ['Spring'] })).status).toBe(200);
+    expect((await patchAs(scene.csen403.id, { majors: [{ major: 'CS', semester: 6 }] })).status).toBe(200);
+  });
+
+  it("refuses a semester after the student's when their unprocessed schedule has the course", async () => {
+    expectRejected(
+      await patchAs(scene.csen401.id, { majors: [{ major: 'CS', semester: 5 }] }),
+      409,
+      'CSEN 401 is in the advising schedule of Ahmed Hassan, who would no longer be eligible for it. Keep its majors, ' +
+        'semesters and prerequisites, or remove it from that schedule first.',
+    );
+    expect((await Course.findById(scene.csen401._id)).majors.map(({ major, semester }) => ({ major, semester }))).toEqual([
+      { major: 'CS', semester: 4 },
+    ]);
+  });
+
+  it('refuses a new prerequisite the student has not completed, and a major the student is not in', async () => {
+    const intro = await Course.create({ code: 'CSEN 202', name: 'Introduction to Computer Programming', creditHours: 6, type: 'core', majors: [{ major: 'CS', semester: 2 }], seasons: ['Spring'] });
+
+    expectRejected(await patchAs(scene.csen403.id, { prerequisites: [intro.id] }), 409, /CSEN 403 is in the advising schedule of Ahmed Hassan/);
+    expectRejected(await patchAs(scene.csen403.id, { majors: [{ major: 'DMET', semester: 4 }] }), 409, /CSEN 403 is in the advising schedule/);
+  });
+
+  it('allows changes that keep the student eligible, and any change once the schedule is processed', async () => {
+    expect((await patchAs(scene.csen401.id, { majors: [{ major: 'CS', semester: 3 }, { major: 'DMET', semester: 4 }] })).status).toBe(200);
+
+    await AdvisingDraft.updateOne({ _id: scene.draft._id }, { $set: { status: 'Processed' } });
+    expect((await patchAs(scene.csen401.id, { majors: [{ major: 'CS', semester: 6 }] })).status).toBe(200);
+  });
+
+  it('does not count a student who was not eligible before the change', async () => {
+    await User.updateOne({ _id: scene.student._id }, { $set: { currentSemester: 2 } });
+
+    expect((await patchAs(scene.csen401.id, { majors: [{ major: 'CS', semester: 5 }] })).status).toBe(200);
+  });
+});

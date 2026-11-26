@@ -10,9 +10,12 @@ import {
   markDraftReadyForReview,
   processAdvisingSchedule,
   removeDraftCourse,
+  sendScheduleBackToDraft,
   setBachelorProjectSeason,
 } from '../api/advisingScheduleDraftApi'
 import { labelOf, describePreference } from '../utils/preferenceTypes'
+import { plural, typeLabel } from '../utils/courseDisplay'
+import { formatDateTime } from '../utils/formatDate'
 import { slotText } from '../utils/templateRules'
 import DraftCourseSlots from '../components/DraftCourseSlots'
 import Alert from '../components/ui/Alert'
@@ -20,7 +23,8 @@ import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
 import SelectField from '../components/ui/SelectField'
 
-const dateTime = (value) => value ? new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : ''
+// The app's one date format ("26 Nov 2026, 13:05").
+const dateTime = formatDateTime
 
 const TYPE_LABELS = { lecture: 'Lecture', tutorial: 'Tutorial', lab: 'Lab' }
 
@@ -31,16 +35,17 @@ function ChosenSlots({ entry }) {
   return <ul className="draft-chosen-slots">{types.map((type) => <li key={type}>{entry.slots?.[type] ? slotText(entry.slots[type]) : `${TYPE_LABELS[type]}: not chosen`}</li>)}</ul>
 }
 
-// Req 80: what must still be chosen before the schedule can go to the student, e.g. "Lecture for CSEN 401". The
-// server checks everything again (clashes, unpublished offerings) when the schedule is marked ready.
-const stillNeeded = (draft) => draft.entries.length === 0
-  ? ['at least one course']
-  : draft.entries.flatMap((entry) => (entry.offering.slotTypes ?? [])
-    .filter((type) => !entry.slots?.[type])
-    .map((type) => `${TYPE_LABELS[type]} for ${entry.offering.course.code}`))
+// The Type column: the catalogue type, and whether the course is a mandatory retake.
+const courseType = (entry) => [entry.mandatory && 'Mandatory', entry.offering.course.type && typeLabel(entry.offering.course.type)]
+  .filter(Boolean).join(' · ') || '—'
 
-// Req 80 & 81: both lock the schedule, so each asks first.
+// Req 80 & 81: each changes who can see or edit the schedule, so each asks first.
 const CONFIRM = {
+  back: {
+    question: (name) => `Send this schedule back to draft? ${name} won't see it until it is marked ready again, and will be told why.`,
+    confirm: 'Send back',
+    cancel: 'Keep it ready',
+  },
   ready: {
     question: (name) => `Send this schedule to ${name} for review? They'll see it, and it can't be edited here any more.`,
     confirm: 'Mark ready',
@@ -61,7 +66,6 @@ function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
   const [draft, setDraft] = useState(null)
   const [eligible, setEligible] = useState([])
   const [mandatory, setMandatory] = useState([])
-  const [validationIssues, setValidationIssues] = useState([])
   const [preferences, setPreferences] = useState(null)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState(null)
@@ -69,6 +73,8 @@ function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
   const [slotsFor, setSlotsFor] = useState(null)
   // Req 80 & 81: 'ready' or 'process' while that action waits for confirmation, or null.
   const [confirming, setConfirming] = useState(null)
+  // The reason asked for when a ready schedule is sent back to draft.
+  const [backReason, setBackReason] = useState('')
   const headingRef = useRef(null)
   const noticeRef = useRef(null)
   const confirmRef = useRef(null)
@@ -110,7 +116,6 @@ function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
     setDraft(nextDraft)
     setEligible(courses)
     setMandatory(mandatoryCourses)
-    setValidationIssues(nextDraft.issues ?? [])
     setPreferences(nextDraft.preferences)
   }
 
@@ -150,16 +155,23 @@ function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
   // Req 76-78, 80: courses and slots change only while the schedule is a draft.
   const editable = draft?.status === 'draft'
   const mandatorySelected = draft?.entries.filter((entry) => entry.mandatory).length ?? 0
-  const missing = draft && editable ? stillNeeded(draft) : []
+  // Req 79 & 80: the server's validation issues (missing groups, clashes, eligibility, credit hours, ...). They arrive
+  // with every version of the draft, so the list follows each change, and Mark ready stays off while any is left.
+  const issues = draft?.issues ?? []
+  const missing = editable ? issues : []
   // A confirmation only stands while the schedule is still in the status it was asked in.
-  const confirmFor = (confirming === 'ready' && editable) || (confirming === 'process' && draft?.status === 'ready_for_review') ? confirming : null
+  const confirmFor = (confirming === 'ready' && editable) || (['process', 'back'].includes(confirming) && draft?.status === 'ready_for_review') ? confirming : null
 
   // Req 80 & 81, after the confirmation step.
   const runConfirmed = () => {
     const action = confirming
     setConfirming(null)
     if (action === 'ready') mutate(() => markDraftReadyForReview(token, draft.id), `Marked ready for ${draft.student.fullName}'s review. The student can now see this schedule.`)
-    else mutate(() => processAdvisingSchedule(token, draft.id), `Schedule processed. ${draft.student.fullName} can now view and print it.`)
+    else if (action === 'back') {
+      const reason = backReason
+      setBackReason('')
+      mutate(() => sendScheduleBackToDraft(token, draft.id, reason), 'Sent back to draft. Change what is needed, then mark it ready again.')
+    } else mutate(() => processAdvisingSchedule(token, draft.id), `Schedule processed. ${draft.student.fullName} can now view and print it.`)
   }
 
   const studentOptions = context.status === 'loaded' ? context.students.map((student) => ({ value: student.id, label: `${student.fullName} (${student.studentId || student.email})` })) : []
@@ -190,19 +202,26 @@ function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
         {/* Req 80 & 81: a complete draft goes to the student for review, then is processed */}
         <div className="page-actions">
           {draft.status === 'draft' && <Button size="sm" disabled={busy || missing.length > 0 || confirmFor !== null} aria-describedby={missing.length > 0 ? 'draft-still-needed' : undefined} onClick={() => setConfirming('ready')}>Mark ready for student review</Button>}
-          {draft.status === 'ready_for_review' && <Button size="sm" disabled={busy || confirmFor !== null} onClick={() => setConfirming('process')}>Process schedule</Button>}
+          {draft.status === 'ready_for_review' && <>
+            <Button size="sm" variant="secondary" disabled={busy || confirmFor !== null} onClick={() => setConfirming('back')}>Send back to draft</Button>
+            <Button size="sm" disabled={busy || confirmFor !== null} onClick={() => setConfirming('process')}>Process schedule</Button>
+          </>}
         </div>
       </div>
-      <p className="draft-hours">{draft.entries.length} courses · <span className={`status-badge draft-status-${draft.status}`}>{draft.statusLabel ?? 'Draft'}</span> · {editable ? 'Saved automatically' : 'Read-only'} · Last saved {dateTime(draft.updatedAt)}</p>
-      {missing.length > 0 && <p id="draft-still-needed" className="draft-still-needed">Still needed before review: {missing.join(', ')}.</p>}
+      <p className="draft-hours">{plural(draft.entries.length, 'course')} · <span className={`status-badge draft-status-${draft.status}`}>{draft.statusLabel ?? 'Draft'}</span> · {editable ? 'Saved automatically' : 'Read-only'} · Last saved {dateTime(draft.updatedAt)}</p>
+      {missing.length > 0 && <p id="draft-still-needed" className="draft-still-needed">Not ready for student review yet: resolve the {plural(missing.length, 'validation issue')} listed under Validation issues.</p>}
       {confirmFor && <div className="draft-confirm" role="group" aria-labelledby="draft-confirm-question">
         <p id="draft-confirm-question" ref={confirmRef} tabIndex={-1}>{CONFIRM[confirmFor].question(draft.student.fullName)}</p>
+        {confirmFor === 'back' && <div className="field">
+          <label htmlFor="draft-back-reason">Reason (the student sees it in their notification history)</label>
+          <textarea id="draft-back-reason" className="input" rows={2} maxLength={500} value={backReason} onChange={(event) => setBackReason(event.target.value)} placeholder="e.g. A new exam result changed which courses he can take." />
+        </div>}
         <div className="draft-confirm-actions">
-          <Button size="sm" variant="secondary" onClick={() => setConfirming(null)}>{CONFIRM[confirmFor].cancel}</Button>
-          <Button size="sm" onClick={runConfirmed}>{CONFIRM[confirmFor].confirm}</Button>
+          <Button size="sm" variant="secondary" onClick={() => { setConfirming(null); setBackReason('') }}>{CONFIRM[confirmFor].cancel}</Button>
+          <Button size="sm" disabled={confirmFor === 'back' && !backReason.trim()} onClick={runConfirmed}>{CONFIRM[confirmFor].confirm}</Button>
         </div>
       </div>}
-      {draft.status === 'ready_for_review' && <Alert tone="info">The student can see this schedule and request slot changes. It can&apos;t be edited here any more; process it once nothing is pending.</Alert>}
+      {draft.status === 'ready_for_review' && <Alert tone="info">The student can see this schedule and request slot changes. It can&apos;t be edited here any more: process it once nothing is pending, or send it back to draft to change it.</Alert>}
       {draft.status === 'processed' && <Alert tone="info">Processed (version {draft.version}) on {dateTime(draft.processedAt)}. The student can view and print it.</Alert>}
       <section className="records-section" aria-labelledby="bachelor-project-heading">
         <h3 id="bachelor-project-heading">Bachelor Project</h3>
@@ -240,16 +259,16 @@ function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
       </section>
       <section className="records-section" aria-labelledby="draft-courses-heading">
         <h3 id="draft-courses-heading">Courses in draft</h3>
-        {draft.entries.length === 0 ? <p>No courses selected yet.</p> : <div className="account-table-wrap"><table className="account-table stack-on-mobile"><thead><tr><th>Code</th><th>Course</th><th>Hours</th><th>Type</th><th>Slots</th><th>Action</th></tr></thead><tbody>{draft.entries.map((entry) => <tr key={entry.offering.id}><th scope="row">{entry.offering.course.code}</th><td>{entry.offering.course.name}</td><td data-label="Credit hours">{entry.offering.course.creditHours}</td><td data-label="Type">{entry.mandatory ? 'Mandatory' : 'Elective / other'}</td><td><ChosenSlots entry={entry} /><Button size="sm" variant="secondary" onClick={() => setSlotsFor(entry.offering.id)} aria-label={`${editable ? 'Choose' : 'View'} slots for ${entry.offering.course.code}`}>{editable ? 'Choose slots' : 'View slots'}</Button></td><td>{entry.mandatory ? 'Required course' : entry.extraRequest ? 'Settled extra course — cancellation required' : editable ? <Button size="sm" variant="destructive" disabled={busy} onClick={() => mutate(() => removeDraftCourse(token, draft.id, entry.offering.id), `${entry.offering.course.code} removed from draft.`)}>Remove</Button> : '—'}</td></tr>)}</tbody></table></div>}
+        {draft.entries.length === 0 ? <p>No courses selected yet.</p> : <div className="account-table-wrap"><table className="account-table stack-on-mobile"><thead><tr><th>Code</th><th>Course</th><th>Hours</th><th>Type</th><th>Slots</th><th>Action</th></tr></thead><tbody>{draft.entries.map((entry) => <tr key={entry.offering.id}><th scope="row">{entry.offering.course.code}</th><td>{entry.offering.course.name}</td><td data-label="Credit hours">{entry.offering.course.creditHours}</td><td data-label="Type">{courseType(entry)}</td><td><ChosenSlots entry={entry} /><Button size="sm" variant="secondary" onClick={() => setSlotsFor(entry.offering.id)} aria-label={`${editable ? 'Choose' : 'View'} slots for ${entry.offering.course.code}`}>{editable ? 'Choose slots' : 'View slots'}</Button></td><td>{entry.mandatory ? 'Required course' : entry.extraRequest ? 'Settled extra course — cancellation required' : editable ? <Button size="sm" variant="destructive" disabled={busy} onClick={() => mutate(() => removeDraftCourse(token, draft.id, entry.offering.id), `${entry.offering.course.code} removed from draft.`)}>Remove</Button> : '—'}</td></tr>)}</tbody></table></div>}
         {/* Req 75-78: the chosen course's lecture, tutorial and lab groups, chosen, changed or removed here */}
         {slotsEntry && <DraftCourseSlots key={slotsEntry.offering.id} token={token} draftId={draft.id} offeringId={slotsEntry.offering.id} editable={editable} onChanged={setDraft} onClose={() => setSlotsFor(null)} onSessionExpired={onSessionExpired} />}
       </section>
-      <section className="records-section" aria-labelledby="draft-validation-heading">
+      {draft.status !== 'processed' && <section className="records-section" aria-labelledby="draft-validation-heading">
         <h3 id="draft-validation-heading">Validation issues</h3>
-        {validationIssues.length > 0
-          ? <><p className="field-hint">Resolve these before marking the schedule ready for student review.</p><ul aria-live="polite">{validationIssues.map((issue, index) => <li key={`${index}-${issue}`}>{issue}</li>)}</ul></>
-          : <p role="status">No validation issues. The schedule can proceed once every course slot is assigned.</p>}
-      </section>
+        {issues.length > 0
+          ? <><p className="field-hint">{editable ? 'Resolve these before marking the schedule ready for student review.' : 'These must be resolved before the schedule can be processed.'}</p><ul aria-live="polite">{issues.map((issue, index) => <li key={`${index}-${issue}`}>{issue}</li>)}</ul></>
+          : <p role="status">{editable ? 'No validation issues. The schedule can be marked ready for student review.' : 'No validation issues.'}</p>}
+      </section>}
     </Card>
     {editable && <Card wide className="card-draft">
       <h2>Mandatory courses</h2>

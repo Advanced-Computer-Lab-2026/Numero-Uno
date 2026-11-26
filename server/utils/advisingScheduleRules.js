@@ -1,6 +1,7 @@
 // Shared rules for an advising student's schedule (AdvisingDraft, Req 75-81).
 const AppError = require('./AppError');
 const { slotLabel } = require('./offeringRules');
+const { termLabel } = require('./termRules');
 
 // The schedule's workflow statuses (Req 6). Req 80 moves a draft to review, Req 81 processes it.
 const DRAFT_STATUS = Object.freeze({ DRAFT: 'Draft', READY: 'Ready for Student Review', PROCESSED: 'Processed' });
@@ -25,13 +26,14 @@ const NOT_EDITABLE = Object.freeze({
   [DRAFT_STATUS.PROCESSED]: 'This schedule is processed. Reopen it before changing its slots.',
 });
 
+// The same wording as termService.assertBeforeDeadline: "The advising deadline for Winter 2026/2027 has passed."
+const deadlinePassed = (term) => new AppError(409, `The advising deadline for ${termLabel(term)} has passed.`);
+
 function assertEditable(draft, term) {
   if (draft.status !== DRAFT_STATUS.DRAFT) {
     throw new AppError(409, NOT_EDITABLE[draft.status] ?? 'This schedule can no longer be edited.');
   }
-  if (term?.advisingDeadline && term.advisingDeadline <= new Date()) {
-    throw new AppError(409, 'The advising deadline has passed.');
-  }
+  if (term?.advisingDeadline && term.advisingDeadline <= new Date()) throw deadlinePassed(term);
 }
 
 // One lecture, tutorial or lab group as the client sees it, with its seats.
@@ -52,4 +54,4 @@ const slotDto = (slot) =>
 // "CSEN 301 lecture group 1 (Sunday 08:30-10:00)", for messages about clashes.
 const describeSlot = (code, slot) => `${code} ${slotLabel(slot)} (${slot.day} ${slot.startTime}-${slot.endTime})`;
 
-module.exports = { DRAFT_STATUS, API_STATUS, BLOCKING_WORKFLOW_STATUSES, assertEditable, slotDto, describeSlot };
+module.exports = { DRAFT_STATUS, API_STATUS, BLOCKING_WORKFLOW_STATUSES, assertEditable, deadlinePassed, slotDto, describeSlot };

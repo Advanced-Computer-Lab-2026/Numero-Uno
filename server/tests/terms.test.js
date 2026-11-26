@@ -725,3 +725,41 @@ describe('termService deadlines', () => {
     expect(() => termService.isDeadlinePassed(term, 'registration')).toThrow(/Unknown deadline kind/);
   });
 });
+
+// Req 17: a term keeps its season while it has course offerings (they are only offered in their courses' seasons, and
+// advising schedules check the term's season), but every other field may still change.
+describe('PATCH /api/terms/:id when the term has course offerings', () => {
+  const Course = require('../models/Course');
+  const CourseOffering = require('../models/CourseOffering');
+  let token;
+  let winter;
+
+  beforeEach(async () => {
+    token = signToken(await createAdmin());
+    winter = (await postTerm(token, validTerm())).body.data.term;
+    const course = await Course.create({ code: 'CSEN 301', name: 'Data Structures and Algorithms', creditHours: 6, type: 'core', majors: [{ major: 'CS', semester: 3 }], seasons: ['Winter', 'Spring'] });
+    await CourseOffering.create({ course: course._id, academicTerm: winter.id, eligibleGroups: [{ major: 'CS', semester: 3 }] });
+  });
+
+  it('refuses to change the season and leaves the term unchanged', async () => {
+    expectRejected(
+      await patchTerm(token, winter.id, { season: 'Spring' }),
+      409,
+      "Winter 2026/2027 has 1 course offering, so its season can't change. Delete it first, or create a new term instead.",
+    );
+    expect((await AcademicTerm.findById(winter.id)).season).toBe('Winter');
+  });
+
+  it('still allows its dates, deadlines and academic year to change', async () => {
+    const res = await patchTerm(token, winter.id, { advisingDeadline: '2026-09-26T21:59:00.000Z', academicYear: '2027/2028' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.term).toMatchObject({ season: 'Winter', academicYear: '2027/2028', advisingDeadline: '2026-09-26T21:59:00.000Z' });
+  });
+
+  it('allows the season to change again once the term has no offerings', async () => {
+    await CourseOffering.deleteMany({});
+
+    expect((await patchTerm(token, winter.id, { season: 'Spring' })).status).toBe(200);
+  });
+});

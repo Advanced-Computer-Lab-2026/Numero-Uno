@@ -1,8 +1,8 @@
 code,name,credit hours,type,major,recommended semester,offering season,prerequisites
 CSEN 102,Introduction to Computer Science,6,core,CS;DMET,1,Winter,
 MATH 103,Maths,8,core,CS;DMET,1,Winter,
-CHEMp 102,Chemistry,2,core,CS;DMET,1,Winter,
-CHEMt 102,Chemistry,4,core,CS;DMET,1,Winter,
+CHEMp 102,Chemistry (practical),2,core,CS;DMET,1,Winter,
+CHEMt 102,Chemistry (theory),4,core,CS;DMET,1,Winter,
 PHYS 101,Physics,5,core,CS;DMET,1,Winter,
 EDPT 201,Production Technology,3,core,CS;DMET,1,Winter,
 AS 102,English for Academic Purposes,2,core,CS;DMET,1,Winter,
