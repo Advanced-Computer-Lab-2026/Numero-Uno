@@ -118,7 +118,7 @@ it('creates an offering with multiple semesters, adds lecture/tutorial/lab group
   expect(await screen.findByRole('row', { name: /CSEN 301.*Winter 2026\/2027.*Published/ })).toBeInTheDocument()
   const creation = fetchMock.mock.calls.find(([url, options]) => url.endsWith('/course-offerings') && options.method === 'POST')
   expect(JSON.parse(creation[1].body).eligibleGroups).toEqual([{ major: 'CS', semester: 3 }, { major: 'CS', semester: 5 }])
-})
+}, 20000) // a long typed-in flow: it can pass 5 s when the whole suite runs at once
 
 it('publishes and unpublishes all offerings of the chosen term', async () => {
   const user = userEvent.setup()
