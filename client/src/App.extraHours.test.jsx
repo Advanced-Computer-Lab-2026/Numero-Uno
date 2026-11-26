@@ -39,7 +39,7 @@ it('renders all itemized costs and requires a Coordinator response note before a
   const approved = { ...row, decision: 'Approved', settlementStatus: 'Awaiting Payment Choice', responseNote: 'Checked.' }
   const f = await open(coordinator, row, [response({ request: approved }), listing(approved)])
   expect(screen.getByText('EGP 800.00')).toBeInTheDocument()
-  expect(screen.getByText('Total cost: EGP 2,600.00')).toBeInTheDocument()
+  expect(screen.getByText('Total cost').closest('.request-cost-total')).toHaveTextContent('EGP 2,600.00')
   expect(screen.getByRole('button', { name: 'Approve request' })).toBeDisabled()
   await userEvent.type(screen.getByLabelText('Response note', { selector: 'textarea' }), 'Checked.')
   await userEvent.click(screen.getByRole('button', { name: 'Approve request' }))
@@ -79,7 +79,7 @@ it('hides stale results while searching and after a failed search', async () => 
   expect(screen.getByRole('button', { name: 'Searching...' })).toBeDisabled()
   expect(screen.queryByRole('button', { name: 'View request request-1' })).not.toBeInTheDocument()
   resolveSearch(response('Search temporarily unavailable.', 503))
-  expect(await screen.findByRole('alert')).toHaveTextContent('Search temporarily unavailable.')
+  expect(await within(screen.getByRole('main')).findByRole('alert')).toHaveTextContent('Search temporarily unavailable.')
   expect(screen.queryByRole('button', { name: 'View request request-1' })).not.toBeInTheDocument()
 })
 it('does not show withdrawal after a decision', async () => {
@@ -137,7 +137,7 @@ it.each(['Failed', 'Cancelled'])('displays a %s gateway result as a warning with
 it('shows only status and history to a student before approval, without unapproved prices', async () => {
   await open(studentUser, { ...row, decision: 'Pending', detailsAvailable: false, totalCost: null, requestedHours: null, lines: [] })
   expect(screen.getByText(/Course and pricing details are available after Coordinator approval/)).toBeInTheDocument()
-  expect(screen.queryByText(/Total cost:/)).not.toBeInTheDocument()
+  expect(screen.queryByText(/Total cost/)).not.toBeInTheDocument()
   expect(screen.queryByText('CSEN 301 — Algorithms')).not.toBeInTheDocument()
   expect(screen.getByRole('heading', { name: 'Status and decision history' })).toBeInTheDocument()
   expect(screen.getByRole('listitem')).toHaveTextContent('Submitted')
@@ -234,7 +234,7 @@ it('downloads the document as a PDF file', async () => {
 it('shows the server error when a receipt cannot be loaded', async () => {
   await open(studentUser, paidRow, [response('Request not found.', 404)])
   await userEvent.click(screen.getByRole('button', { name: 'View receipt' }))
-  expect(await screen.findByRole('alert')).toHaveTextContent('Request not found.')
+  expect(await within(screen.getByRole('main')).findByRole('alert')).toHaveTextContent('Request not found.')
 })
 it('does not offer receipts to staff', async () => {
   await open(coordinator, paidRow)
