@@ -427,3 +427,25 @@ it.each([
   expect(await ExtraHoursCharge.countDocuments()).toBe(0);
   expect(await ExtraHoursEntitlement.countDocuments()).toBe(0);
 });
+
+it('Req87 rechecks itemized rates and ignores forged approval prices', async () => {
+  const s = await scene();
+  const res = await post(s.coordinator, s.row, 'decision', {
+    decision: 'Approved', note: '  Verified current rates.  ', totalCost: 1,
+    pricePerHour: 1, courses: [{ hours: 0, repeated: false }],
+  });
+  expect(res.status).toBe(200);
+  expect(res.body.data.request).toMatchObject({ totalCost: 2600, responseNote: 'Verified current rates.', activated: false, settlementStatus: 'Awaiting Payment Choice' });
+  expect(res.body.data.request.lines.map(line => line.pricePerHour)).toEqual([1000, 800]);
+  expect(await ExtraHoursCharge.countDocuments()).toBe(0);
+  expect(await ExtraHoursEntitlement.countDocuments()).toBe(0);
+});
+it('Req87 accepts a 2000-character note and retains the rejection without settlement', async () => {
+  const s = await scene(); const note = 'x'.repeat(2000);
+  const res = await post(s.coordinator, s.row, 'decision', { decision: 'Rejected', note });
+  expect(res.status).toBe(200);
+  expect(res.body.data.request.responseNote).toBe(note);
+  expect(res.body.data.request.settlementStatus).toBe('Not Applicable');
+  expect(await ExtraHoursCharge.countDocuments()).toBe(0);
+  expect(await ExtraHoursEntitlement.countDocuments()).toBe(0);
+});
