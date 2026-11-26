@@ -24,6 +24,7 @@ const draft = {
   creditHours: { selected: 4, allowed: 34, extra: 0, remaining: 30 },
   term: { id: 't1', label: 'Winter 2026/2027', season: 'Winter', academicYear: '2026/2027' },
   preferences: null,
+  issues: [],
   entries: [
     {
       offering: { id: 'o1', course: { id: 'c401', code: 'CSEN 401', name: 'Computer Programming Lab', creditHours: 4, prerequisites: [] }, remainingSlots: 50, slotTypes: ['lecture', 'tutorial'] },
@@ -127,7 +128,7 @@ describe('Req 80 & 81: mark a schedule ready for review, then process it', () =>
 
   it('lists what is still needed and keeps the button off until it is chosen', async () => {
     const user = userEvent.setup()
-    const incomplete = { ...draft, entries: [{ ...draft.entries[0], slots: { lecture, tutorial: null, lab: null } }] }
+    const incomplete = { ...draft, issues: ['CSEN 401 requires one tutorial slot.'], entries: [{ ...draft.entries[0], slots: { lecture, tutorial: null, lab: null } }] }
     const fetchMock = vi.fn(async (url, options = {}) => {
       if (url.endsWith('/advising-schedule-drafts/context')) {
         return response({ students: [{ id: 's1', fullName: 'Ahmed Hassan', email: 'ahmed@student.guc.edu.eg', studentId: '58-1001' }], terms: [{ id: 't1', label: 'Winter 2026/2027' }] })
@@ -144,7 +145,8 @@ describe('Req 80 & 81: mark a schedule ready for review, then process it', () =>
 
     await openDraft(user)
 
-    expect(screen.getByText('Still needed before review: Tutorial for CSEN 401.')).toBeInTheDocument()
+    expect(screen.getByText('Not ready for student review yet: resolve the 1 validation issue listed under Validation issues.')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Validation issues' })).getByText('CSEN 401 requires one tutorial slot.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Mark ready for student review' })).toBeDisabled()
   })
 

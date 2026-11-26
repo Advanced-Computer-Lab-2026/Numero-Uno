@@ -37,6 +37,29 @@ async function completeDraft(scene, user = scene.coordinator) {
   }
 }
 
+describe("Req 79 & 80: the draft page gets the schedule's validation issues", () => {
+  it('sends the issues and each course type with the draft, and the issues follow every change', async () => {
+    const scene = await makeScene();
+
+    const before = (await as(scene.coordinator).get(base(scene.draft))).body.data.draft;
+    expect(before.issues).toEqual([
+      'CSEN 401 requires one lecture slot.',
+      'CSEN 401 requires one tutorial slot.',
+      'CSEN 403 requires one lecture slot.',
+      'CSEN 403 requires one lab slot.',
+    ]);
+    expect(before.entries.map((entry) => entry.offering.course.type)).toEqual(['core', 'core']);
+
+    const res = await as(scene.coordinator).put(`${base(scene.draft)}/courses/${scene.programming.id}/slots/tutorial`, {
+      slotId: scene.slotOf(scene.programming, 'tutorial', 1).id,
+    });
+    expect(res.body.data.draft.issues).not.toContain('CSEN 401 requires one tutorial slot.');
+
+    await completeDraft(scene);
+    expect((await as(scene.coordinator).get(base(scene.draft))).body.data.draft.issues).toEqual([]);
+  });
+});
+
 describe("Req 80: mark a complete schedule ready for the student's review", () => {
   it('refuses an incomplete schedule and names every missing group', async () => {
     const { coordinator, draft } = await makeScene();
