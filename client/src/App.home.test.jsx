@@ -34,9 +34,9 @@ it("explains the role and offers that role's most-used pages in the menu's secti
     section.querySelector('.home-group-label').textContent,
     [...section.querySelectorAll('.home-shortcut-title')].map((title) => title.textContent),
   ])).toEqual([
-    ['Schedule', ['Advising schedule draft', 'Schedule activity']],
-    ['Academics', ['Exit-exam requests']],
-    ['Advising', ['Mandatory-course removals']],
+    ['Schedule', ['Advising schedule draft', 'Extra hours & reopening']],
+    ['Academics', ['Graduation plans', 'Academic records']],
+    ['Advising', ['Pending work', 'Mandatory-course removals']],
     ['Extra hours & payments', ['Extra-hours requests', 'Extra-hours payments']],
   ])
   expect(shortcuts().getByRole('button', { name: /Extra-hours payments.*refund or cancel/ })).toBeInTheDocument()
