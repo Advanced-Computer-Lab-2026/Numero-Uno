@@ -12,20 +12,70 @@ const reply = (routes) => vi.fn(async (url) => {
 
 afterEach(() => vi.unstubAllGlobals())
 
-it('counts what an advising student has to pay and shows the wallet balance', async () => {
+const NOW = new Date('2026-11-26T12:00:00Z')
+const inDays = (n) => new Date(NOW.getTime() + n * 86400000).toISOString()
+const term = (label, fields) => ({ id: label, label, termStart: '2027-02-01', termEnd: '2027-06-30', advisingDeadline: inDays(400), swapDeadline: inDays(400), ...fields })
+
+it("lists an advising student's payments, installment, deadline, wallet and pending slot changes", async () => {
   vi.stubGlobal('fetch', reply({
+    '/terms': { terms: [term('Winter 2026/2027', { advisingDeadline: inDays(5) }), term('Old', { advisingDeadline: inDays(-3) })] },
+    '/extra-hours': { requests: [{ settlementStatus: 'Awaiting Payment' }, { settlementStatus: 'Paid' }, { settlementStatus: 'Failed' }],
+      nextInstallment: { reference: 'INST-1', dueDate: inDays(20), totalAmountDue: 5200 } },
     '/wallet': { balance: 1200, currency: 'EGP' },
-    '/extra-hours': { requests: [{ settlementStatus: 'Awaiting Payment' }, { settlementStatus: 'Paid' }, { settlementStatus: 'Awaiting Payment Choice' }] },
+    '/slot-change-requests/mine': { requests: [{ status: 'Pending' }, { status: 'Approved' }] },
   }))
-  const status = await getHomeStatus('t', 'advising_student')
-  expect(status['extra-hours']).toEqual({ text: '2 approved requests to pay', needsAction: true })
-  expect(status.wallet.text).toMatch(/1,200\.00 balance/)
+  const home = await getHomeStatus('t', 'advising_student', { now: NOW })
+  expect(home.waiting).toEqual([{ page: 'extra-hours', text: '2 approved extra-hours requests to pay' }])
+  expect(home.upcoming.map((item) => item.text)).toEqual([
+    'Advising deadline for Winter 2026/2027: preferences and slot changes close',
+    expect.stringMatching(/^Installment INST-1 due: EGP 5,200\.00$/),
+  ])
+  expect(home.facts).toEqual(expect.arrayContaining([
+    { page: 'wallet', label: 'Wallet balance', value: expect.stringMatching(/1,200\.00/) },
+    { page: 'slot-change-requests', label: 'Slot-change requests waiting for your advisor', value: '1' },
+  ]))
 })
 
-it("counts the coordinator's pending requests and leaves out a figure whose request fails", async () => {
-  vi.stubGlobal('fetch', reply({ '/extra-hours?decision=Pending': { requests: [{}] } }))
-  const status = await getHomeStatus('t', 'coordinator')
-  expect(status).toEqual({ 'extra-hours': { text: '1 request waiting for your decision', needsAction: true } })
+it("sums the coordinator's pending work by kind and leaves out work waiting on others", async () => {
+  vi.stubGlobal('fetch', reply({
+    '/terms': { terms: [] },
+    '/pending-work': { term: { label: 'Winter 2026/2027' }, students: [
+      { studentType: 'Advising Student', workflowStatus: 'Ready for student review', requests: [
+        { type: 'Extra hours', waitingOn: 'Coordinator' }, { type: 'Extra-hours payment', waitingOn: 'Student' }] },
+      { studentType: 'Advising Student', workflowStatus: 'Not started', requests: [
+        { type: 'Extra hours', waitingOn: 'Coordinator' }, { type: 'Slot change', waitingOn: 'Advisor or Coordinator' }] },
+      { studentType: 'Normal Student', workflowStatus: 'Not started', requests: [] },
+    ] },
+  }))
+  const home = await getHomeStatus('t', 'coordinator', { now: NOW })
+  expect(home.waiting).toEqual([
+    { page: 'advising-schedule-draft', text: '1 schedule to process' },
+    { page: 'extra-hours', text: '2 extra-hours requests to decide' },
+    { page: 'slot-change-requests', text: '1 slot-change request to review' },
+  ])
+  expect(home.facts).toEqual([{ page: 'pending-work', label: 'Advising students not started', value: '1', detail: 'Winter 2026/2027' }])
+})
+
+it("tells the administrator when the next term has no offerings, and when there is no next term", async () => {
+  vi.stubGlobal('fetch', reply({
+    '/terms': { terms: [term('Spring 2027', { id: 'spring', termStart: inDays(10).slice(0, 10) }),
+      term('Winter 2026/2027', { termStart: '2026-09-01', termEnd: '2027-01-15' })] },
+    '/course-offerings?term=spring': { offerings: [] },
+  }))
+  const home = await getHomeStatus('t', 'administrator', { now: NOW })
+  expect(home.waiting).toEqual([{ page: 'course-offerings', text: 'Spring 2027 has no course offerings yet' }])
+  expect(home.upcoming.map((item) => item.text)).toEqual(['Spring 2027 starts'])
+  expect(home.facts).toEqual([{ page: 'terms', label: 'Current term', value: 'Winter 2026/2027', detail: 'Ends 2027-01-15' }])
+
+  vi.stubGlobal('fetch', reply({ '/terms': { terms: [] } }))
+  expect((await getHomeStatus('t', 'administrator', { now: NOW })).waiting)
+    .toEqual([{ page: 'terms', text: 'No upcoming academic term. Create the next one.' }])
+})
+
+it('leaves out a source that fails and keeps the rest', async () => {
+  vi.stubGlobal('fetch', reply({ '/swap-requests/open': { requests: [{}, {}] } }))
+  const home = await getHomeStatus('t', 'normal_student', { now: NOW })
+  expect(home).toEqual({ waiting: [{ page: 'swap-requests', text: '2 swap requests you can take' }], upcoming: [], facts: [] })
 })
 
 const weekly = (slots, term = 'Winter 2026') => reply({ '/schedule-templates/weekly': { term, schedule: { slots } } })
