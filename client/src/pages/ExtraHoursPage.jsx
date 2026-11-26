@@ -6,15 +6,15 @@ import Alert from '../components/ui/Alert'
 import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
 import FormField from '../components/ui/FormField'
-import SelectField from '../components/ui/SelectField'
 import Badge from '../components/ui/Badge'
-import { FilterPanel, SearchField } from '../components/SearchControls'
+import { FilterChoices, FilterPanel, SearchField } from '../components/SearchControls'
 import './ExtraHoursPage.css'
 import { formatDateTime } from '../utils/formatDate'
 import { initials } from '../utils/initials'
 
 const money = (n) => `EGP ${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2 })}`
 const date = (value) => formatDateTime(value)
+const filterLabels = { studentId: 'Student ID', advisor: 'Advisor', decision: 'Coordinator decision', settlementOption: 'Settlement option', settlementStatus: 'Settlement status' }
 const initialFilters = { studentId: '', advisor: '', decision: '', settlementOption: '', settlementStatus: '' }
 const statusTone = (status) => ['Approved', 'Paid', 'Deferred to Next Installment'].includes(status) ? 'success'
   : ['Rejected', 'Failed'].includes(status) ? 'error'
@@ -218,10 +218,12 @@ export default function ExtraHoursPage({ user, token, onSessionExpired }) {
       </section>}
       {coordinator && <form className="search-toolbar extra-hours-search extra-hours-toolbar" onSubmit={(e) => { e.preventDefault(); search(filters) }}>
         <SearchField id="extra-student-id" label="Student ID" placeholder="Search by student ID, e.g. 58-1003" hint="Enter the full student ID, then search." value={filters.studentId} onChange={(e) => setFilters({ ...filters, studentId: e.target.value })} />
-        <SelectField id="extra-filter-decision" label="Coordinator decision" value={filters.decision} placeholder="All decisions" options={['Pending', 'Approved', 'Rejected', 'Withdrawn'].map((value) => ({ value, label: value }))} onChange={(e) => setFilters({ ...filters, decision: e.target.value })} />
         <Button type="submit" loading={loading} loadingText="Searching...">Search</Button>
         <Button variant="secondary" onClick={() => setFiltersOpen(true)}>More filters{[query.advisor, query.settlementOption, query.settlementStatus].filter(Boolean).length ? ` (${[query.advisor, query.settlementOption, query.settlementStatus].filter(Boolean).length})` : ''}</Button>
         {Object.values(query).some(Boolean) && <Button variant="link" onClick={() => { setFilters(initialFilters); search(initialFilters) }}>Clear filters</Button>}
+        <FilterChoices label="Coordinator decision" value={filters.decision}
+          options={['Pending', 'Approved', 'Rejected', 'Withdrawn'].map(value => [value, value])}
+          onChange={value => setFilters({ ...filters, decision: value })} />
       </form>}
       {coordinator && filtersOpen && <FilterPanel title="Filter extra-hours requests"
         onClose={() => { setFilters((f) => ({ ...f, advisor: query.advisor, settlementOption: query.settlementOption, settlementStatus: query.settlementStatus })); setFiltersOpen(false) }}
@@ -231,12 +233,16 @@ export default function ExtraHoursPage({ user, token, onSessionExpired }) {
           ['advisor', 'Requesting Advisor', (data?.advisors || []).map((a) => [a.id, a.fullName])],
           ['settlementOption', 'Settlement option', ['None', 'Pay Now', 'Next Installment'].map((v) => [v, v])],
           ['settlementStatus', 'Settlement status', ['Not Applicable', 'Awaiting Payment Choice', 'Awaiting Payment', 'Paid', 'Deferred to Next Installment', 'Failed', 'Cancelled', 'Refunded'].map((v) => [v, v])],
-        ].map(([key, label, options]) => <SelectField key={key} id={`extra-filter-${key}`} label={label}
-          value={filters[key]} placeholder="All" options={options.map(([value, text]) => ({ value, label: text }))}
-          onChange={(e) => setFilters({ ...filters, [key]: e.target.value })} />)}
+        ].map(([key, label, options]) => <FilterChoices key={key} label={label}
+          value={filters[key]} options={options}
+          onChange={(value) => setFilters({ ...filters, [key]: value })} />)}
       </FilterPanel>}
-      {coordinator && query.studentId && <div className="request-search-chips" aria-label="Applied search">
-        <button type="button" aria-label="Remove student ID search" onClick={() => { const next = { ...query, studentId: '' }; setFilters(next); search(next) }}>{query.studentId}<span aria-hidden="true">×</span></button>
+      {coordinator && Object.values(query).some(Boolean) && <div className="active-filter-chips" aria-label="Applied filters">
+        {Object.entries(query).filter(([, value]) => value).map(([key, value]) => <button type="button" key={key}
+          aria-label={`Remove ${filterLabels[key]} filter`}
+          onClick={() => { const next = { ...query, [key]: '' }; setFilters(next); search(next) }}>
+          {key === 'advisor' ? data?.advisors?.find((advisor) => advisor.id === value)?.fullName || 'Advisor' : value}<span aria-hidden="true">×</span>
+        </button>)}
       </div>}
       {data && !loading && !error && <p role="status" className="extra-hours-results"><span className="request-result-count">{data.requests.length}</span> request{data.requests.length === 1 ? '' : 's'}{query.studentId ? ` for student ID ${query.studentId}` : ''}.</p>}
       {data && !loading && !error && (data.requests.length ? <div className="account-table-wrap request-list-wrap" role="region" aria-label="Extra-hours request results" tabIndex={0}><table className="account-table extra-hours-table request-list-table">
@@ -244,7 +250,7 @@ export default function ExtraHoursPage({ user, token, onSessionExpired }) {
         <tbody>{data.requests.map((row) => <tr key={row.id}>
           <td data-label="Student"><div className="request-student"><span className="request-student-avatar" aria-hidden="true">{initials(row.student?.fullName)}</span><span><strong>{row.student?.fullName}</strong><span className="details-meta">{row.student?.studentId}</span></span></div></td><td data-label="Requesting Advisor">{row.advisor?.fullName}</td>
           <td data-label="Hours">{row.requestedHours ?? '—'}</td><td data-label="Total">{typeof row.totalCost === 'number' ? money(row.totalCost) : '—'}</td><td data-label="Decision"><Badge tone={statusTone(row.decision)}>{row.decision}</Badge></td>
-          <td data-label="Settlement"><Badge tone={statusTone(row.settlementStatus)}>{row.settlementStatus}</Badge></td><td data-label="Submitted">{date(row.submittedAt)}</td>
+          <td data-label="Settlement"><div className="request-settlement"><span className="request-settlement-option">{row.settlementOption}</span><Badge tone={statusTone(row.settlementStatus)}>{row.settlementStatus}</Badge></div></td><td data-label="Submitted"><time dateTime={row.submittedAt}>{date(row.submittedAt)}</time></td>
           <td data-label="Details"><Button variant="secondary" size="sm" className="request-view-button" aria-label={`View request ${row.id}`} onClick={() => open(row)}>View request <span aria-hidden="true">→</span></Button></td>
         </tr>)}</tbody></table></div> : <p>No extra-hours requests match.</p>)}
     </>}

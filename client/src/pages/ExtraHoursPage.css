@@ -239,7 +239,18 @@
 .app-view[data-section] .extra-hours-card .request-view-button.button-secondary:hover { background: var(--sec-tint); border-color: var(--sec); }
 @media (max-width: 1100px) { .request-list-table td { padding: 0; } .request-list-table td[data-label="Student"] { grid-column: 1 / -1; } }
 @media (max-width: 600px) { .extra-hours-card .extra-hours-search { padding-top: 12px; } .request-student strong { font-size: 14px; } }
+.request-settlement-option { display: block; color: var(--text); font-size: 11px; margin-bottom: 6px; }
 
-.request-search-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
-.request-search-chips button { display: inline-flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 20px; border: 1px solid var(--sec-soft); background: var(--sec-tint); color: var(--sec-strong); font: inherit; font-size: 12px; cursor: pointer; }
-.request-search-chips button:focus-visible { outline: 2px solid var(--sec); outline-offset: 2px; }
+/* Keep the frequent decision filter visible and align related row information. */
+.extra-hours-toolbar > .filter-choices { flex: 1 1 100%; padding-top: 16px; margin-top: 4px; border-top: 1px solid var(--border); }
+.extra-hours-toolbar > .filter-choices legend { float: left; width: 100%; margin-bottom: 10px; font-size: 12px; color: var(--text); }
+.extra-hours-toolbar > .filter-choices > div { clear: both; }
+.extra-hours-toolbar > .filter-choices label { min-height: 36px; padding: 8px 14px; }
+.request-student .details-meta { white-space: nowrap; overflow-wrap: normal; }
+.request-settlement { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.request-settlement .request-settlement-option { margin: 0; line-height: 1.5; }
+.request-list-table .request-settlement .badge { white-space: normal; max-width: 180px; line-height: 1.45; text-align: left; box-sizing: border-box; }
+.request-list-table td[data-label="Submitted"] time { display: block; min-width: 98px; max-width: 130px; font-variant-numeric: tabular-nums; }
+.request-list-table td[data-label="Hours"], .request-list-table th:nth-child(3) { text-align: center; }
+.request-list-table td[data-label="Details"] { vertical-align: middle; }
+@media (max-width: 540px) { .extra-hours-toolbar > .filter-choices > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } .extra-hours-toolbar > .filter-choices label { min-width: 0; } }
