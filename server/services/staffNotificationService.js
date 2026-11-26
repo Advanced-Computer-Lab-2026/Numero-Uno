@@ -33,7 +33,7 @@ const AUDIENCE = Object.freeze({
 });
 
 const PAGES = Object.freeze({
-  'advising-students': [ADVISOR, COORDINATOR, ADMINISTRATOR],
+  'advising-students': [ADVISOR],
   'advising-schedule-draft': [ADVISOR, COORDINATOR],
   'graduation-plans': [ADVISOR, COORDINATOR],
   'exit-exam-requests': [COORDINATOR],

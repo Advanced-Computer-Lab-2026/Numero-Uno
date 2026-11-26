@@ -172,7 +172,7 @@ export default function ExtraHoursFinancePage({ token, onSessionExpired }) {
 function RecordDetails({ detail, notice, reason, setReason, onBack, onRetry, onReverse }) {
   const r = detail.record
   return <>
-    <Button variant="link" onClick={onBack}>Back to results</Button>
+    <Button variant="link" data-back-label="Extra-hours payments" data-current-label="Payment details" onClick={onBack}>Back to results</Button>
     {notice && <Alert tone="success">{notice}</Alert>}
     {detail.status === 'loading' && <p role="status">Loading the financial record...</p>}
     {detail.status === 'error' && <><Alert tone="error">{detail.message}</Alert><Button onClick={onRetry}>Try again</Button></>}

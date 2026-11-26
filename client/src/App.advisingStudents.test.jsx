@@ -70,8 +70,8 @@ describe('advisor advising-student directory', () => {
     expect(fetchMock.mock.calls.at(-1)[0]).toMatch(/\?search=64-12345$/)
   })
 
-  it('is hidden from other roles', () => {
-    seedSession({ user: studentUser })
+  it.each(['coordinator', 'administrator', 'advising_student', 'normal_student'])('is hidden from %s', (role) => {
+    seedSession({ user: { ...studentUser, role } })
     render(<App />)
     expect(screen.queryByRole('button', { name: 'Advising students' })).not.toBeInTheDocument()
   })

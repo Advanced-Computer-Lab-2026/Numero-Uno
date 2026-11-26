@@ -7,6 +7,7 @@ import NavIcon from './NavIcon'
 import { NAV_GROUPS, NAV_ITEMS, pageLabel } from './navItems'
 import Button from './ui/Button'
 import { initials } from '../utils/initials'
+import { usePageBackTarget } from '../utils/usePageBackTarget'
 
 // Pages reached from the top bar's bell and avatar instead of a sidebar link.
 const TOP_BAR_PAGES = ['notifications', 'profile']
@@ -48,7 +49,8 @@ const saveCollapsed = (ids) => {
 // Shown on every authenticated screen: the sidebar (how to get elsewhere and the way out) and the top bar
 // (Back, where you are, Notifications, My profile and Log out, top right). Later requirements add their links to NAV_ITEMS (navItems.js).
 // Below 900px the links collapse behind a Menu button (CSS hides them), so they don't push the page down.
-function AppHeader({ user, token, currentPage, unreadCount, onNavigate, onLogout, onNotificationsChanged, canGoBack = false, onBack }) {
+function AppHeader({ user, token, currentPage, unreadCount, onNavigate, onLogout, onNotificationsChanged, canGoBack = false, onBack, backLabel = 'Home' }) {
+  const localBack = usePageBackTarget(currentPage)
   const [menuOpen, setMenuOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(readCollapsed)
   const [paletteOpen, setPaletteOpen] = useState(false)
@@ -98,8 +100,20 @@ function AppHeader({ user, token, currentPage, unreadCount, onNavigate, onLogout
     .map((group) => ({ ...group, links: items.filter((item) => item.group === group.id) }))
     .filter((group) => group.links.length > 0)
   const currentLabel = pageLabel(currentPage)
+  // A refresh or direct link starts a new in-memory visit. Keep a way out even without a prior app page.
+  const showBack = canGoBack || currentPage !== 'home'
+  const handleBack = () => {
+    if (localBack?.element.isConnected) { localBack.element.click(); return }
+    // A detail opened inside a page gets the first chance to return to its own list.
+    const event = new CustomEvent('app:back', { cancelable: true })
+    if (!window.dispatchEvent(event)) return
+    if (canGoBack && onBack) onBack()
+    else onNavigate('home')
+  }
   // Where the page sits: Home › its sidebar section › the page.
   const sectionLabel = NAV_GROUPS.find((group) => group.id === NAV_ITEMS.find((item) => item.page === currentPage)?.group)?.label
+  const destination = localBack?.label || backLabel
+  const locationLabel = localBack ? (localBack.currentLabel || 'Details') : currentLabel
 
   return (
     <>
@@ -170,32 +184,30 @@ function AppHeader({ user, token, currentPage, unreadCount, onNavigate, onLogout
           <span className="app-rail-toggle-text">{rail ? 'Expand' : 'Collapse sidebar'}</span>
         </button>
       </header>
-      <ShellExtras onNavigate={onNavigate} onBack={canGoBack ? onBack : undefined} />
+      <ShellExtras onNavigate={onNavigate} onBack={showBack ? handleBack : undefined} />
 
       <div className="app-topbar no-print">
         <div className="app-topbar-where">
-          {canGoBack && (
-            <button type="button" className="app-back" onClick={onBack} title="Back to the previous page, as you left it">
-              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor"
-                strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M19 12H5M12 19l-7-7 7-7" />
-              </svg>
-              <span>Back</span>
-            </button>
-          )}
           {/* Plain elements, not a nav landmark or a list, so the sidebar stays the page's only navigation landmark. */}
-          <div className="app-breadcrumb" title={sectionLabel ? `Home › ${sectionLabel} › ${currentLabel}` : undefined}>
+          <div className="app-breadcrumb" title={sectionLabel ? `Home › ${destination !== 'Home' ? `${destination} › ` : ''}${locationLabel}` : undefined}>
             {currentPage === 'home' ? (
               <span className="app-crumb" aria-current="page">Home</span>
             ) : (
               <>
-                <a className="app-crumb" href="#/home">Home</a>
-                {sectionLabel && (
-                  <span className="app-crumb app-breadcrumb-section" data-section={NAV_ITEMS.find((item) => item.page === currentPage)?.group}>
-                    {sectionLabel}
-                  </span>
+                <a className="app-crumb" href="#/home" onClick={(event) => {
+                  if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+                    event.preventDefault()
+                    onNavigate('home')
+                  }
+                }}>Home</a>
+                {destination !== 'Home' && (
+                  <button type="button" className="app-crumb app-breadcrumb-section"
+                    data-section={NAV_ITEMS.find((item) => item.page === currentPage)?.group}
+                    onClick={handleBack} title={`Back to ${destination}; saved changes are kept`}>
+                    {destination}
+                  </button>
                 )}
-                <span className="app-crumb" aria-current="page">{currentLabel}</span>
+                <span className="app-crumb" aria-current="page">{locationLabel}</span>
               </>
             )}
           </div>

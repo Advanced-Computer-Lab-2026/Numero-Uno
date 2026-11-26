@@ -4,6 +4,8 @@ const service = require('../services/advisingDraftService');
 const { ok } = require('../utils/response');
 router.use(authenticate);
 router.get('/', authorize('advisor', 'coordinator'), async (req, res) => ok(res, await service.options(req.user)));
+router.get('/students', authorize('advisor', 'coordinator'), async (req, res) => ok(res, await service.searchStudents(req.user, req.query)));
+router.post('/open', authorize('advisor', 'coordinator'), async (req, res) => ok(res, { draft: await service.open(req.user, req.body || {}) }));
 router.post('/', authorize('advisor', 'coordinator'), async (req, res) => ok(res, { draft: await service.create(req.user, req.body || {}) }, 201));
 router.get('/:id', authorize('advisor', 'coordinator', 'advising_student'), async (req, res) => ok(res, { draft: await service.get(req.user, req.params.id) }));
 router.post('/:id/bachelor-project', authorize('advisor', 'coordinator'), async (req, res) => ok(res, { draft: await service.setBachelorProject(req.user, req.params.id, req.body || {}) }));

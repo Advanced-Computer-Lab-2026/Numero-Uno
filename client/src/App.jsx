@@ -240,7 +240,7 @@ function App() {
         <StaffSlotChangeRequestsPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
       )}
       {/* Req 50-53 */}
-      {p === 'advising-students' && ['advisor', 'coordinator', 'administrator'].includes(session.user.role) && (
+      {p === 'advising-students' && session.user.role === 'advisor' && (
         <AdvisingStudentsPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
       )}
       {p === 'mandatory-course-removals' && session.user.role === 'coordinator' && (
@@ -311,7 +311,7 @@ function App() {
   return (
     <>
       <AppHeader user={session.user} token={session.token} onNotificationsChanged={refreshUnread} currentPage={page} unreadCount={unreadCount} onNavigate={navigate} onLogout={handleLogout}
-        canGoBack={canGoBack} onBack={goBack} />
+        canGoBack={canGoBack} onBack={goBack} backLabel={stack.length > 1 ? pageLabel(stack[stack.length - 2].page) || 'Home' : 'Home'} />
       {/* The page showing comes first in the document, so where two pages share an element id (a label's htmlFor,
           aria-labelledby) the id resolves to the visible page, never to the hidden one kept for Back. */}
       {[...mountedViews].sort((a, b) => Number(b.key === current.key) - Number(a.key === current.key)).map((entry) => (

@@ -149,6 +149,23 @@ body {
   margin: 0;
 }
 
+.app-breadcrumb button.app-breadcrumb-section[data-section] {
+  font-family: inherit;
+  line-height: inherit;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--sec-soft);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--sec);
+    outline-offset: 3px;
+  }
+}
+
 /* Pages move focus to their heading after navigation (for screen readers); it needs no visible ring. */
 h1[tabindex='-1']:focus,
 h2[tabindex='-1']:focus {
@@ -375,7 +392,7 @@ h2[tabindex='-1']:focus {
 }
 
 @media (max-width: 899.98px) {
-  .app-view[data-section] .page.page-top:not(.home-page) > .card:first-child {
+  #root .app-view[data-section] .page.page-top:not(.home-page) > .card:first-child:not(.transcript-document) {
     padding-top: 36px;
 
     &::after {
@@ -786,6 +803,11 @@ h2[tabindex='-1']:focus {
     z-index: 1;
     box-shadow: inset 0 -1px 0 var(--border);
   }
+  /* The overflow wrapper is the sticky containing block. A page-header offset here
+     pushes the headings over the first data row and intercepts its action buttons. */
+  .app-view .account-table-wrap table thead th {
+    top: 0;
+  }
 }
 
 /* ---- Toasts: a dark pill at the bottom right after a change succeeds ------------------------------------ */
@@ -823,6 +845,14 @@ h2[tabindex='-1']:focus {
     transform: translateY(12px) scale(0.96);
   }
 }
+.toast { pointer-events: auto; align-items: flex-start; }
+.toast > svg { flex-shrink: 0; margin-top: 2px; }
+.toast-content { display: grid; gap: 5px; min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.toast-content strong { font-size: 14px; }
+.toast-error { background: #881337; border: 1px solid #fb7185; }
+.toast.toast-error > svg { color: #fecdd3; }
+.toast-dismiss { flex-shrink: 0; padding: 0 5px; border: 0; background: transparent; color: inherit; font: inherit; font-size: 23px; line-height: 1; cursor: pointer; }
+.toast-dismiss:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 @media (max-width: 600px) {
   .toast-region {
     right: 12px;

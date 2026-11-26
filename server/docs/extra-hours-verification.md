@@ -1,5 +1,7 @@
 # Extra-hours verification and complete executed-test inventory
 
+Latest audit: [26 November retest](extra-hours-retest-2026-11-26.md), including Req83 after the assignment correction, the pulled prerequisite/UI changes, fresh edge cases and real Stripe sandbox decline/retry/payment. The dated audit below is historical evidence.
+
 Audit date:15 November2026 (Africa/Cairo). Scope:requirements84–88,90–92,95,96.
 
 ## Current result

@@ -27,7 +27,7 @@ export const NAV_ITEMS = [
   { page: 'advising-schedule-draft', label: 'Advising schedule draft', group: 'schedule', roles: ['advisor', 'coordinator'],
     description: "Build a student's schedule, choose groups, then send it for review and process it." },
   { page: 'advising-drafts', label: 'Extra hours & reopening', group: 'schedule', roles: ['advisor', 'coordinator'],
-    description: 'Add mandatory courses, request extra hours and reopen processed schedules.' },
+    description: 'Manage extra hours and reopen processed schedules.' },
   { page: 'schedule-templates', label: 'Schedule templates', group: 'schedule', roles: ['coordinator'],
     description: 'Reusable weekly schedules for student groups.' },
   { page: 'schedule-activity', label: 'Schedule activity', group: 'schedule', roles: ['coordinator', 'administrator'],
@@ -48,7 +48,7 @@ export const NAV_ITEMS = [
 
   { page: 'pending-work', label: 'Pending work', group: 'advising', roles: ['coordinator'],
     description: "Every student's workflow status, what blocks them and requests awaiting action." },
-  { page: 'advising-students', label: 'Advising students', group: 'advising', roles: ['advisor', 'coordinator', 'administrator'],
+  { page: 'advising-students', label: 'Advising students', group: 'advising', roles: ['advisor'],
     description: 'Find advising students and open their details.' },
   { page: 'mandatory-course-removals', label: 'Mandatory-course removals', group: 'advising', roles: ['coordinator'],
     description: 'Approve or reject requests to drop a mandatory course.' },
@@ -96,7 +96,7 @@ const HOME_SHORTCUTS = {
   normal_student: ['my-schedule', 'swap-requests', 'calendar-sync', 'notifications'],
   advising_student: ['my-schedule', 'slot-change-requests', 'scheduling-preferences', 'my-graduation-plan', 'transcript', 'extra-hours', 'wallet'],
   advisor: ['advising-students', 'advising-schedule-draft', 'advising-drafts', 'extra-hours', 'graduation-plans', 'academic-records'],
-  coordinator: ['advising-schedule-draft', 'extra-hours', 'extra-hours-finance', 'mandatory-course-removals', 'exit-exam-requests', 'schedule-activity'],
+  coordinator: ['advising-schedule-draft', 'advising-drafts', 'graduation-plans', 'academic-records', 'pending-work', 'mandatory-course-removals', 'extra-hours', 'extra-hours-finance'],
   administrator: ['terms', 'courses', 'course-offerings', 'account-management', 'students', 'extra-hours-finance'],
 }
 

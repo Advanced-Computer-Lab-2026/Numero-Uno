@@ -103,7 +103,10 @@ describe('Req 60 adding the Bachelor Project', () => {
 
   it('only Winter or Spring is accepted', async () => {
     const s = await scene();
-    for (const season of ['Summer', '', undefined, 'winter']) expect((await project(s, s.advisor, season)).status).toBe(400);
+    // Send undefined directly: the convenience helper defaults it to a valid Winter choice.
+    for (const season of ['Summer', '', undefined, 'winter']) {
+      expect((await post(s.advisor, `${DRAFTS}/${s.draft.id}/bachelor-project`, { season })).status).toBe(400);
+    }
     expect((await Draft.findById(s.draft.id)).bachelorProject?.season).toBeUndefined();
   });
 

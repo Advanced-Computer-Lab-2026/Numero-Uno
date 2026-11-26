@@ -7,17 +7,23 @@ import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
 import FormField from '../components/ui/FormField'
 import SelectField from '../components/ui/SelectField'
+import Badge from '../components/ui/Badge'
+import { FilterPanel, SearchField } from '../components/SearchControls'
 import './ExtraHoursPage.css'
 import { formatDateTime } from '../utils/formatDate'
 
 const money = (n) => `EGP ${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2 })}`
 const date = (value) => formatDateTime(value)
 const initialFilters = { studentId: '', advisor: '', decision: '', settlementOption: '', settlementStatus: '' }
+const statusTone = (status) => ['Approved', 'Paid', 'Deferred to Next Installment'].includes(status) ? 'success'
+  : ['Rejected', 'Failed'].includes(status) ? 'error'
+    : ['Pending', 'Awaiting Payment Choice', 'Awaiting Payment'].includes(status) ? 'warning' : 'neutral'
 export default function ExtraHoursPage({ user, token, onSessionExpired }) {
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [filters, setFilters] = useState(initialFilters)
   const [query, setQuery] = useState(initialFilters)
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const [selected, setSelected] = useState(null)
   const [note, setNote] = useState('')
   const [error, setError] = useState('')
@@ -75,21 +81,21 @@ export default function ExtraHoursPage({ user, token, onSessionExpired }) {
     {loading && !selected && <p role="status">Loading extra-hours requests...</p>}
     {error && !selected && <Button onClick={() => { setError(''); setLoading(true); setVersion((n) => n + 1) }}>Try again</Button>}
     {selected ? <>
-      <Button variant="link" onClick={() => { setSelected(null); setError(''); setNotice('') }}>Back to requests</Button>
+      <Button variant="link" data-back-label="Extra-hours requests" data-current-label="Request details" onClick={() => { setSelected(null); setError(''); setNotice('') }}>Back to requests</Button>
       <h2>Extra-hours request · submitted {date(selected.submittedAt)}</h2>
       <dl className="extra-hours-details">
         <dt>Student</dt><dd>{selected.student?.fullName} · {selected.student?.studentId || 'No student ID'}</dd>
         <dt>Requesting Advisor</dt><dd>{selected.advisor?.fullName}</dd>
         <dt>Submitted</dt><dd>{date(selected.submittedAt)}</dd>
         <dt>Request purpose</dt><dd>{selected.purpose === 'bachelor_project' ? 'Bachelor Project accompanying courses' : 'General extra hours'}</dd>
-        <dt>Coordinator decision</dt><dd>{selected.decision}</dd>
+        <dt>Coordinator decision</dt><dd><Badge tone={statusTone(selected.decision)}>{selected.decision}</Badge></dd>
         <dt>Response note</dt><dd>{selected.responseNote || '—'}</dd>
         <dt>Settlement option</dt><dd>{selected.settlementOption}</dd>
-        <dt>Settlement status</dt><dd>{selected.settlementStatus}</dd>
+        <dt>Settlement status</dt><dd><Badge tone={statusTone(selected.settlementStatus)}>{selected.settlementStatus}</Badge></dd>
         {selected.detailsAvailable !== false && <>
         <dt>Requested hours</dt><dd>{selected.requestedHours}</dd>
         <dt>Standard allowance</dt><dd>{selected.allowance}</dd>
-        <dt>Total hours after approval</dt><dd>{selected.totalHours} of {selected.maximumHours} maximum</dd>
+        <dt>Projected total after settlement</dt><dd>{selected.totalHours} of {selected.maximumHours} maximum</dd>
         <dt>Graduating within one year</dt><dd>{selected.graduatingWithinYear ? 'Yes' : 'No'}</dd>
         <dt>Eligibility checks</dt><dd>{selected.eligible ? 'Eligible' : selected.issues.join(' ')}</dd>
         </>}
@@ -178,8 +184,8 @@ export default function ExtraHoursPage({ user, token, onSessionExpired }) {
           token={token} requestId={selected.id} deferred={selected.charge.method === 'Next Installment'} onSessionExpired={onSessionExpired} />}
       </section>}
       <h3>Status and decision history</h3>
-      {selected.history.length ? <ol>{selected.history.map((item, i) => <li key={`${item.at}-${i}`}>
-        {date(item.at)} · {item.event}{item.settlementStatus && item.settlementStatus !== 'Not Applicable' && item.settlementStatus !== item.event && ` · ${item.settlementStatus}`}{item.note && ` · ${item.note}`}
+      {selected.history.length ? <ol className="extra-hours-history">{selected.history.map((item, i) => <li key={`${item.at}-${i}`}>
+        <time dateTime={item.at}>{date(item.at)}</time>{item.event}{item.settlementStatus && item.settlementStatus !== 'Not Applicable' && item.settlementStatus !== item.event && ` · ${item.settlementStatus}`}{item.note && ` · ${item.note}`}
       </li>)}</ol> : <p>No decision has been recorded yet.</p>}
     </> : <>
       {user.role === 'advising_student' && data?.nextInstallment && <section aria-label="Next university installment">
@@ -208,30 +214,32 @@ export default function ExtraHoursPage({ user, token, onSessionExpired }) {
           </tr>)}</tbody></table></div>
           : <p>You have no extra-hours payments or deferred charges yet.</p>}
       </section>}
-      {coordinator && <form className="extra-hours-search" onSubmit={(e) => { e.preventDefault(); search(filters) }}>
-        <div className="extra-hours-filters">
-        <FormField id="extra-student-id" label="Student ID" placeholder="e.g. 58-1001" hint="Enter the full student ID, then search." value={filters.studentId} onChange={(e) => setFilters({ ...filters, studentId: e.target.value })} />
+      {coordinator && <form className="search-toolbar extra-hours-search extra-hours-toolbar" onSubmit={(e) => { e.preventDefault(); search(filters) }}>
+        <SearchField id="extra-student-id" label="Student ID" placeholder="Search by student ID, e.g. 58-1003" hint="Enter the full student ID, then search." value={filters.studentId} onChange={(e) => setFilters({ ...filters, studentId: e.target.value })} />
+        <SelectField id="extra-filter-decision" label="Coordinator decision" value={filters.decision} placeholder="All decisions" options={['Pending', 'Approved', 'Rejected', 'Withdrawn'].map((value) => ({ value, label: value }))} onChange={(e) => setFilters({ ...filters, decision: e.target.value })} />
+        <Button type="submit" loading={loading} loadingText="Searching...">Search</Button>
+        <Button variant="secondary" onClick={() => setFiltersOpen(true)}>More filters{[query.advisor, query.settlementOption, query.settlementStatus].filter(Boolean).length ? ` (${[query.advisor, query.settlementOption, query.settlementStatus].filter(Boolean).length})` : ''}</Button>
+        {Object.values(query).some(Boolean) && <Button variant="link" onClick={() => { setFilters(initialFilters); search(initialFilters) }}>Clear filters</Button>}
+      </form>}
+      {coordinator && filtersOpen && <FilterPanel title="Filter extra-hours requests"
+        onClose={() => { setFilters((f) => ({ ...f, advisor: query.advisor, settlementOption: query.settlementOption, settlementStatus: query.settlementStatus })); setFiltersOpen(false) }}
+        onClear={() => { setFilters(initialFilters); search(initialFilters) }}
+        onApply={() => { search(filters); setFiltersOpen(false) }}>
         {[
           ['advisor', 'Requesting Advisor', (data?.advisors || []).map((a) => [a.id, a.fullName])],
-          ['decision', 'Coordinator decision', ['Pending', 'Approved', 'Rejected', 'Withdrawn'].map((v) => [v, v])],
           ['settlementOption', 'Settlement option', ['None', 'Pay Now', 'Next Installment'].map((v) => [v, v])],
           ['settlementStatus', 'Settlement status', ['Not Applicable', 'Awaiting Payment Choice', 'Awaiting Payment', 'Paid', 'Deferred to Next Installment', 'Failed', 'Cancelled', 'Refunded'].map((v) => [v, v])],
         ].map(([key, label, options]) => <SelectField key={key} id={`extra-filter-${key}`} label={label}
           value={filters[key]} placeholder="All" options={options.map(([value, text]) => ({ value, label: text }))}
           onChange={(e) => setFilters({ ...filters, [key]: e.target.value })} />)}
-        </div>
-        <div className="extra-hours-actions">
-        <Button type="submit" loading={loading} loadingText="Searching...">Search and filter</Button>
-        <Button variant="secondary" onClick={() => { setFilters(initialFilters); search(initialFilters) }}>Clear filters</Button>
-        </div>
-      </form>}
+      </FilterPanel>}
       {data && !loading && !error && <p role="status" className="extra-hours-results">{data.requests.length} request{data.requests.length === 1 ? '' : 's'}{query.studentId ? ` for student ID ${query.studentId}` : ''}.</p>}
       {data && !loading && !error && (data.requests.length ? <div className="account-table-wrap" role="region" aria-label="Extra-hours request results" tabIndex={0}><table className="account-table extra-hours-table">
         <thead><tr><th>Student</th><th>Requesting Advisor</th><th>Hours</th><th>Total</th><th>Decision</th><th>Settlement</th><th>Submitted</th><th>Details</th></tr></thead>
         <tbody>{data.requests.map((row) => <tr key={row.id}>
           <td data-label="Student">{row.student?.fullName}<span className="details-meta">{row.student?.studentId}</span></td><td data-label="Requesting Advisor">{row.advisor?.fullName}</td>
-          <td data-label="Hours">{row.requestedHours ?? '—'}</td><td data-label="Total">{typeof row.totalCost === 'number' ? money(row.totalCost) : '—'}</td><td data-label="Decision">{row.decision}</td>
-          <td data-label="Settlement">{row.settlementStatus}</td><td data-label="Submitted">{date(row.submittedAt)}</td>
+          <td data-label="Hours">{row.requestedHours ?? '—'}</td><td data-label="Total">{typeof row.totalCost === 'number' ? money(row.totalCost) : '—'}</td><td data-label="Decision"><Badge tone={statusTone(row.decision)}>{row.decision}</Badge></td>
+          <td data-label="Settlement"><Badge tone={statusTone(row.settlementStatus)}>{row.settlementStatus}</Badge></td><td data-label="Submitted">{date(row.submittedAt)}</td>
           <td data-label="Details"><Button variant="link" aria-label={`View request ${row.id}`} onClick={() => open(row)}>View request</Button></td>
         </tr>)}</tbody></table></div> : <p>No extra-hours requests match.</p>)}
     </>}

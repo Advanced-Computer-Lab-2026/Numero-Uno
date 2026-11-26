@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
@@ -261,7 +261,7 @@ describe('Req 40-42: Slot-change requests', () => {
       const notice = await screen.findByText(
         'Your request to change your CSEN 401 tutorial slot is pending. Your Advisor or Coordinator will answer it here.',
       )
-      expect(notice).toHaveFocus()
+      await waitFor(() => expect(notice).toHaveFocus())
       expect(JSON.parse(posts(fetchMock)[0][1].body)).toEqual({
         courseId: 'c401',
         componentType: 'tutorial',

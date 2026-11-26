@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { getAdvisingStudent, getAdvisingStudents, sendProbationWarning } from '../api/advisingStudentApi'
+import { FilterPanel, SearchField } from '../components/SearchControls'
 import AcademicHistory from '../components/AcademicHistory'
 import Alert from '../components/ui/Alert'
 import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
-import FormField from '../components/ui/FormField'
 import SelectField from '../components/ui/SelectField'
 import StudentWeeklySchedule from '../components/StudentWeeklySchedule'
 import ExitExamRequests from '../components/ExitExamRequests'
@@ -27,6 +27,7 @@ const formatTime = (value) => (value ? formatDateTime(value) : '—')
 // Search and filter advising students, view student details and academic history,
 // and send a probation warning email after two consecutive probation semesters.
 function AdvisingStudentsPage({ user, token, onSessionExpired }) {
+  const [moreFilters, setMoreFilters] = useState(false)
   const [filters, setFilters] = useState(EMPTY_FILTERS)
   // The filters last sent to the server; typing does not reload until submitted.
   const [applied, setApplied] = useState(EMPTY_FILTERS)
@@ -138,10 +139,11 @@ function AdvisingStudentsPage({ user, token, onSessionExpired }) {
           Choose yourself in the Advisor filter to see only your assigned students.
         </p>
 
-        <form className="form" role="search" onSubmit={submitSearch}>
-          <FormField
+        <form className="search-toolbar" role="search" onSubmit={submitSearch}>
+          <SearchField
             id="student-search"
             label="Search"
+            placeholder="Search by student ID, name or GUC email"
             type="search"
             hint="Student ID (e.g. 64-12345), full name or GUC email."
             value={filters.search}
@@ -150,10 +152,10 @@ function AdvisingStudentsPage({ user, token, onSessionExpired }) {
             }
           />
 
-          <Button type="submit" variant="secondary">Search</Button>
+          <Button type="submit">Search</Button>
         </form>
 
-        <div className="advising-filters">
+        <div className="search-quick-filters">
           <SelectField
             id="filter-advisor"
             label="Advisor"
@@ -171,6 +173,10 @@ function AdvisingStudentsPage({ user, token, onSessionExpired }) {
             options={toOptions(options?.majors ?? [])}
             placeholder="All majors"
           />
+          <Button variant="secondary" onClick={() => setMoreFilters(true)}>More filters{[filters.advisingReason, filters.scheduleStatus, filters.pendingRequestType].filter(Boolean).length ? ` (${[filters.advisingReason, filters.scheduleStatus, filters.pendingRequestType].filter(Boolean).length})` : ''}</Button>
+        </div>
+
+        {moreFilters && <FilterPanel title="Filter advising students" onClose={() => setMoreFilters(false)} onClear={() => apply(EMPTY_FILTERS)}>
 
           <SelectField
             id="filter-reason"
@@ -198,7 +204,7 @@ function AdvisingStudentsPage({ user, token, onSessionExpired }) {
             options={toOptions(options?.pendingRequestTypes ?? [])}
             placeholder="All request types"
           />
-        </div>
+        </FilterPanel>}
 
         {filtersActive && (
           <Button

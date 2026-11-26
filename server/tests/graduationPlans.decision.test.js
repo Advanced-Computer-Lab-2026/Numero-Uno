@@ -91,7 +91,9 @@ describe('Req 113 accept or reject a submitted graduation plan', () => {
       decide(coordinator, id, { decision: 'accept', note: 'Yes.' }),
       decide(second, id, { decision: 'reject', note: 'No.' }),
     ]);
-    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    // Rejection returns the plan to a private draft. A later racing reader may
+    // correctly receive 404; a request that read it before the decision receives 409.
+    expect([[200, 409], [200, 404]]).toContainEqual(results.map((r) => r.status).sort());
     expect((await GraduationPlan.findById(id)).reviewHistory).toHaveLength(1);
   });
 
