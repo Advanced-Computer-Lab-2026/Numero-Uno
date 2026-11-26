@@ -55,7 +55,8 @@ const actions = [
   ['get', '/api/schedule-templates/registered-courses', [N, S]],
   ['get', '/api/schedule-templates/eligible-swap-groups', [N]],
   ['get', '/api/advising-students', [AD]],
-  ['get', `/api/advising-students/${id}`, [AD]],
+  // Req59 overview is shared by these staff roles; Req50's directory above is Advisor-only.
+  ['get', `/api/advising-students/${id}`, [AD, C, A]],
   ['get', '/api/advising-students/transcript/students', [AD, C]],
   ...['academic-history', 'transcript/years', 'transcript', 'transcript/pdf'].map(
     (path) => ['get', `/api/advising-students/${id}/${path}`, [S, AD, C]],

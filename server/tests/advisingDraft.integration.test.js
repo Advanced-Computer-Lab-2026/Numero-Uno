@@ -170,6 +170,59 @@ it('Req87 rechecks the current draft instead of approving a stale request snapsh
   expect((await post(s.coordinator, `/api/extra-hours/${row.id}/decision`, { decision: 'Approved', note: 'Checked.' })).status).toBe(409);
   expect((await Extra.findById(row.id)).decision).toBe('Pending');
 });
+it('Req84/87 keeps an inactive student request reviewable and rejectable, but never approvable', async () => {
+  const s = await scene(); await fill(s); const row = await submit(s);
+  await User.updateOne({ _id: s.student._id }, { $set: { isActive: false } });
+  const list = await get(s.coordinator, '/api/extra-hours');
+  expect(list.status).toBe(200);
+  expect(list.body.data.requests[0]).toMatchObject({ id: row.id, eligible: false, decision: 'Pending', totalCost: 1600 });
+  expect((await post(s.coordinator, `/api/extra-hours/${row.id}/decision`, { decision: 'Approved', note: 'Checked current eligibility.' })).status).toBe(409);
+  expect((await post(s.coordinator, `/api/extra-hours/${row.id}/decision`, { decision: 'Rejected', note: 'Student account is inactive.' })).status).toBe(200);
+  expect(await ExtraHoursEntitlement.countDocuments()).toBe(0);
+});
+it('Req83/91 applies repeated and new rates through separate real submissions and enforces the cumulative three-hour cap', async () => {
+  const s = await scene();
+  await User.updateOne({ _id: s.student._id }, { $set: { currentSemester: 8 } });
+  for (let i = 0; i < 6; i++) {
+    await Course.updateOne({ _id: s.courses[i]._id }, { $set: { creditHours: i < 4 ? 6 : i === 4 ? 2 : 1 } });
+    await Offering.updateOne({ _id: s.offerings[i]._id }, { $set: { eligibleGroups: [{ major: 'CS', semester: 8 }] } });
+  }
+  await fill(s);
+  // A newly imported failed result makes this course mandatory after the base draft was saved.
+  await require('../models/StudentCourseRecord').create({ student: s.student._id, course: s.courses[4]._id, academicTerm: s.term._id, status: 'failed' });
+  const repeat = await post(s.advisor, `${base}/${s.draft.id}/extra-hours`, { courses: [s.courses[4].id], requestedHours: 2, pricePerHour: 1 });
+  expect(repeat.status).toBe(201);
+  expect(repeat.body.data.request).toMatchObject({ requestedHours: 2, totalHours: 26, totalCost: 2000, lines: [{ repeated: true, pricePerHour: 1000, subtotal: 2000 }] });
+  await approve(s, repeat.body.data.request);
+  await Wallet.create({ student: s.student._id, balance: 2800 });
+  await post(s.student, `/api/extra-hours/${repeat.body.data.request.id}/choice`, { option: 'Pay Now' });
+  expect((await post(s.student, `/api/extra-hours/${repeat.body.data.request.id}/pay-wallet`)).status).toBe(200);
+  const fresh = await post(s.advisor, `${base}/${s.draft.id}/extra-hours`, { courses: [s.courses[5].id], requestedHours: 1 });
+  expect(fresh.status).toBe(201);
+  expect(fresh.body.data.request).toMatchObject({ totalHours: 27, totalCost: 800, lines: [{ repeated: false, pricePerHour: 800 }] });
+  await approve(s, fresh.body.data.request);
+  await post(s.student, `/api/extra-hours/${fresh.body.data.request.id}/choice`, { option: 'Pay Now' });
+  expect((await post(s.student, `/api/extra-hours/${fresh.body.data.request.id}/pay-wallet`)).status).toBe(200);
+  expect((await Wallet.findOne()).balance).toBe(0);
+  expect(await ExtraHoursCharge.countDocuments()).toBe(2);
+  const hours = (await get(s.advisor, `${base}/${s.draft.id}`)).body.data.draft;
+  expect(hours).toMatchObject({ selectedHours: 27, allowance: 24, extraHours: 3, remainingHours: 0 });
+  const extra = await Course.create({ code: 'DRAFT 107', name: 'One more hour', creditHours: 1, type: 'core', majors: [{ major: 'CS', semester: 8 }], seasons: ['Winter'] });
+  await Offering.create({ course: extra._id, academicTerm: s.term._id, published: true, eligibleGroups: [{ major: 'CS', semester: 8 }] });
+  expect((await post(s.advisor, `${base}/${s.draft.id}/extra-hours`, { courses: [extra.id], requestedHours: 1 })).status).toBe(409);
+});
+it('Req90/92 rolls back deferral when an approved course changes and retains Awaiting Payment Choice', async () => {
+  const s = await scene(); await fill(s); const row = await submit(s); await approve(s, row);
+  await UniversityInstallment.create({ student: s.student._id, dueDate: '2030-12-01', reference: 'NEXT-CHANGED', baseAmount: 12000 });
+  await Course.updateOne({ _id: s.courses[5]._id }, { $set: { creditHours: 3 } });
+  const failed = await post(s.student, `/api/extra-hours/${row.id}/choice`, { option: 'Next Installment' });
+  expect(failed.status).toBe(409);
+  expect(await Extra.findById(row.id)).toMatchObject({ settlementOption: 'None', settlementStatus: 'Awaiting Payment Choice' });
+  expect(await ExtraHoursCharge.countDocuments()).toBe(0);
+  expect(await ExtraHoursEntitlement.countDocuments()).toBe(0);
+  expect((await Draft.findById(s.draft.id)).courses).toHaveLength(4);
+  expect((await get(s.student, '/api/extra-hours/installments/next')).body.data.installment.totalAmountDue).toBe(12000);
+});
 it('Req70/71 excludes completed, unmet-prerequisite, future-semester and unpublished courses', async () => {
   const s = await scene();
   await require('../models/StudentCourseRecord').create({ student: s.student._id, course: s.courses[0]._id, academicTerm: s.term._id, status: 'completed' });

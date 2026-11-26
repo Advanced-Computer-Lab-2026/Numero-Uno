@@ -58,7 +58,7 @@ describe("Req 80: mark a complete schedule ready for the student's review", () =
 
     const unpublished = await as(scene.advisor).post(`${base(scene.draft)}/ready`);
     expect(unpublished.status).toBe(409);
-    expect(unpublished.body.error).toBe("This schedule isn't ready for review yet. CSEN 403 has no published offering.");
+    expect(unpublished.body.error).toBe("This schedule isn't ready for review yet. CSEN 403 has no matching published offering in this term.");
 
     await AdvisingDraft.updateOne({ _id: scene.draft._id }, { $set: { courses: [] } });
     const empty = await as(scene.advisor).post(`${base(scene.draft)}/ready`);
@@ -222,7 +222,7 @@ describe('Req 81: process a valid schedule', () => {
     const res = await as(coordinator).post(`${base(draft)}/process`);
 
     expect(res.status).toBe(409);
-    expect(res.body.error).toBe("This schedule can't be processed yet. CSEN 403 has no published offering.");
+    expect(res.body.error).toBe("This schedule can't be processed yet. CSEN 403 has no matching published offering in this term.");
   });
 
   it('processes it: version 1, the student is notified and can print it, and the history records who did it', async () => {

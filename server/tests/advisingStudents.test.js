@@ -58,8 +58,14 @@ describe('Req 50 list advising students', () => {
   it('is limited to advisors', async () => {
     const { mine } = await makeScene();
     const coordinator = await createUser({ email: 'c@guc.edu.eg', role: ROLES.COORDINATOR });
+    const administrator = await createUser({ email: 'admin@guc.edu.eg', role: ROLES.ADMINISTRATOR });
     expect((await get(mine, '/api/advising-students')).status).toBe(403);
     expect((await get(coordinator, '/api/advising-students')).status).toBe(403);
+    expect((await get(administrator, '/api/advising-students')).status).toBe(403);
+    // Their separately allowed overview/academic-history actions stay available.
+    expect((await get(coordinator, `/api/advising-students/${mine.id}`)).status).toBe(200);
+    expect((await get(administrator, `/api/advising-students/${mine.id}`)).status).toBe(200);
+    expect((await get(coordinator, '/api/advising-students/transcript/students')).status).toBe(200);
     expect((await request(app).get('/api/advising-students')).status).toBe(401);
   });
 });

@@ -9,6 +9,8 @@ import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
 import FormField from '../components/ui/FormField'
 import SelectField from '../components/ui/SelectField'
+import { SearchField } from '../components/SearchControls'
+import './AcademicRecordsPage.css'
 
 const show = (value) => (value === null || value === undefined || value === '' ? '—' : value)
 
@@ -23,7 +25,7 @@ const prerequisiteCodes = (course) =>
 
 // Req 61: failed and unattended courses the student must take again.
 function MandatoryCandidates({ courses }) {
-  if (!courses.length) return <p>No failed or unattended courses. This student has no mandatory-course candidates.</p>
+  if (!courses.length) return <p>No courses currently require mandatory inclusion. Approved removals are taken into account.</p>
 
   return (
     <div className="account-table-wrap">
@@ -83,9 +85,10 @@ function AcademicRecordsPage({ user, token, onSessionExpired }) {
   const isStaff = ['advisor', 'coordinator'].includes(user?.role)
 
   const [search, setSearch] = useState('')
-  const [submittedSearch, setSubmittedSearch] = useState('')
+  const [submittedSearch, setSubmittedSearch] = useState({ query: '', attempt: 0 })
   const [students, setStudents] = useState([])
-  const [studentsLoading, setStudentsLoading] = useState(isStaff)
+  const [studentsLoading, setStudentsLoading] = useState(false)
+  const [searchError, setSearchError] = useState('')
   const [selectedId, setSelectedId] = useState(isAdvisingStudent ? user.id : '')
   // { status: 'loading' } | { status: 'loaded', student, candidates } | { status: 'error', message }
   const [record, setRecord] = useState(null)
@@ -95,17 +98,23 @@ function AcademicRecordsPage({ user, token, onSessionExpired }) {
 
   // Advisors and Coordinators choose the student.
   useEffect(() => {
-    if (!isStaff) return
+    if (!isStaff || submittedSearch.attempt === 0) return
     let cancelled = false
 
-    getTranscriptStudents(token, submittedSearch)
+    getTranscriptStudents(token, submittedSearch.query)
       .then((data) => {
-        if (!cancelled) setStudents(data.students ?? [])
+        if (cancelled) return
+        const matches = data.students ?? []
+        setStudents(matches)
+        if (matches.length === 1) {
+          setSelectedId(matches[0].id)
+          setRecord({ status: 'loading' })
+        }
       })
       .catch((err) => {
         if (cancelled) return
         if (err.status === 401) onSessionExpired?.(err.message)
-        else setRecord({ status: 'error', message: err.message })
+        else setSearchError(err.message)
       })
       .finally(() => {
         if (!cancelled) setStudentsLoading(false)
@@ -140,17 +149,23 @@ function AcademicRecordsPage({ user, token, onSessionExpired }) {
   }, [token, selectedId, isStaff, onSessionExpired])
 
   const selectStudent = (id) => {
+    if (id === selectedId) return
     setSelectedId(id)
     setRecord(id ? { status: 'loading' } : null)
+    setRemovalCourse(null); setRemovalReason(''); setRemovalNotice('')
   }
 
   const submitSearch = (event) => {
     event.preventDefault()
     setStudentsLoading(true)
-    setSubmittedSearch(search)
+    setStudents([]); setSearchError(''); setSelectedId(''); setRecord(null)
+    setRemovalCourse(null); setRemovalReason(''); setRemovalNotice('')
+    // A repeated query is still a new search. Reusing the string alone leaves loading true without rerunning the effect.
+    setSubmittedSearch((previous) => ({ query: search.trim(), attempt: previous.attempt + 1 }))
   }
 
   const student = record?.status === 'loaded' ? record.student : null
+  const canRequestRemoval = user?.role === 'advisor' && student?.advisor?.id === user.id
   const submitRemoval = async (event) => {
     event.preventDefault()
     try {
@@ -174,35 +189,33 @@ function AcademicRecordsPage({ user, token, onSessionExpired }) {
         </p>
 
         {isStaff && (
-          <div className="form">
-            <form className="form" role="search" onSubmit={submitSearch}>
-              <FormField
+          <div className="records-student-lookup">
+            <form className="search-toolbar" role="search" onSubmit={submitSearch}>
+              <SearchField
                 id="records-search"
                 label="Search advising students"
-                type="search"
-                hint="Student ID (e.g. 64-12345), full name or GUC email."
+                placeholder="Student ID, full name or GUC email"
+                hint="Search by student ID (e.g. 58-1001), name or GUC email. A single match opens automatically."
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
               />
-              <div className="form-actions">
-                <Button type="submit" variant="secondary" disabled={studentsLoading}>
-                  {studentsLoading ? 'Searching…' : 'Search'}
-                </Button>
-              </div>
+              <Button type="submit" loading={studentsLoading} loadingText="Searching…">Search</Button>
             </form>
-
-            <SelectField
-              id="records-student"
-              label="Advising student"
-              value={selectedId}
-              onChange={(event) => selectStudent(event.target.value)}
-              disabled={studentsLoading}
-              options={students.map((item) => ({
-                value: item.id,
-                label: `${item.fullName}${item.studentId ? ` (${item.studentId})` : ''}`,
-              }))}
-              placeholder={students.length ? 'Select a student' : 'No advising students found'}
-            />
+            {searchError && <Alert tone="error">{searchError}</Alert>}
+            {submittedSearch.attempt > 0 && !searchError && <p className="records-search-status" role="status">
+              {studentsLoading ? 'Searching for matching students…' : students.length === 0
+                ? `No advising students found${submittedSearch.query ? ` for “${submittedSearch.query}”` : ''}. Check the ID, name or email and search again.`
+                : `${students.length} student${students.length === 1 ? '' : 's'} found${submittedSearch.query ? ` for “${submittedSearch.query}”` : ''}. ${students.length === 1 ? `Showing academic records for ${students[0].fullName}.` : students.length > 20 ? 'Showing the first 20. Refine your search or choose a student.' : 'Choose a student below to view their records.'}`}
+            </p>}
+            {!studentsLoading && !searchError && students.length > 0 && <ul className="records-search-results" aria-label="Matching advising students">
+              {students.slice(0, 20).map((item) => <li key={item.id}>
+                <Button variant="secondary" aria-label={`View academic records for ${item.fullName} (${item.studentId || 'No student ID'})`} aria-pressed={selectedId === item.id} onClick={() => selectStudent(item.id)}>
+                  <span className="records-result-avatar" aria-hidden="true">{initials(item.fullName)}</span>
+                  <span className="records-result-identity"><strong>{item.fullName}</strong><span>{[item.studentId, item.email].filter(Boolean).join(' · ')}</span></span>
+                  <span className="records-result-action">{selectedId === item.id ? 'Selected ✓' : 'View records →'}</span>
+                </Button>
+              </li>)}
+            </ul>}
           </div>
         )}
       </Card>
@@ -259,6 +272,9 @@ function AcademicRecordsPage({ user, token, onSessionExpired }) {
               <MandatoryCandidates courses={record.candidates} />
               {user.role === 'advisor' && record.candidates.length > 0 && <>
                 <h4>Request mandatory-course removal</h4>
+                {!canRequestRemoval ? <Alert tone="info">{student.advisor
+                  ? `Only the assigned Advisor, ${student.advisor.fullName}, can request mandatory-course removal for this student.`
+                  : 'An Advisor must be assigned to this student before a mandatory-course removal request can be made.'}</Alert> : <>
                 <p className="field-hint">Only valid exceptional cases should be submitted. The Coordinator makes the final decision.</p>
                 {removalNotice && <Alert tone="info">{removalNotice}</Alert>}
                 <SelectField id="removal-course" label="Course" value={removalCourse || ''} onChange={(e) => setRemovalCourse(e.target.value || null)} options={record.candidates.map((c) => ({ value: c.id, label: `${c.code} — ${c.name}` }))} placeholder="Choose a mandatory course" />
@@ -266,6 +282,7 @@ function AcademicRecordsPage({ user, token, onSessionExpired }) {
                   <FormField id="removal-reason" label="Reason for removal" value={removalReason} onChange={(e) => setRemovalReason(e.target.value)} maxLength={2000} required />
                   <Button type="submit" disabled={!removalReason.trim()}>Submit request</Button>
                 </form>}
+                </>}
               </>}
             </section>
           )}

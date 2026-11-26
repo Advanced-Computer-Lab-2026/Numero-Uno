@@ -34,7 +34,9 @@ router.get('/:id/mandatory-courses', authorize(staff), advisingStudentController
 router.post('/:id/probation-warning', authorize(staff), advisingStudentController.sendProbationWarning);
 
 // Req 50-53: Advisors browse, search, filter and open advising students.
-router.get('/', authorize(overviewViewers), advisingStudentController.list);
+router.get('/', authorize(ROLES.ADVISOR), advisingStudentController.list);
+// Req59 separately permits Coordinator/Administrator overview access; it does not
+// grant Req50-52's Advisor directory/search/filter capability.
 router.get('/:id', authorize(overviewViewers), advisingStudentController.details);
 
 module.exports = router;

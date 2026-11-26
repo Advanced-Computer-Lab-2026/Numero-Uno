@@ -16,7 +16,7 @@ const LINKED_PAGES = {
   wallet: { label: 'My wallet', roles: ['advising_student'] },
   'my-graduation-plan': { label: 'My graduation plan', roles: ['advising_student'] },
   'my-exit-exam': { label: 'My exit exam', roles: ['advising_student'] },
-  'advising-students': { label: 'Advising students', roles: ['advisor', 'coordinator', 'administrator'] },
+  'advising-students': { label: 'Advising students', roles: ['advisor'] },
   'advising-schedule-draft': { label: 'Advising schedule draft', roles: ['advisor', 'coordinator'] },
   'graduation-plans': { label: 'Graduation plans', roles: ['advisor', 'coordinator'] },
   'exit-exam-requests': { label: 'Exit-exam requests', roles: ['coordinator'] },

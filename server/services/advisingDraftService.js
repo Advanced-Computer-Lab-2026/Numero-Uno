@@ -126,8 +126,25 @@ async function get(user, draftId) {
 }
 async function options(user) {
   staff(user);
-  return { students: await User.find({ role: 'advising_student', isActive: true }).select('fullName studentId'),
-    terms: await Term.find().sort({ termStart: -1 }), drafts: await Draft.find().populate('student', 'fullName studentId').sort({ updatedAt: -1 }) };
+  const drafts = await Draft.find().populate('student', 'fullName studentId email').populate('academicTerm', 'season academicYear').sort({ updatedAt: -1 }).limit(41);
+  return { terms: await Term.find().sort({ termStart: -1 }), drafts: drafts.slice(0, 40), hasMoreDrafts: drafts.length > 40 };
+}
+async function searchStudents(user, query = {}) {
+  staff(user);
+  const search = typeof query.search === 'string' ? query.search.trim() : '';
+  if (search.length < 2 || search.length > 120) throw new AppError(400, 'Enter 2–120 characters of a student ID, name or GUC email.');
+  const literal = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const pattern = new RegExp(literal, 'i');
+  const students = await User.find({ role: 'advising_student', isActive: true,
+    $or: [{ studentId: pattern }, { fullName: pattern }, { email: pattern }] })
+    .select('fullName studentId email').sort({ fullName: 1, _id: 1 }).limit(21).lean();
+  return { students: students.slice(0, 20).map((student) => ({ id: String(student._id), fullName: student.fullName, studentId: student.studentId, email: student.email })), hasMore: students.length > 20 };
+}
+async function open(user, body = {}) {
+  staff(user); requireId(body.student); requireId(body.academicTerm);
+  const existing = await Draft.findOne({ student: body.student, academicTerm: body.academicTerm }).select('_id');
+  if (existing) return get(user, existing.id);
+  return create(user, body);
 }
 async function create(user, body) {
   staff(user); const ctx = await context(body.student, body.academicTerm);
@@ -361,6 +378,12 @@ async function activate(request, session) {
   await draft.save({ session });
 }
 async function requestEligibility(row, student, active, session) {
+  // Historical requests remain reviewable when an account is deactivated or changes role.
+  // context() intentionally requires an active advising student for draft editing; calling it here
+  // would turn one ineligible request into a 404 for the Coordinator's entire collection.
+  if (!student || !student.isActive || student.role !== 'advising_student') {
+    return require('./extraHoursService').eligibility(row, student, active);
+  }
   const draft = await Draft.findOne({ student: row.student, academicTerm: row.academicTerm }).session(session || null);
   if (!draft) return require('./extraHoursService').eligibility(row, student, active);
   const ctx = await context(row.student, row.academicTerm, session);
@@ -431,4 +454,4 @@ async function studentSchedule(studentId, registered = false, { studentView = tr
     .sort((a, b) => DAYS.indexOf(a.day) - DAYS.indexOf(b.day) || a.startTime.localeCompare(b.startTime));
   return { student: view.student, status: view.status, term: view.term, group: null, advising: true, bachelorProject: view.bachelorProject, schedule: { slots }, canPrint: view.status === 'Processed' };
 }
-module.exports = { context, issuesFor, standardAllowance, options, create, get, mutate, setBachelorProject, submitExtra, activate, revoke, assertOfferingChange, requestEligibility, studentSchedule };
+module.exports = { context, issuesFor, standardAllowance, options, searchStudents, open, create, get, mutate, setBachelorProject, submitExtra, activate, revoke, assertOfferingChange, requestEligibility, studentSchedule };

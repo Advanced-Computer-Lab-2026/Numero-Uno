@@ -16,7 +16,7 @@ const greeting = () => {
 // What the role badge means, said next to it.
 const ROLE_MEANING = {
   normal_student: 'Your timetable comes from your study group. You can swap tutorial or lab groups and sync it to your calendar.',
-  advising_student: 'Your advisor builds your schedule each term. You can ask for extra hours and slot changes, and pay from your wallet.',
+  advising_student: 'Your advisor builds your schedule and requests extra hours. You review approved requests, choose how to settle them and request slot changes.',
   advisor: 'You build schedules, extra-hours requests and graduation plans for the advising students assigned to you.',
   coordinator: "You review advisors' schedules and decide on the students' requests.",
   administrator: 'You set up academic terms, courses and offerings, and manage user accounts.',
