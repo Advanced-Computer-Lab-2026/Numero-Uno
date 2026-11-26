@@ -16,6 +16,7 @@ const {
   API_STATUS,
   BLOCKING_WORKFLOW_STATUSES,
   assertEditable,
+  deadlinePassed,
   slotDto,
   describeSlot,
 } = require('../utils/advisingScheduleRules');
@@ -341,7 +342,7 @@ async function processSchedule(draftId, staff) {
       throw new AppError(409, "Mark this schedule ready for the student's review before processing it.");
     }
     if (draft.status === DRAFT_STATUS.PROCESSED) throw new AppError(409, 'This schedule is already processed.');
-    if (term?.advisingDeadline && term.advisingDeadline <= new Date()) throw new AppError(409, 'The advising deadline has passed.');
+    if (term?.advisingDeadline && term.advisingDeadline <= new Date()) throw deadlinePassed(term);
 
     const issues = await blockingIssues(draft, session);
     if (issues.length > 0) throw new AppError(409, `This schedule can't be processed yet. ${issues.join(' ')}`);

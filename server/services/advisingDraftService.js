@@ -61,7 +61,7 @@ async function context(studentId, termId, session) {
 }
 function editable(draft, ctx) {
   if (draft.status !== 'Draft') throw new AppError(409, 'Reopen the processed schedule before editing; a review-ready schedule is read-only.');
-  if (ctx.term.advisingDeadline <= new Date()) throw new AppError(409, 'The advising deadline has passed.');
+  if (ctx.term.advisingDeadline <= new Date()) throw require('../utils/advisingScheduleRules').deadlinePassed(ctx.term);
 }
 async function load(draftId, session) {
   requireId(draftId);
@@ -148,7 +148,7 @@ async function open(user, body = {}) {
 }
 async function create(user, body) {
   staff(user); const ctx = await context(body.student, body.academicTerm);
-  if (ctx.term.advisingDeadline <= new Date()) throw new AppError(409, 'The advising deadline has passed.');
+  if (ctx.term.advisingDeadline <= new Date()) throw require('../utils/advisingScheduleRules').deadlinePassed(ctx.term);
   if (await Draft.exists({ student: body.student, academicTerm: body.academicTerm })) throw new AppError(409, 'A schedule already exists for this student and term.');
   const legacy = await require('../models/AdvisingScheduleDraft').findOne({ student: body.student, academicTerm: body.academicTerm });
   if (legacy) {

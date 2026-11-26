@@ -194,6 +194,16 @@ describe("Req 76 & 77: choose and change a draft course's groups", () => {
     expect((await choose(coordinator, draft, languages, 'lab', slotOf(languages, 'lab', 1))).status).toBe(404);
   });
 
+  it('refuses after the advising deadline, naming the term like every other deadline', async () => {
+    const { coordinator, draft, programming, slotOf, term } = await makeScene();
+    await require('../models/AcademicTerm').updateOne({ _id: term._id }, { $set: { advisingDeadline: new Date(Date.now() - 60_000) } });
+
+    const res = await as(coordinator).put(`${base(draft)}/courses/${programming.id}/slots/tutorial`, { slotId: slotOf(programming, 'tutorial', 1).id });
+
+    expect(res.status).toBe(409);
+    expect(res.body.error).toBe('The advising deadline for Winter 2026/2027 has passed.');
+  });
+
   it('is only for Advisors and Coordinators', async () => {
     const { admin, student, draft, programming, slotOf } = await makeScene();
     const lecture = slotOf(programming, 'lecture', 1);
