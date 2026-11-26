@@ -2,7 +2,9 @@ const jwt = require('jsonwebtoken');
 const CalendarConnection = require('../models/CalendarConnection');
 const ScheduleAssignment = require('../models/ScheduleAssignment');
 const ScheduleTemplate = require('../models/ScheduleTemplate');
+const AdvisingDraft = require('../models/AdvisingDraft');
 const AppError = require('../utils/AppError');
+const { ROLES } = require('../constants/roles');
 const { buildScheduleEvents, UNIVERSITY_TIMEZONE } = require('../utils/calendarEvents');
 
 // Req 116: Google Calendar through OAuth 2.0. The platform never asks for or stores a calendar password: Google
@@ -142,19 +144,55 @@ const SCHEDULE_POPULATE = [
   },
 ];
 
-// The student's processed schedule (their assigned standard group in the latest term), as the courses and the
-// teaching period the events are built from. Null when there is none.
-async function processedScheduleOf(studentId) {
+const slotDto = (slot) =>
+  slot ? { day: slot.day, startTime: slot.startTime, endTime: slot.endTime, room: slot.room, groupNumber: slot.groupNumber } : null;
+
+const latestByTermStart = (items) =>
+  items.reduce((a, b) => ((b.academicTerm?.termStart ?? 0) > (a.academicTerm?.termStart ?? 0) ? b : a));
+
+// An Advising Student's processed schedule is their advising schedule once processed (Req 81), in the latest term.
+// A schedule still in draft or awaiting the student's review is not final, so it is never synchronized.
+async function processedAdvisingScheduleOf(studentId) {
+  const drafts = await AdvisingDraft.find({ student: studentId, status: 'Processed' }).populate([
+    { path: 'academicTerm', select: 'termStart teachingStart teachingEnd' },
+    { path: 'courses.course', select: 'code name' },
+    { path: 'courses.offering', select: 'slots instructors', populate: { path: 'instructors', select: 'fullName' } },
+  ]);
+  if (drafts.length === 0) return null;
+  const latest = latestByTermStart(drafts);
+  if (!latest.academicTerm) return null;
+
+  const courses = latest.courses
+    .filter((entry) => entry.course && entry.offering)
+    .map(({ course, offering, slots }) => {
+      const chosen = slots.map((id) => offering.slots.id(id)).filter(Boolean);
+      const ofType = (type) => slotDto(chosen.find((slot) => slot.type === type));
+      return {
+        code: course.code,
+        name: course.name,
+        instructors: (offering.instructors ?? []).filter(Boolean).map((instructor) => instructor.fullName),
+        lecture: ofType('lecture'),
+        tutorial: ofType('tutorial'),
+        lab: ofType('lab'),
+      };
+    });
+  const { teachingStart, teachingEnd } = latest.academicTerm;
+  return { courses, teachingStart, teachingEnd };
+}
+
+// The student's processed schedule, as the courses and the teaching period the events are built from: a Normal
+// Student's assigned standard group, or an Advising Student's processed advising schedule, in the latest term.
+// Null when there is none.
+async function processedScheduleOf(user) {
+  if (user.role === ROLES.ADVISING_STUDENT) return processedAdvisingScheduleOf(user._id);
+  const studentId = user._id;
   const assignments = await ScheduleAssignment.find({ student: studentId }).populate('academicTerm', 'termStart');
   if (assignments.length === 0) return null;
-  const latest = assignments.reduce((a, b) => ((b.academicTerm?.termStart ?? 0) > (a.academicTerm?.termStart ?? 0) ? b : a));
+  const latest = latestByTermStart(assignments);
   const template = await ScheduleTemplate.findById(latest.template).populate(SCHEDULE_POPULATE);
   if (!template?.academicTerm) return null;
 
-  const slotOf = (offering, id) => {
-    const slot = id && offering.slots.id(id);
-    return slot ? { day: slot.day, startTime: slot.startTime, endTime: slot.endTime, room: slot.room, groupNumber: slot.groupNumber } : null;
-  };
+  const slotOf = (offering, id) => slotDto(id && offering.slots.id(id));
   const courses = template.entries
     .filter((entry) => entry.offering?.course)
     .map(({ offering, lectureSlot, tutorialSlot, labSlot }) => ({
@@ -178,7 +216,7 @@ async function synchronize(user) {
   assertConfigured();
   const connection = await CalendarConnection.findOne({ user: user._id }).select('+refreshToken');
   if (!connection) throw new AppError(409, 'Connect your Google Calendar first.');
-  const schedule = await processedScheduleOf(user._id);
+  const schedule = await processedScheduleOf(user);
   if (!schedule || schedule.courses.length === 0) {
     throw new AppError(409, 'You have no processed schedule to synchronize yet.');
   }
