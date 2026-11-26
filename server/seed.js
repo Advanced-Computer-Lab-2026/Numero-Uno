@@ -1,13 +1,26 @@
-// Seeds test users for local development / evaluation: `npm run seed` (from /server).
+// Seeds test data for local development / evaluation: `npm run seed` (from /server).
 //
 // Safe to re-run: users are matched by email and updated in place (nothing is deleted),
 // so it won't wipe teammates' data if MONGO_URI points at a shared database.
 require('dotenv').config({ quiet: true });
+const fs = require('fs');
+const path = require('path');
 const mongoose = require('mongoose');
 const User = require('./models/User');
 const Notification = require('./models/Notification');
 const Wallet = require('./models/Wallet');
 const WalletTransaction = require('./models/WalletTransaction');
+const AcademicTerm = require('./models/AcademicTerm');
+const AdvisingDraft = require('./models/AdvisingDraft');
+const Course = require('./models/Course');
+const CourseOffering = require('./models/CourseOffering');
+const StudentCourseRecord = require('./models/StudentCourseRecord');
+const termService = require('./services/termService');
+const { importCourses } = require('./services/courseImportService');
+const offeringService = require('./services/courseofferingService');
+const draftService = require('./services/advisingScheduleDraftService');
+const workflow = require('./services/advisingScheduleWorkflowService');
+const { DRAFT_STATUS } = require('./utils/advisingScheduleRules');
 const { ROLES } = require('./constants/roles');
 
 const PASSWORD = process.env.SEED_PASSWORD || 'Password123!';
@@ -219,6 +232,271 @@ async function seedWallets() {
   }
 }
 
+// --- Terms, course catalogue and advising schedules (Req 16-21, 128 and 75-81) ---
+// Built through the services the app itself uses, so every rule is checked and the seat counts, schedule history,
+// notifications and each student's schedule status agree. Safe to re-run: terms are matched by season and academic
+// year, courses by code, offerings by course and term, groups by type and number, and course records by student and
+// course. A student who already has a schedule for the term keeps it as it is. Nothing is deleted.
+
+// Steps the data already in the database didn't allow, reported at the end instead of stopping the seed.
+const skipped = [];
+const skip = (what, err) => skipped.push(`${what}: ${err.message}`);
+
+// The current term. Its advising deadline must still be ahead when the schedules are demonstrated; if it has
+// passed, move it on the Terms page (Req 17). Spring 2026/2027 is left out so a term can be created live (Req 16).
+const CURRENT_TERM = {
+  season: 'Winter',
+  academicYear: '2026/2027',
+  termStart: '2026-10-01',
+  termEnd: '2027-01-31',
+  teachingStart: '2026-10-05',
+  teachingEnd: '2027-01-20',
+  advisingDeadline: '2027-01-15T23:59:00.000Z',
+  swapDeadline: '2027-01-15T23:59:00.000Z',
+};
+
+// Earlier terms, in which the demo students passed their earlier semesters (the same dates as
+// scripts/seedTranscriptHistory.js). PAST_TERMS[n - 1] is the term n terms before the current one.
+const pastTerm = (season, startYear) => ({
+  season,
+  academicYear: `${startYear}/${startYear + 1}`,
+  ...(season === 'Winter'
+    ? {
+        termStart: `${startYear}-09-20`,
+        teachingStart: `${startYear}-09-27`,
+        teachingEnd: `${startYear + 1}-01-10`,
+        termEnd: `${startYear + 1}-01-31`,
+        advisingDeadline: `${startYear}-09-25T21:59:00.000Z`,
+        swapDeadline: `${startYear}-10-08T21:59:00.000Z`,
+      }
+    : {
+        termStart: `${startYear + 1}-02-10`,
+        teachingStart: `${startYear + 1}-02-17`,
+        teachingEnd: `${startYear + 1}-06-05`,
+        termEnd: `${startYear + 1}-06-20`,
+        advisingDeadline: `${startYear + 1}-02-15T21:59:00.000Z`,
+        swapDeadline: `${startYear + 1}-02-28T21:59:00.000Z`,
+      }),
+});
+const PAST_TERMS = [pastTerm('Spring', 2025), pastTerm('Winter', 2025), pastTerm('Spring', 2024), pastTerm('Winter', 2024)];
+
+const TERM_DATES = ['termStart', 'termEnd', 'teachingStart', 'teachingEnd', 'advisingDeadline', 'swapDeadline'];
+const termKey = ({ season, academicYear }) => ({ season, academicYear });
+
+// Req 16-17: creates the term if it is missing. With `update`, an existing term is moved to these dates; earlier
+// terms that already exist are kept as they are, since other records may depend on them.
+async function seedTerm(input, admin, { update = false } = {}) {
+  try {
+    const existing = await AcademicTerm.findOne(termKey(input));
+    if (!existing) {
+      await termService.createTerm(input, admin);
+    } else if (update) {
+      const wanted = termService.parseTermInput(input);
+      if (TERM_DATES.some((field) => existing[field]?.getTime() !== wanted[field].getTime())) {
+        await termService.updateTerm(existing.id, input);
+      }
+    }
+  } catch (err) {
+    skip(`${input.season} ${input.academicYear}`, err);
+  }
+  return AcademicTerm.findOne(termKey(input));
+}
+
+// Req 128: the MET curriculum and its 10 electives, through the CSV import (it adds new codes and updates existing
+// ones to the file's values).
+async function seedCatalogue(admin) {
+  for (const file of ['met-curriculum.csv', 'met-electives.csv']) {
+    try {
+      const report = await importCourses({ csv: fs.readFileSync(path.join(__dirname, 'data', file), 'utf8') }, admin);
+      if (!report.imported) {
+        const [first] = report.errors;
+        throw new Error(`${report.errors.length} problem(s), first: ${first.row ? `row ${first.row}, ` : ''}${first.message}`);
+      }
+    } catch (err) {
+      skip(`Courses from ${file}`, err);
+    }
+  }
+}
+
+// Winter 2026/2027 offerings for semesters 3 and 5. Each group is "type number day period room seats", where the
+// periods are the university's 90-minute slots.
+const PERIODS = { 1: ['08:30', '10:00'], 2: ['10:15', '11:45'], 3: ['12:00', '13:30'], 4: ['13:45', '15:15'] };
+const toSlot = (text) => {
+  const [type, groupNumber, day, period, room, seats] = text.split(' ');
+  const [startTime, endTime] = PERIODS[period];
+  return { type, groupNumber: Number(groupNumber), day, startTime, endTime, room, maxCapacity: Number(seats) };
+};
+const SEMESTER_3 = [{ major: 'CS', semester: 3 }, { major: 'DMET', semester: 3 }];
+const SEMESTER_5 = [{ major: 'CS', semester: 5 }, { major: 'DMET', semester: 5 }];
+const OFFERINGS = [
+  // Semester 3, for choosing groups (Req 75-78). MATH 301 lecture 2 has one seat, taken by Nour El-Din's schedule,
+  // so it shows as full. CSEN 301 lecture 1 clashes with MATH 301 lecture 1. CSEN 301 lab 2 has one seat that
+  // Ahmed Hassan's and Nour El-Din's schedules can compete for.
+  { code: 'MATH 301', groups: SEMESTER_3,
+    slots: ['lecture 1 Saturday 1 H1 60', 'lecture 2 Sunday 1 H2 1', 'tutorial 1 Monday 2 C3.101 25',
+      'tutorial 2 Tuesday 3 C3.102 25'] },
+  { code: 'ELCT 301', groups: SEMESTER_3,
+    slots: ['lecture 1 Tuesday 1 H5 60', 'tutorial 1 Tuesday 2 C4.201 25', 'tutorial 2 Thursday 1 C4.202 25',
+      'lab 1 Wednesday 3 C6.L1 20', 'lab 2 Thursday 3 C6.L2 2'] },
+  { code: 'CSEN 301', groups: SEMESTER_3,
+    slots: ['lecture 1 Saturday 1 H13 60', 'lecture 2 Monday 1 H14 60', 'tutorial 1 Sunday 2 C7.201 25',
+      'lab 1 Wednesday 4 C7.L3 20', 'lab 2 Thursday 4 C7.L4 1'] },
+  { code: 'PHYSt 301', groups: SEMESTER_3, slots: ['lecture 1 Sunday 4 H9 60', 'tutorial 1 Monday 3 C2.110 25'] },
+  { code: 'PHYSp 301', groups: SEMESTER_3, slots: ['lab 1 Saturday 3 C2.L1 20', 'lab 2 Sunday 3 C2.L2 20'] },
+  // Semester 5: a full timetable without clashes, with a second MATH 501 tutorial and CSEN 501 lab.
+  { code: 'MATH 501', groups: SEMESTER_5,
+    slots: ['lecture 1 Saturday 2 H3 60', 'tutorial 1 Saturday 3 C5.101 25', 'tutorial 2 Monday 4 C5.102 25'] },
+  { code: 'DMET 501', groups: SEMESTER_5, slots: ['lecture 1 Sunday 1 H4 60', 'tutorial 1 Sunday 2 C5.103 25'] },
+  { code: 'CSEN 501', groups: SEMESTER_5,
+    slots: ['lecture 1 Monday 1 H6 60', 'tutorial 1 Monday 2 C5.104 25', 'lab 1 Monday 3 C6.L5 20',
+      'lab 2 Thursday 3 C6.L6 20'] },
+  { code: 'CSEN 503', groups: SEMESTER_5, slots: ['lecture 1 Tuesday 1 H7 60', 'tutorial 1 Tuesday 2 C5.105 25'] },
+  { code: 'CSEN 605', groups: SEMESTER_5, slots: ['lecture 1 Wednesday 1 H8 60', 'tutorial 1 Wednesday 2 C5.106 25'] },
+  { code: 'CSEN 502', groups: [{ major: 'CS', semester: 5 }],
+    slots: ['lecture 1 Thursday 1 H10 60', 'tutorial 1 Thursday 2 C5.107 25'] },
+  { code: 'DMET 502', groups: [{ major: 'DMET', semester: 5 }, { major: 'CS', semester: 7 }],
+    slots: ['lecture 1 Saturday 4 H11 60', 'tutorial 1 Sunday 3 C5.108 25', 'lab 1 Tuesday 3 C6.L7 20'] },
+];
+
+// Req 22-27, used by Req 75-78: creates each offering, or gives an existing one the eligible groups and groups it is
+// missing, then publishes it. Groups that already exist are never changed, since schedules may use them.
+async function seedOfferings(term, admin, instructors) {
+  const offerings = new Map();
+  for (const [index, { code, groups, slots }] of OFFERINGS.entries()) {
+    try {
+      const course = await Course.findOne({ code });
+      if (!course) throw new Error('the course is not in the catalogue');
+      let offering = await CourseOffering.findOne({ course: course._id, academicTerm: term._id });
+      if (!offering) {
+        offering = await offeringService.createCourseOffering({
+          course: course.id,
+          academicTerm: term.id,
+          instructors: [instructors[index % instructors.length].id],
+          eligibleGroups: groups,
+          slots: slots.map(toSlot),
+        }, admin);
+      } else {
+        const has = (g) => offering.eligibleGroups.some((e) => e.major === g.major && e.semester === g.semester);
+        if (!groups.every(has)) {
+          const eligibleGroups = offering.eligibleGroups.map(({ major, semester }) => ({ major, semester }));
+          offering = await offeringService.updateCourseOffering(offering.id, {
+            eligibleGroups: [...eligibleGroups, ...groups.filter((g) => !has(g))],
+          });
+        }
+        for (const slot of slots.map(toSlot)) {
+          if (offering.slots.some((s) => s.type === slot.type && s.groupNumber === slot.groupNumber)) continue;
+          try {
+            offering = await offeringService.addSlot(offering.id, slot);
+          } catch (err) {
+            skip(`${code} ${slot.type} group ${slot.groupNumber}`, err);
+          }
+        }
+      }
+      if (!offering.published) {
+        await offeringService.setPublication({ academicTerm: term.id, offering: offering.id, published: true });
+      }
+      offerings.set(code, await CourseOffering.findById(offering._id));
+    } catch (err) {
+      skip(`${code} offering`, err);
+    }
+  }
+  return offerings;
+}
+
+// The demo students passed every course of their earlier semesters, so this semester's courses are academically
+// eligible for them. A course the student already has any record of is left alone.
+const GRADES = ['A', 'B+', 'A-', 'B', 'C+', 'B-'];
+async function seedPassedCourses(student, pastTerms) {
+  const earlier = { $elemMatch: { major: student.major, semester: { $lt: student.currentSemester } } };
+  for (const [index, course] of (await Course.find({ majors: earlier })).entries()) {
+    if (await StudentCourseRecord.exists({ student: student._id, course: course._id })) continue;
+    const { semester } = course.majors.find((m) => m.major === student.major && m.semester < student.currentSemester);
+    const term = pastTerms[student.currentSemester - semester - 1];
+    if (!term) continue;
+    await StudentCourseRecord.create({
+      student: student._id,
+      course: course._id,
+      academicTerm: term._id,
+      status: 'completed',
+      grade: GRADES[index % GRADES.length],
+    });
+  }
+}
+
+// Req 75-81: four advising schedules in the current term, each at a different step. `groups` picks a group number
+// per course and type (group 1 otherwise); `complete` gives every course one group of each type it has.
+const SEMESTER_5_COURSES = ['MATH 501', 'DMET 501', 'CSEN 501', 'CSEN 503', 'CSEN 605'];
+const SCHEDULES = [
+  // Courses chosen but no groups yet: view, choose, change and remove groups (Req 75-78).
+  { email: 'ahmed.hassan@student.guc.edu.eg', courses: ['MATH 301', 'ELCT 301', 'CSEN 301'] },
+  // Holds MATH 301 lecture 2's only seat; CSEN 301 still needs its groups.
+  { email: 'nour.eldin@student.guc.edu.eg', courses: ['MATH 301', 'CSEN 301'], groups: { 'MATH 301': { lecture: 2 } } },
+  // Ready for the student's review (Req 80): the student sees it read-only; staff can process it or send it back.
+  { email: 'mahmoud.tawfik@student.guc.edu.eg', courses: [...SEMESTER_5_COURSES, 'DMET 502'], complete: true,
+    groups: { 'MATH 501': { tutorial: 2 }, 'CSEN 501': { lab: 2 } }, step: DRAFT_STATUS.READY },
+  // Processed (Req 81): the student can print it, and Schedule activity shows version 1.
+  { email: 'youssef.nabil@student.guc.edu.eg', courses: [...SEMESTER_5_COURSES, 'CSEN 502'], complete: true,
+    step: DRAFT_STATUS.PROCESSED },
+];
+
+// The schedule status each step gives the student, as the workflow writes it.
+const STUDENT_STATUS = {
+  [DRAFT_STATUS.DRAFT]: { $set: { scheduleStatus: DRAFT_STATUS.DRAFT, blockingStep: 'Advisor review' } },
+  [DRAFT_STATUS.READY]: { $set: { scheduleStatus: DRAFT_STATUS.READY, blockingStep: 'Student review' } },
+  [DRAFT_STATUS.PROCESSED]: { $set: { scheduleStatus: DRAFT_STATUS.PROCESSED }, $unset: { blockingStep: '' } },
+};
+
+async function buildSchedule(plan, student, advisor, term, offerings) {
+  await draftService.createDraft({ studentId: student.id, academicTermId: term.id }, advisor);
+  const draft = await AdvisingDraft.findOne({ student: student._id, academicTerm: term._id });
+  // Courses the student failed come first (Req 63).
+  for (const mandatory of await draftService.getMandatoryCourses(draft.id, advisor)) {
+    await draftService.addMandatoryCourse(draft.id, mandatory.id, advisor);
+  }
+  for (const code of plan.courses) {
+    const offering = offerings.get(code);
+    if (!offering) throw new Error(`${code} has no offering in ${term.season} ${term.academicYear}`);
+    await draftService.addNonMandatoryCourse(draft.id, offering.id, advisor);
+    const types = plan.complete ? [...new Set(offering.slots.map((s) => s.type))] : Object.keys(plan.groups?.[code] ?? {});
+    for (const type of types) {
+      const number = plan.groups?.[code]?.[type] ?? 1;
+      const slot = offering.slots.find((s) => s.type === type && s.groupNumber === number);
+      if (!slot) throw new Error(`${code} has no ${type} group ${number}`);
+      await workflow.setCourseSlot(draft.id, offering.id, type, slot.id);
+    }
+  }
+  if (plan.step) await workflow.markReady(draft.id, advisor);
+  if (plan.step === DRAFT_STATUS.PROCESSED) await workflow.processSchedule(draft.id, advisor);
+}
+
+async function seedSchedule(plan, term, offerings, pastTerms) {
+  const student = await User.findOne({ email: plan.email });
+  if (!student) return;
+  try {
+    await seedPassedCourses(student, pastTerms);
+    const advisor = await User.findById(student.advisor);
+    if (!advisor) throw new Error('the student has no Advisor');
+    if (!(await AdvisingDraft.exists({ student: student._id, academicTerm: term._id }))) {
+      await buildSchedule(plan, student, advisor, term, offerings);
+    }
+  } catch (err) {
+    skip(`${student.fullName}'s schedule`, err);
+  }
+  // upsertUser resets the schedule status on every run, so put back the status the schedule really has.
+  const draft = await AdvisingDraft.findOne({ student: student._id, academicTerm: term._id });
+  if (draft) await User.updateOne({ _id: student._id }, STUDENT_STATUS[draft.status]);
+}
+
+async function seedTermsCatalogueAndSchedules(admin, advisors) {
+  for (const term of [...PAST_TERMS].reverse()) await seedTerm(term, admin);
+  const current = await seedTerm(CURRENT_TERM, admin, { update: true });
+  await seedCatalogue(admin);
+  if (!current) return;
+  const offerings = await seedOfferings(current, admin, advisors);
+  const pastTerms = await Promise.all(PAST_TERMS.map((term) => AcademicTerm.findOne(termKey(term))));
+  for (const plan of SCHEDULES) await seedSchedule(plan, current, offerings, pastTerms);
+}
+
 async function seed() {
   if (!process.env.MONGO_URI) throw new Error('MONGO_URI is not set. See server/.env.example.');
   if (process.env.NODE_ENV === 'production') throw new Error('Refusing to seed in production.');
@@ -235,6 +513,7 @@ async function seed() {
   for (const student of otherStudents) await upsertUser(student);
   await seedNotifications();
   await seedWallets();
+  await seedTermsCatalogueAndSchedules(await User.findOne({ email: 'mona.ibrahim@guc.edu.eg' }), savedAdvisors);
 
   const counts = await User.aggregate([{ $group: { _id: '$role', n: { $sum: 1 } } }]);
   console.log('Seeded users by role:', Object.fromEntries(counts.map((c) => [c._id, c.n])));
@@ -246,6 +525,14 @@ async function seed() {
   console.log('     tarek.zaki@guc.edu.eg (coordinator), mona.ibrahim@guc.edu.eg (administrator),');
   console.log('     inactive.student@student.guc.edu.eg (should be rejected as inactive).');
   console.log('Password reset: reset.tester@student.guc.edu.eg (the code arrives as an Ethereal preview URL in the server console).');
+  console.log('Terms (Req 16-17): Winter 2024/2025 to Winter 2026/2027 (current); Spring 2026/2027 is left for creating a term.');
+  console.log('Courses (Req 18-21, 128): the MET curriculum and 10 electives from data/met-curriculum.csv and met-electives.csv.');
+  console.log('Advising schedules for Winter 2026/2027 (Req 75-81): ahmed.hassan and nour.eldin are drafts to choose groups for,');
+  console.log('     mahmoud.tawfik is ready for student review, youssef.nabil is processed (printable, version 1).');
+  if (skipped.length > 0) {
+    console.log(`Skipped ${skipped.length} step(s) that the data already in this database didn't allow:`);
+    for (const line of skipped) console.log(`  - ${line}`);
+  }
 }
 
 seed()
