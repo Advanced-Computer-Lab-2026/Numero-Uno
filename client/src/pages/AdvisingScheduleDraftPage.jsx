@@ -10,6 +10,7 @@ import {
   markDraftReadyForReview,
   processAdvisingSchedule,
   removeDraftCourse,
+  sendScheduleBackToDraft,
   setBachelorProjectSeason,
 } from '../api/advisingScheduleDraftApi'
 import { labelOf, describePreference } from '../utils/preferenceTypes'
@@ -38,8 +39,13 @@ function ChosenSlots({ entry }) {
 const courseType = (entry) => [entry.mandatory && 'Mandatory', entry.offering.course.type && typeLabel(entry.offering.course.type)]
   .filter(Boolean).join(' · ') || '—'
 
-// Req 80 & 81: both lock the schedule, so each asks first.
+// Req 80 & 81: each changes who can see or edit the schedule, so each asks first.
 const CONFIRM = {
+  back: {
+    question: (name) => `Send this schedule back to draft? ${name} won't see it until it is marked ready again, and will be told why.`,
+    confirm: 'Send back',
+    cancel: 'Keep it ready',
+  },
   ready: {
     question: (name) => `Send this schedule to ${name} for review? They'll see it, and it can't be edited here any more.`,
     confirm: 'Mark ready',
@@ -67,6 +73,8 @@ function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
   const [slotsFor, setSlotsFor] = useState(null)
   // Req 80 & 81: 'ready' or 'process' while that action waits for confirmation, or null.
   const [confirming, setConfirming] = useState(null)
+  // The reason asked for when a ready schedule is sent back to draft.
+  const [backReason, setBackReason] = useState('')
   const headingRef = useRef(null)
   const noticeRef = useRef(null)
   const confirmRef = useRef(null)
@@ -152,14 +160,18 @@ function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
   const issues = draft?.issues ?? []
   const missing = editable ? issues : []
   // A confirmation only stands while the schedule is still in the status it was asked in.
-  const confirmFor = (confirming === 'ready' && editable) || (confirming === 'process' && draft?.status === 'ready_for_review') ? confirming : null
+  const confirmFor = (confirming === 'ready' && editable) || (['process', 'back'].includes(confirming) && draft?.status === 'ready_for_review') ? confirming : null
 
   // Req 80 & 81, after the confirmation step.
   const runConfirmed = () => {
     const action = confirming
     setConfirming(null)
     if (action === 'ready') mutate(() => markDraftReadyForReview(token, draft.id), `Marked ready for ${draft.student.fullName}'s review. The student can now see this schedule.`)
-    else mutate(() => processAdvisingSchedule(token, draft.id), `Schedule processed. ${draft.student.fullName} can now view and print it.`)
+    else if (action === 'back') {
+      const reason = backReason
+      setBackReason('')
+      mutate(() => sendScheduleBackToDraft(token, draft.id, reason), 'Sent back to draft. Change what is needed, then mark it ready again.')
+    } else mutate(() => processAdvisingSchedule(token, draft.id), `Schedule processed. ${draft.student.fullName} can now view and print it.`)
   }
 
   const studentOptions = context.status === 'loaded' ? context.students.map((student) => ({ value: student.id, label: `${student.fullName} (${student.studentId || student.email})` })) : []
@@ -190,19 +202,26 @@ function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
         {/* Req 80 & 81: a complete draft goes to the student for review, then is processed */}
         <div className="page-actions">
           {draft.status === 'draft' && <Button size="sm" disabled={busy || missing.length > 0 || confirmFor !== null} aria-describedby={missing.length > 0 ? 'draft-still-needed' : undefined} onClick={() => setConfirming('ready')}>Mark ready for student review</Button>}
-          {draft.status === 'ready_for_review' && <Button size="sm" disabled={busy || confirmFor !== null} onClick={() => setConfirming('process')}>Process schedule</Button>}
+          {draft.status === 'ready_for_review' && <>
+            <Button size="sm" variant="secondary" disabled={busy || confirmFor !== null} onClick={() => setConfirming('back')}>Send back to draft</Button>
+            <Button size="sm" disabled={busy || confirmFor !== null} onClick={() => setConfirming('process')}>Process schedule</Button>
+          </>}
         </div>
       </div>
       <p className="draft-hours">{plural(draft.entries.length, 'course')} · <span className={`status-badge draft-status-${draft.status}`}>{draft.statusLabel ?? 'Draft'}</span> · {editable ? 'Saved automatically' : 'Read-only'} · Last saved {dateTime(draft.updatedAt)}</p>
       {missing.length > 0 && <p id="draft-still-needed" className="draft-still-needed">Not ready for student review yet: resolve the {plural(missing.length, 'validation issue')} listed under Validation issues.</p>}
       {confirmFor && <div className="draft-confirm" role="group" aria-labelledby="draft-confirm-question">
         <p id="draft-confirm-question" ref={confirmRef} tabIndex={-1}>{CONFIRM[confirmFor].question(draft.student.fullName)}</p>
+        {confirmFor === 'back' && <div className="field">
+          <label htmlFor="draft-back-reason">Reason (the student sees it in their notification history)</label>
+          <textarea id="draft-back-reason" className="input" rows={2} maxLength={500} value={backReason} onChange={(event) => setBackReason(event.target.value)} placeholder="e.g. A new exam result changed which courses he can take." />
+        </div>}
         <div className="draft-confirm-actions">
-          <Button size="sm" variant="secondary" onClick={() => setConfirming(null)}>{CONFIRM[confirmFor].cancel}</Button>
-          <Button size="sm" onClick={runConfirmed}>{CONFIRM[confirmFor].confirm}</Button>
+          <Button size="sm" variant="secondary" onClick={() => { setConfirming(null); setBackReason('') }}>{CONFIRM[confirmFor].cancel}</Button>
+          <Button size="sm" disabled={confirmFor === 'back' && !backReason.trim()} onClick={runConfirmed}>{CONFIRM[confirmFor].confirm}</Button>
         </div>
       </div>}
-      {draft.status === 'ready_for_review' && <Alert tone="info">The student can see this schedule and request slot changes. It can&apos;t be edited here any more; process it once nothing is pending.</Alert>}
+      {draft.status === 'ready_for_review' && <Alert tone="info">The student can see this schedule and request slot changes. It can&apos;t be edited here any more: process it once nothing is pending, or send it back to draft to change it.</Alert>}
       {draft.status === 'processed' && <Alert tone="info">Processed (version {draft.version}) on {dateTime(draft.processedAt)}. The student can view and print it.</Alert>}
       <section className="records-section" aria-labelledby="bachelor-project-heading">
         <h3 id="bachelor-project-heading">Bachelor Project</h3>

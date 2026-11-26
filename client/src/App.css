@@ -987,6 +987,17 @@
   gap: 8px;
 }
 
+/* The reason asked for when a ready schedule is sent back to draft takes the whole row. */
+.draft-confirm .field {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
+.draft-confirm textarea {
+  min-height: 64px;
+  resize: vertical;
+}
+
 /* Phones: a wide table becomes one block per row, so its actions stay in view instead of off to the side. */
 @media (max-width: 600px) {
   .account-table.stack-on-mobile {

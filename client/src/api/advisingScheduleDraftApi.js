@@ -39,3 +39,7 @@ export const markDraftReadyForReview = (token, id) =>
 // Req 81: process (finalize) a schedule that is ready for review. Resolves with { draft }.
 export const processAdvisingSchedule = (token, id) =>
   request(`${BASE}/${encodeURIComponent(id)}/process`, { method: 'POST', token, body: {} })
+
+// Req 80 & 81: send a schedule that is ready for review back to Draft, with a reason. Resolves with { draft }.
+export const sendScheduleBackToDraft = (token, id, reason) =>
+  request(`${BASE}/${encodeURIComponent(id)}/return-to-draft`, { method: 'POST', token, body: { reason } })
