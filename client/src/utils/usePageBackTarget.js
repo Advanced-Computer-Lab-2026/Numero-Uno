@@ -17,7 +17,9 @@ export function usePageBackTarget(page) {
       setTarget(previous => previous?.element === element && previous?.label === label ? previous : element ? { element, label, currentLabel: element.dataset.currentLabel } : null)
     }
     const observer = new MutationObserver(update)
-    observer.observe(document.getElementById('root'), { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'disabled', 'data-back-label', 'data-current-label'] })
+    // Watch the whole body: the app's #root may not exist (tests draw the app into their own container),
+    // and update() already limits its search to the visible .app-view.
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'disabled', 'data-back-label', 'data-current-label'] })
     queueMicrotask(update)
     return () => { cancelled = true; observer.disconnect() }
   }, [page])
