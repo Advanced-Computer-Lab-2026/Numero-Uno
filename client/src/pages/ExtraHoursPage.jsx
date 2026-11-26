@@ -11,6 +11,7 @@ import Badge from '../components/ui/Badge'
 import { FilterPanel, SearchField } from '../components/SearchControls'
 import './ExtraHoursPage.css'
 import { formatDateTime } from '../utils/formatDate'
+import { initials } from '../utils/initials'
 
 const money = (n) => `EGP ${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2 })}`
 const date = (value) => formatDateTime(value)
@@ -234,14 +235,17 @@ export default function ExtraHoursPage({ user, token, onSessionExpired }) {
           value={filters[key]} placeholder="All" options={options.map(([value, text]) => ({ value, label: text }))}
           onChange={(e) => setFilters({ ...filters, [key]: e.target.value })} />)}
       </FilterPanel>}
-      {data && !loading && !error && <p role="status" className="extra-hours-results">{data.requests.length} request{data.requests.length === 1 ? '' : 's'}{query.studentId ? ` for student ID ${query.studentId}` : ''}.</p>}
-      {data && !loading && !error && (data.requests.length ? <div className="account-table-wrap" role="region" aria-label="Extra-hours request results" tabIndex={0}><table className="account-table extra-hours-table">
+      {coordinator && query.studentId && <div className="request-search-chips" aria-label="Applied search">
+        <button type="button" aria-label="Remove student ID search" onClick={() => { const next = { ...query, studentId: '' }; setFilters(next); search(next) }}>{query.studentId}<span aria-hidden="true">×</span></button>
+      </div>}
+      {data && !loading && !error && <p role="status" className="extra-hours-results"><span className="request-result-count">{data.requests.length}</span> request{data.requests.length === 1 ? '' : 's'}{query.studentId ? ` for student ID ${query.studentId}` : ''}.</p>}
+      {data && !loading && !error && (data.requests.length ? <div className="account-table-wrap request-list-wrap" role="region" aria-label="Extra-hours request results" tabIndex={0}><table className="account-table extra-hours-table request-list-table">
         <thead><tr><th>Student</th><th>Requesting Advisor</th><th>Hours</th><th>Total</th><th>Decision</th><th>Settlement</th><th>Submitted</th><th>Details</th></tr></thead>
         <tbody>{data.requests.map((row) => <tr key={row.id}>
-          <td data-label="Student">{row.student?.fullName}<span className="details-meta">{row.student?.studentId}</span></td><td data-label="Requesting Advisor">{row.advisor?.fullName}</td>
+          <td data-label="Student"><div className="request-student"><span className="request-student-avatar" aria-hidden="true">{initials(row.student?.fullName)}</span><span><strong>{row.student?.fullName}</strong><span className="details-meta">{row.student?.studentId}</span></span></div></td><td data-label="Requesting Advisor">{row.advisor?.fullName}</td>
           <td data-label="Hours">{row.requestedHours ?? '—'}</td><td data-label="Total">{typeof row.totalCost === 'number' ? money(row.totalCost) : '—'}</td><td data-label="Decision"><Badge tone={statusTone(row.decision)}>{row.decision}</Badge></td>
           <td data-label="Settlement"><Badge tone={statusTone(row.settlementStatus)}>{row.settlementStatus}</Badge></td><td data-label="Submitted">{date(row.submittedAt)}</td>
-          <td data-label="Details"><Button variant="link" aria-label={`View request ${row.id}`} onClick={() => open(row)}>View request</Button></td>
+          <td data-label="Details"><Button variant="secondary" size="sm" className="request-view-button" aria-label={`View request ${row.id}`} onClick={() => open(row)}>View request <span aria-hidden="true">→</span></Button></td>
         </tr>)}</tbody></table></div> : <p>No extra-hours requests match.</p>)}
     </>}
   </Card></main>
