@@ -297,62 +297,6 @@ h2[tabindex='-1']:focus {
   border-color: var(--sec-soft);
 }
 
-/* ---- Home: colourful module cards ------------------------------------------------------------------------- */
-.home-hero h1 {
-  font-size: 30px;
-  font-weight: 700;
-  letter-spacing: -0.025em;
-}
-
-.home-panel {
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow);
-}
-
-.home-shortcut-group[data-section] {
-  .home-group-label {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    color: var(--sec-strong);
-  }
-  .home-group-label::before {
-    content: '';
-    width: 8px;
-    height: 8px;
-    background: var(--sec);
-    border-radius: 3px;
-  }
-  .home-shortcut {
-    border-radius: var(--radius);
-    box-shadow: var(--shadow);
-    transition: box-shadow 140ms ease, border-color 140ms ease, transform 140ms ease;
-
-    &:hover {
-      border-color: var(--sec-soft);
-      box-shadow: var(--shadow-hover);
-      transform: translateY(-1px);
-    }
-    &:focus-visible {
-      outline: 2px solid var(--sec);
-      outline-offset: 2px;
-    }
-  }
-  .home-shortcut-icon {
-    color: #fff;
-    background: var(--sec);
-    border-radius: 10px;
-  }
-  .home-shortcut-arrow {
-    color: var(--sec);
-  }
-}
-
-.home-attention-item[data-section] .home-shortcut-icon {
-  color: var(--sec);
-  background: var(--sec-tint);
-}
-
 /* ---- Command palette rows take their module's colour ------------------------------------------------------- */
 .palette {
   border-radius: var(--radius-lg);
@@ -381,13 +325,9 @@ h2[tabindex='-1']:focus {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .home-shortcut-group[data-section] .home-shortcut,
   .button,
   .app-view :is(.input, select, .field input, textarea) {
     transition: none;
-  }
-  .home-shortcut-group[data-section] .home-shortcut:hover {
-    transform: none;
   }
 }
 
@@ -400,81 +340,11 @@ h2[tabindex='-1']:focus {
       top: 14px;
     }
   }
-  .home-hero h1 {
-    font-size: 24px;
-  }
 }
 
 @media print {
   .app-view[data-section] .page.page-top:not(.home-page) > .card:first-child::before,
   .app-view[data-section] .page.page-top:not(.home-page) > .card:first-child::after {
-    display: none;
-  }
-}
-
-/* ---- Home: the greeting is a welcome banner, not loose text over empty space ------------------------------- */
-#root .page.page-top.home-page {
-  padding-top: 24px;
-  gap: 24px;
-}
-.home-hero {
-  position: relative;
-  padding: 28px 32px;
-  overflow: hidden;
-  color: #e0e7ff;
-  background: #312e81;
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow);
-
-  h1 {
-    color: #fff;
-  }
-  .home-date {
-    color: #a5b4fc;
-  }
-  .home-role {
-    color: #c7d2fe;
-  }
-  .home-role .badge,
-  .home-role > span:first-child {
-    color: #312e81;
-    background: #e0e7ff;
-    border-color: transparent;
-  }
-}
-/* Flat geometric accents in the module colours (no gradients). */
-.home-hero::before,
-.home-hero::after {
-  content: '';
-  position: absolute;
-  border-radius: 50%;
-  pointer-events: none;
-}
-.home-hero::before {
-  right: -60px;
-  top: -80px;
-  width: 260px;
-  height: 260px;
-  background: #4338ca;
-}
-.home-hero::after {
-  right: 120px;
-  bottom: -90px;
-  width: 160px;
-  height: 160px;
-  background: #0f766e;
-  opacity: 0.55;
-}
-.home-hero > * {
-  position: relative;
-  z-index: 1;
-}
-
-@media (max-width: 600px) {
-  .home-hero {
-    padding: 20px;
-  }
-  .home-hero::after {
     display: none;
   }
 }
