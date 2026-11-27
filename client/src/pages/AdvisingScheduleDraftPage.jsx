@@ -178,7 +178,6 @@ function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
   const termOptions = context.status === 'loaded' ? context.terms.map((term) => ({ value: term.id, label: term.label })) : []
   return <main className="page page-top stacked-page"><Card wide className="card-draft">
     <h1 ref={headingRef} tabIndex={-1}>Advising schedule draft</h1>
-    <p className="subtitle">Create or reopen an incomplete schedule draft. Scheduling preferences are shown when available and never block draft creation.</p>
     {notice && <Alert tone={typeof notice === 'string' ? 'success' : 'error'} ref={noticeRef}>{typeof notice === 'string' ? notice : notice.error}</Alert>}
     {context.status === 'loading' && <p>Loading advising students and terms…</p>}
     {context.status === 'error' && <><Alert tone="error">{context.message}</Alert><Button onClick={loadContext}>Try again</Button></>}

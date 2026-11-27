@@ -18,10 +18,6 @@ function ScheduleActivityPage({ token, onSessionExpired }) {
         <h1 ref={headingRef} tabIndex={-1}>
           Schedule activity
         </h1>
-        <p className="subtitle">
-          Every time an advising schedule is processed or reopened, the system records it here. Entries cannot be
-          added, edited or deleted.
-        </p>
         <ScheduleActivityHistory token={token} filterable onSessionExpired={onSessionExpired} />
       </Card>
     </main>

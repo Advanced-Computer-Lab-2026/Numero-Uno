@@ -112,7 +112,6 @@ function ScheduleTemplatesPage({ token, onSessionExpired }) {
           <h1 ref={headingRef} tabIndex={-1}>
             {view.name === 'new' ? 'New schedule template' : 'Edit schedule template'}
           </h1>
-          <p className="subtitle">Choose the lecture, tutorial and lab group every student of this study group attends.</p>
           <ScheduleTemplateForm
             token={token}
             term={view.template?.academicTerm ?? term}
@@ -205,10 +204,6 @@ function ScheduleTemplatesPage({ token, onSessionExpired }) {
             </Button>
           )}
         </div>
-        <p className="subtitle">
-          The standard weekly schedule of each study group of normal students. Publish a template, then assign students
-          to its group.
-        </p>
         {noticeAlert}
         {terms.status === 'loading' && <Skeleton />}
         {terms.status === 'error' && (

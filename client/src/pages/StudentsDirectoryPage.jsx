@@ -205,7 +205,6 @@ function StudentsDirectoryPage({ token, onSessionExpired }) {
         <h1 ref={headingRef} tabIndex={-1}>
           Students
         </h1>
-        <p className="subtitle">Every GUC student, with their current scheduling workflow status.</p>
 
         <form className="form" role="search" onSubmit={submitSearch}>
           <FormField

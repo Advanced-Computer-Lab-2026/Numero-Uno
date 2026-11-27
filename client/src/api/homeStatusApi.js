@@ -50,41 +50,59 @@ const runningTerm = (terms, now) =>
 const nextTerm = (terms, now) =>
   [...terms].filter((term) => new Date(term.termStart) > now).sort((a, b) => new Date(a.termStart) - new Date(b.termStart))[0]
 
-// Who the coordinator's pending-work lines are about, by request type: the page that handles them and how to say it.
-const COORDINATOR_REQUESTS = {
-  'Extra hours': { page: 'extra-hours', one: 'extra-hours request to decide', many: 'extra-hours requests to decide' },
-  'Mandatory-course removal': { page: 'mandatory-course-removals', one: 'mandatory-course removal to decide', many: 'mandatory-course removals to decide' },
-  'Exit exam': { page: 'exit-exam-requests', one: 'exit-exam request to decide', many: 'exit-exam requests to decide' },
-  'Graduation plan': { page: 'graduation-plans', one: 'graduation plan to review', many: 'graduation plans to review' },
-  'Slot change': { page: 'slot-change-requests', one: 'slot-change request to review', many: 'slot-change requests to review' },
+// A calendar day sent as "YYYY-MM-DD" (or a full date-time), as midnight UTC of that day.
+const calendarDay = (value) => new Date(`${String(value).slice(0, 10)}T00:00:00Z`)
+const shortDay = (value) => calendarDay(value).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+
+// Where the academic calendar is today, for the banner at the top of Home: the running term with its teaching week
+// and how far through the term we are (0 to 1), or the next term and how soon it starts. null when there is neither.
+export function termMoment(terms, now = new Date()) {
+  const running = runningTerm(terms, now)
+  if (running) {
+    const start = calendarDay(running.termStart).getTime()
+    const end = calendarDay(running.termEnd).getTime() + DAY_MS
+    const progress = Math.min(1, Math.max(0, (now.getTime() - start) / (end - start)))
+    const teachingStart = running.teachingStart ? calendarDay(running.teachingStart).getTime() : null
+    const teachingEnd = running.teachingEnd ? calendarDay(running.teachingEnd).getTime() + DAY_MS : null
+    let phase = `Ends ${shortDay(running.termEnd)}`
+    if (teachingStart !== null && now.getTime() < teachingStart) {
+      phase = `Teaching starts in ${plural(Math.ceil((teachingStart - now.getTime()) / DAY_MS), 'day', 'days')}`
+    } else if (teachingStart !== null && teachingEnd !== null && now.getTime() < teachingEnd) {
+      const week = Math.floor((now.getTime() - teachingStart) / (7 * DAY_MS)) + 1
+      const weeks = Math.ceil((teachingEnd - teachingStart) / (7 * DAY_MS))
+      phase = `Teaching week ${week} of ${weeks}`
+    } else if (teachingEnd !== null) {
+      phase = `Teaching has ended · term ends ${shortDay(running.termEnd)}`
+    }
+    return { label: running.label, phase, progress }
+  }
+  const next = nextTerm(terms, now)
+  if (!next) return null
+  const days = Math.max(1, Math.ceil((calendarDay(next.termStart).getTime() - now.getTime()) / DAY_MS))
+  return { label: next.label, phase: `Starts in ${plural(days, 'day', 'days')}`, progress: null }
 }
-const FOR_COORDINATOR = ['Coordinator', 'Advisor or Coordinator']
 
 // What Home shows besides today's classes, for this user. Resolves with
-//   waiting:  [{ page, text }]            things this user has to act on, each opening the page that handles it
 //   upcoming: [{ page, text, at }]        dated things ahead (deadlines, installments, term starts), soonest first
 //   facts:    [{ page, label, value, detail? }]  a few figures worth knowing, shown as stat tiles: a short value
-//                                            (a number, an amount, a term), what it counts, and optional context
+//                                            (a number or a term), what it counts, and optional context
+//   term:     termMoment(...) or null      the running or next term, for the banner
 // Every source is independent: one that fails is left out, and its page still shows the error when opened.
 export async function getHomeStatus(token, role, { userId = null, now = new Date() } = {}) {
-  const waiting = []
   const upcoming = []
   const facts = []
   const get = (path) => request(path, { token })
   const tasks = []
   const terms = get('/terms').then(({ terms: list }) => list ?? [])
+  let term = null
+  tasks.push(terms.then((list) => { term = termMoment(list, now) }))
 
   if (role === 'advising_student') {
-    tasks.push(get('/extra-hours').then(({ requests = [], nextInstallment }) => {
-      const toPay = requests.filter((r) => ['Awaiting Payment Choice', 'Awaiting Payment', 'Failed'].includes(r.settlementStatus)).length
-      if (toPay) waiting.push({ page: 'extra-hours', text: plural(toPay, 'approved extra-hours request to pay', 'approved extra-hours requests to pay') })
+    tasks.push(get('/extra-hours').then(({ nextInstallment }) => {
       if (nextInstallment?.dueDate && nextInstallment.totalAmountDue !== null && nextInstallment.totalAmountDue !== undefined) {
         upcoming.push({ page: 'extra-hours', at: new Date(nextInstallment.dueDate),
           text: `Installment ${nextInstallment.reference} due: ${formatMoney(nextInstallment.totalAmountDue)}` })
       }
-    }))
-    tasks.push(get('/wallet').then(({ balance, currency }) => {
-      facts.push({ page: 'wallet', label: 'Wallet balance', value: formatMoney(balance, currency) })
     }))
     tasks.push(get('/slot-change-requests/mine').then(({ requests = [] }) => {
       const pending = requests.filter((r) => r.status === 'Pending').length
@@ -95,9 +113,6 @@ export async function getHomeStatus(token, role, { userId = null, now = new Date
   }
 
   if (role === 'normal_student') {
-    tasks.push(get('/swap-requests/open').then(({ requests = [] }) => {
-      if (requests.length) waiting.push({ page: 'swap-requests', text: plural(requests.length, 'swap request you can take', 'swap requests you can take') })
-    }))
     tasks.push(get('/swap-requests/mine').then(({ submitted = [] }) => {
       const open = submitted.filter((r) => r.status === 'Open').length
       if (open) facts.push({ page: 'swap-requests', label: 'Your swap request', value: 'Open', detail: 'Waiting for another student' })
@@ -107,9 +122,6 @@ export async function getHomeStatus(token, role, { userId = null, now = new Date
   }
 
   if (role === 'advisor') {
-    tasks.push(get('/slot-change-requests?status=Pending').then(({ requests = [] }) => {
-      if (requests.length) waiting.push({ page: 'slot-change-requests', text: plural(requests.length, 'slot-change request to review', 'slot-change requests to review') })
-    }))
     tasks.push(get('/extra-hours').then(({ requests = [] }) => {
       const pending = requests.filter((r) => r.decision === 'Pending').length
       if (pending) facts.push({ page: 'extra-hours', label: 'Extra-hours requests with the coordinator', value: String(pending) })
@@ -125,22 +137,8 @@ export async function getHomeStatus(token, role, { userId = null, now = new Date
 
   if (role === 'coordinator') {
     tasks.push(get('/pending-work').then(({ term, students = [] }) => {
-      const counts = {}
-      for (const student of students) {
-        for (const item of student.requests ?? []) {
-          if (FOR_COORDINATOR.includes(item.waitingOn) && COORDINATOR_REQUESTS[item.type]) counts[item.type] = (counts[item.type] ?? 0) + 1
-        }
-      }
-      const toProcess = students.filter((s) => s.workflowStatus === 'Ready for student review').length
-      if (toProcess) waiting.push({ page: 'advising-schedule-draft', text: plural(toProcess, 'schedule to process', 'schedules to process') })
-      for (const [type, n] of Object.entries(counts)) {
-        const { page, one, many } = COORDINATOR_REQUESTS[type]
-        waiting.push({ page, text: plural(n, one, many) })
-      }
       const notStarted = students.filter((s) => s.studentType === 'Advising Student' && s.workflowStatus === 'Not started').length
-      if (term) {
-        facts.push({ page: 'pending-work', label: 'Advising students not started', value: String(notStarted), detail: term.label })
-      }
+      if (term) facts.push({ page: 'pending-work', label: 'Advising students not started', value: String(notStarted), detail: term.label })
     }))
     tasks.push(terms.then((list) => termDates(list, 'advisingDeadline', now).forEach(({ term, at }) => upcoming.push({
       page: 'pending-work', at, text: `Advising deadline for ${term.label}` }))))
@@ -148,25 +146,17 @@ export async function getHomeStatus(token, role, { userId = null, now = new Date
 
   if (role === 'administrator') {
     tasks.push(terms.then(async (list) => {
-      const running = runningTerm(list, now)
       const next = nextTerm(list, now)
-      if (running) facts.push({ page: 'terms', label: 'Current term', value: running.label, detail: `Ends ${String(running.termEnd).slice(0, 10)}` })
-      if (!next) {
-        waiting.push({ page: 'terms', text: 'No upcoming academic term. Create the next one.' })
-        return
-      }
+      if (!next) return
       termDates([next], 'termStart', now).forEach(({ term, at }) => upcoming.push({ page: 'terms', at, text: `${term.label} starts` }))
       const { offerings = [] } = await get(`/course-offerings?term=${encodeURIComponent(next.id)}`)
       const published = offerings.filter((o) => o.published).length
-      if (offerings.length === 0) waiting.push({ page: 'course-offerings', text: `${next.label} has no course offerings yet` })
-      else {
-        facts.push({ page: 'course-offerings', label: 'Published offerings', value: String(published), detail: next.label })
-        facts.push({ page: 'course-offerings', label: 'Draft offerings', value: String(offerings.length - published), detail: next.label })
-      }
+      facts.push({ page: 'course-offerings', label: 'Published offerings', value: String(published), detail: next.label })
+      facts.push({ page: 'course-offerings', label: 'Draft offerings', value: String(offerings.length - published), detail: next.label })
     }))
   }
 
   await Promise.allSettled(tasks)
   upcoming.sort((a, b) => a.at - b.at)
-  return { waiting, upcoming, facts }
+  return { upcoming, facts, term }
 }

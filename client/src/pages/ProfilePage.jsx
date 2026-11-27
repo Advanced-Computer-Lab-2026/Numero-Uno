@@ -49,7 +49,6 @@ function ProfilePage({ user, token, onSessionExpired }) {
         <h1 ref={headingRef} tabIndex={-1}>
           My profile
         </h1>
-        <p className="subtitle">Your account information.</p>
         {state.status === 'loading' && <ProfileSkeleton isStudent={isStudentRole(user.role)} />}
         {state.status === 'loaded' && <ProfileDetails profile={state.profile} />}
         {state.status === 'error' && (

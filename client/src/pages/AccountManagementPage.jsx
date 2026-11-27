@@ -72,7 +72,6 @@ function AccountManagementPage({ user: currentUser, token, onSessionExpired }) {
     <main className="page page-top">
       <Card wide>
         <h1 ref={headingRef} tabIndex={-1}>Account management</h1>
-        <p className="subtitle">Activate or deactivate accounts. Deactivation blocks sign-in but keeps the user&apos;s records and history.</p>
 
         {notice && (
           <Alert tone={typeof notice === 'string' ? 'success' : 'error'} ref={noticeRef}>

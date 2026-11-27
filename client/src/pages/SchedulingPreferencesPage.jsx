@@ -98,11 +98,6 @@ function SchedulingPreferencesPage({ token, onSessionExpired }) {
     <main className="page page-top stacked-page">
       <Card wide className="card-records">
         <h1>Scheduling preferences</h1>
-        <p className="subtitle">
-          Tell your Advisor how you would like your schedule. Rank your preferences: the first one matters most.
-          Preferences are not guaranteed and never override mandatory courses, prerequisites, published offerings,
-          capacity, timetable clashes or credit-hour limits.
-        </p>
 
         {state.status === 'loading' && <p>Loading your preferences…</p>}
         {state.status === 'error' && <Alert tone="error">{state.message}</Alert>}

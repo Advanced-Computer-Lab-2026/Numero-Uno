@@ -146,7 +146,6 @@ function CoursesPage({ token, onSessionExpired }) {
           <h1 ref={headingRef} tabIndex={-1}>
             Import courses from a CSV file
           </h1>
-          <p className="subtitle">Add many courses at once, or update existing ones.</p>
           <CourseImport
             token={token}
             onImported={handleImported}
@@ -165,7 +164,6 @@ function CoursesPage({ token, onSessionExpired }) {
           <h1 ref={headingRef} tabIndex={-1}>
             New course
           </h1>
-          <p className="subtitle">Add a course or elective to the catalogue.</p>
           <CourseForm
             token={token}
             courses={courses}
@@ -187,9 +185,7 @@ function CoursesPage({ token, onSessionExpired }) {
           <h1 ref={headingRef} tabIndex={-1}>
             Edit course
           </h1>
-          <p className="subtitle">
-            Change {selected.code} {selected.name}.
-          </p>
+          <p className="subtitle">{selected.code} {selected.name}</p>
           <CourseForm
             token={token}
             course={selected}
@@ -213,7 +209,6 @@ function CoursesPage({ token, onSessionExpired }) {
           <h1 ref={headingRef} tabIndex={-1}>
             {selected.code} {selected.name}
           </h1>
-          <p className="subtitle">Everything the catalogue records about this course.</p>
           {notice && (
             <Alert tone="success" ref={noticeRef}>
               {notice}
@@ -263,7 +258,6 @@ function CoursesPage({ token, onSessionExpired }) {
             </div>
           )}
         </div>
-        <p className="subtitle">Every course and elective the faculty offers.</p>
 
         {notice && (
           <Alert tone="success" ref={noticeRef}>

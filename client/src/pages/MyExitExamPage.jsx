@@ -54,10 +54,6 @@ function MyExitExamPage({ token, onSessionExpired }) {
         <h1 ref={headingRef} tabIndex={-1}>
           My exit exam
         </h1>
-        <p className="subtitle">
-          When you have one remaining failed course that cannot be repeated before graduation, your Advisor may ask for
-          an exit exam. The Coordinator approves or rejects it.
-        </p>
 
         {data.status === 'loading' && <p>Loading your exit-exam requests...</p>}
 
