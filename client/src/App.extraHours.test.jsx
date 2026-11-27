@@ -327,3 +327,13 @@ it('Req92 missing installment shows an inline error and preserves the confirmati
   expect(screen.queryByRole('heading', { name: 'Deferred-payment confirmation' })).not.toBeInTheDocument()
   expect(within(confirm).getByRole('button', { name: 'Cancel' })).toBeEnabled()
 })
+
+it('Req93 keeps retry available after a provider failure and shows the error without a false checkout', async () => {
+  const failed = { ...row, decision: 'Approved', settlementOption: 'Pay Now', settlementStatus: 'Failed' }
+  await open(studentUser, failed, [response('The previous checkout could not be closed.', 502)])
+  await userEvent.click(screen.getByRole('button', { name: 'Retry gateway payment' }))
+  expect(await screen.findByText('The previous checkout could not be closed.')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Retry gateway payment' })).toBeEnabled()
+  expect(screen.queryByRole('link', { name: 'Open secure card checkout' })).not.toBeInTheDocument()
+  expect(screen.queryByText('A new card checkout is ready. Open it to enter your card details.')).not.toBeInTheDocument()
+})
