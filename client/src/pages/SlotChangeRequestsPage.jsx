@@ -22,7 +22,7 @@ const STALE = [403, 404, 409]
 //   Your requests         — every request with its status and response, and Withdraw on Pending ones (Req 41, 42)
 // Loading shows a skeleton; a failed load an error with Try again. After an action the page re-fetches in place
 // (no skeleton) and shows the outcome in an Alert at the top, which receives focus.
-function SlotChangeRequestsPage({ token, onSessionExpired }) {
+function SlotChangeRequestsPage({ token, onSessionExpired, active = true, onChanged }) {
   const [state, setState] = useState({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [notice, setNotice] = useState(null) // { tone, message } after an action, or null
@@ -43,6 +43,7 @@ function SlotChangeRequestsPage({ token, onSessionExpired }) {
   }, [notice])
 
   useEffect(() => {
+    if (!active) return undefined
     let cancelled = false
     load()
       .then((data) => {
@@ -56,7 +57,7 @@ function SlotChangeRequestsPage({ token, onSessionExpired }) {
     return () => {
       cancelled = true
     }
-  }, [load, attempt, onSessionExpired])
+  }, [load, attempt, onSessionExpired, active])
 
   const retry = () => {
     headingRef.current?.focus() // the Try again button is about to disappear; keep focus on the page
@@ -67,6 +68,7 @@ function SlotChangeRequestsPage({ token, onSessionExpired }) {
 
   // Re-fetch after an action, keeping the current content on screen, then show the outcome and free the page.
   const refresh = async (outcome) => {
+    onChanged?.()
     try {
       setState({ status: 'loaded', ...(await load()) })
     } catch (error) {

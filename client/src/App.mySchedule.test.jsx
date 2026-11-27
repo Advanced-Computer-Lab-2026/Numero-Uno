@@ -1,7 +1,8 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
+import MySchedulePage from './pages/MySchedulePage'
 import { seedSession, studentUser } from './test/helpers'
 
 const normalStudent = { id: 'n1', fullName: 'Nour Student', email: 'nour@student.guc.edu.eg', role: 'normal_student' }
@@ -67,6 +68,46 @@ const openMySchedule = async (user) => {
   await user.click(screen.getByRole('button', { name: 'My schedule' }))
   return screen.findByRole('heading', { name: 'My schedule', level: 1 })
 }
+
+it('keeps cached content while revalidating a restored schedule without a known invalidation', async () => {
+  let revalidating = false
+  let finish
+  stubApi({
+    '/schedule-templates/weekly': () => revalidating ? new Promise(resolve => { finish = resolve }) : response(week),
+    '/schedule-templates/registered-courses': () => response(registered),
+    '/schedule-templates/eligible-swap-groups': () => response({ eligibleGroups: [] }),
+  })
+  const props = { user: normalStudent, token: 'token', onSessionExpired: vi.fn() }
+  const { rerender } = render(<MySchedulePage {...props} />)
+  await screen.findByText(/Winter 2026\/2027 · CS · Semester 3 · Group G1/)
+  rerender(<MySchedulePage {...props} active={false} />)
+  revalidating = true
+  rerender(<MySchedulePage {...props} active />)
+  expect(screen.getByText(/Winter 2026\/2027 · CS · Semester 3 · Group G1/)).toBeInTheDocument()
+  await act(async () => finish(response({ ...week, group: { ...group, studyGroup: 'G9' } })))
+  expect(await screen.findByText(/Winter 2026\/2027 · CS · Semester 3 · Group G9/)).toBeInTheDocument()
+})
+
+it('hides an invalidated cached schedule until the fresh response arrives, without fetching hidden pages', async () => {
+  let changed = false
+  let finish
+  const fetchMock = stubApi({
+    '/schedule-templates/weekly': () => changed ? new Promise(resolve => { finish = resolve }) : response(week),
+    '/schedule-templates/registered-courses': () => response(registered),
+    '/schedule-templates/eligible-swap-groups': () => response({ eligibleGroups: [] }),
+  })
+  const props = { user: normalStudent, token: 'token', onSessionExpired: vi.fn() }
+  const { rerender } = render(<MySchedulePage {...props} />)
+  await screen.findByText(/Winter 2026\/2027 · CS · Semester 3 · Group G1/)
+  const callsBefore = fetchMock.mock.calls.length
+  changed = true
+  rerender(<MySchedulePage {...props} active={false} refreshVersion={1} />)
+  expect(fetchMock).toHaveBeenCalledTimes(callsBefore)
+  rerender(<MySchedulePage {...props} active refreshVersion={1} />)
+  expect(screen.queryByText(/Winter 2026\/2027 · CS · Semester 3 · Group G1/)).not.toBeInTheDocument()
+  await act(async () => finish(response({ ...week, group: { ...group, studyGroup: 'G9' } })))
+  expect(await screen.findByText(/Winter 2026\/2027 · CS · Semester 3 · Group G9/)).toBeInTheDocument()
+})
 
 describe('Req 31-34, 49: My schedule', () => {
   afterEach(() => vi.unstubAllGlobals())

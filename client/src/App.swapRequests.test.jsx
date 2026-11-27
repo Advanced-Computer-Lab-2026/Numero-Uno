@@ -2,8 +2,10 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
+import SwapRequestsPage from './pages/SwapRequestsPage'
 import { seedSession, studentUser } from './test/helpers'
 import { formatDeadline } from './utils/termDisplay'
+import { getUnreadCount } from './api/homeStatusApi'
 
 const normalStudent = { id: 'n1', fullName: 'Nour Student', email: 'nour@student.guc.edu.eg', role: 'normal_student' }
 
@@ -102,6 +104,68 @@ const openSwapRequests = async (user) => {
   await screen.findByRole('heading', { name: 'Swap requests', level: 1 })
   return screen.findByRole('heading', { name: 'Your swap request', level: 2 })
 }
+
+it.each(['breadcrumb', 'browser back', 'menu'])('refreshes the weekly schedule after a swap via %s', async (destination) => {
+  const user = userEvent.setup()
+  let swapped = false
+  stubApi(baseRoutes({
+    'GET /schedule-templates/weekly': () => response({ ...week, group: { ...week.group, studyGroup: swapped ? 'G1' : 'G2' } }),
+    'GET /schedule-templates/registered-courses': () => response({ totalCreditHours: 6, courses: group('g', 'G', swapped ? tutorial1 : tutorial2).courses }),
+    'GET /swap-requests/open': () => response({ requests: swapped ? [] : [openRequest] }),
+    'POST /swap-requests/r1/complete': () => {
+      swapped = true
+      return response({ swap: { movedTo: ref('g1', 'G1'), closedOwnRequest: false } })
+    },
+  }))
+  seedSession({ user: normalStudent })
+  render(<App />)
+  await user.click(screen.getByRole('button', { name: 'My schedule' }))
+  await screen.findByText(/Winter 2026\/2027 · CS · Semester 3 · Group G2/)
+  await user.click(screen.getByRole('button', { name: 'Swap requests' }))
+  await user.click(await screen.findByRole('button', { name: 'Swap into group G1' }))
+  await user.click(within(screen.getByRole('region', { name: "Swap your schedule for group G1's?" })).getByRole('button', { name: 'Swap into group G1' }))
+  await screen.findByText(/Swap completed\. You are now in group G1/)
+  if (destination === 'breadcrumb') await user.click(within(document.querySelector('.app-breadcrumb')).getByRole('button', { name: 'My schedule' }))
+  else if (destination === 'menu') await user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', { name: 'My schedule' }))
+  else {
+    window.location.hash = '/my-schedule'
+    window.dispatchEvent(new HashChangeEvent('hashchange'))
+  }
+  expect(await screen.findByText(/Winter 2026\/2027 · CS · Semester 3 · Group G1/)).toBeInTheDocument()
+  expect(screen.queryByText(/Winter 2026\/2027 · CS · Semester 3 · Group G2/)).not.toBeInTheDocument()
+})
+
+it('refreshes the completer notification badge as soon as the swap succeeds', async () => {
+  const user = userEvent.setup()
+  let swapped = false
+  getUnreadCount.mockImplementation(async () => swapped ? 1 : 0)
+  stubApi(baseRoutes({
+    'GET /swap-requests/open': () => response({ requests: swapped ? [] : [openRequest] }),
+    'POST /swap-requests/r1/complete': () => {
+      swapped = true
+      return response({ swap: { movedTo: ref('g1', 'G1'), closedOwnRequest: false } })
+    },
+  }))
+  try {
+    seedSession({ user: normalStudent })
+    await openSwapRequests(user)
+    await user.click(await screen.findByRole('button', { name: 'Swap into group G1' }))
+    await user.click(within(screen.getByRole('region', { name: "Swap your schedule for group G1's?" })).getByRole('button', { name: 'Swap into group G1' }))
+    expect(await screen.findByRole('button', { name: 'Notifications, 1 unread' })).toBeInTheDocument()
+  } finally {
+    getUnreadCount.mockImplementation(() => new Promise(() => {}))
+  }
+})
+
+it('revalidates a restored swap page when another student submits a matching request', async () => {
+  stubApi(baseRoutes({ 'GET /swap-requests/open': [response({ requests: [] }), response({ requests: [openRequest] })] }))
+  const props = { token: 'token', onSessionExpired: vi.fn() }
+  const { rerender } = render(<SwapRequestsPage {...props} />)
+  await screen.findByText(/No open request asks for your group/)
+  rerender(<SwapRequestsPage {...props} active={false} />)
+  rerender(<SwapRequestsPage {...props} active />)
+  expect(await screen.findByRole('button', { name: 'Swap into group G1' })).toBeInTheDocument()
+})
 
 describe('Req 35-39: Swap requests', () => {
   afterEach(() => vi.unstubAllGlobals())

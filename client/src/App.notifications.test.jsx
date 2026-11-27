@@ -2,6 +2,7 @@ import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
+import NotificationsPage from './pages/NotificationsPage'
 import { advisorUser, seedSession, studentUser } from './test/helpers'
 
 const unread = { id: 'n1', type: 'general', message: 'Registration opens Sunday.', read: false, createdAt: '2026-10-02T10:00:00.000Z' }
@@ -31,6 +32,17 @@ const openNotifications = () =>
   })
 
 afterEach(() => vi.unstubAllGlobals())
+
+it('revalidates a restored inbox after notifications changed elsewhere', async () => {
+  mockFetch(listResponse([unread]), listResponse([{ ...unread, read: true }, read]))
+  const props = { user: studentUser, token: 'token', onSessionExpired: vi.fn(), onNavigate: vi.fn() }
+  const { rerender } = render(<NotificationsPage {...props} />)
+  await screen.findByText('1 unread')
+  rerender(<NotificationsPage {...props} active={false} />)
+  rerender(<NotificationsPage {...props} active />)
+  expect(await screen.findByText('Welcome aboard.')).toBeInTheDocument()
+  expect(screen.queryByText('1 unread')).not.toBeInTheDocument()
+})
 
 describe('notifications page', () => {
   it('shows a skeleton while loading, then each notification with a read/unread badge', async () => {

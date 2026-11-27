@@ -17,8 +17,22 @@ const LINE_HEIGHT = 26 // one line of real text (18px x 1.45)
 
 const LIST = { name: 'list' }
 
+// The table shows the catalogue a page at a time, so a long catalogue stays short and scannable.
+const PAGE_SIZE = 20
+
 const matches = (course, search) =>
   course.code.toLowerCase().includes(search) || course.name.toLowerCase().includes(search)
+
+const filterCourses = (courses, query) => {
+  const search = query.trim().toLowerCase()
+  return search ? courses.filter((course) => matches(course, search)) : courses
+}
+
+// The page (counted from 1) a course is on in `list`, or null when it isn't in it.
+const pageOf = (id, list) => {
+  const index = list.findIndex((course) => course.id === id)
+  return index < 0 ? null : Math.floor(index / PAGE_SIZE) + 1
+}
 
 // Req 18–21 & 128 (Administrator): the course catalogue. The catalogue is loaded once and drives every view:
 //   list     -> loading line, then the count, a search box and the table (or an info Alert when empty, or an
@@ -35,9 +49,12 @@ function CoursesPage({ token, onSessionExpired }) {
   const [attempt, setAttempt] = useState(0)
   const [view, setView] = useState(LIST) // LIST, { name: 'new' }, or { name: 'details' | 'edit', id }
   const [query, setQuery] = useState('') // kept while visiting details, so the filtered list is still there
+  const [page, setPage] = useState(1) // the catalogue page shown, kept while visiting details too
   const [notice, setNotice] = useState(null) // success text after a change
   const headingRef = useRef(null)
   const noticeRef = useRef(null)
+  const countRef = useRef(null)
+  const pageChanged = useRef(false) // set by the Previous/Next buttons, so focus moves to the new page's count
   const detailsButtons = useRef(new Map())
   const returnToId = useRef(null) // the course whose Details button gets focus back on the list
 
@@ -50,6 +67,14 @@ function CoursesPage({ token, onSessionExpired }) {
     else if (backToRow) backToRow.focus()
     else headingRef.current?.focus()
   }, [view, notice])
+
+  // After Previous or Next, the button pressed may be disabled or gone, so focus goes to the "Showing …" line,
+  // which also brings the top of the new page into view.
+  useEffect(() => {
+    if (!pageChanged.current) return
+    pageChanged.current = false
+    countRef.current?.focus()
+  }, [page])
 
   useEffect(() => {
     let cancelled = false
@@ -85,13 +110,23 @@ function CoursesPage({ token, onSessionExpired }) {
 
   const openDetails = (id) => show({ name: 'details', id })
 
+  // Back on the list, the page with the course just left, so focus can return to its row.
   const backToList = (fromId) => {
     returnToId.current = fromId ?? null
+    const onPage = fromId && pageOf(fromId, filterCourses(courses, query))
+    if (onPage) setPage(onPage)
     show(LIST)
   }
 
+  const goToPage = (next) => {
+    pageChanged.current = true
+    setPage(next)
+  }
+
   const handleAdded = (course) => {
-    setState((current) => ({ ...current, courses: [...current.courses, course].sort(byCourseCode) }))
+    const updated = [...courses, course].sort(byCourseCode)
+    setState((current) => ({ ...current, courses: updated }))
+    setPage(pageOf(course.id, filterCourses(updated, query)) ?? 1) // show the page the new course is on
     setNotice(`${course.code} ${course.name} was added to the catalogue.`)
     setView(LIST)
   }
@@ -235,9 +270,20 @@ function CoursesPage({ token, onSessionExpired }) {
   }
 
   const search = query.trim().toLowerCase()
-  const visible = search ? courses.filter((course) => matches(course, search)) : courses
+  const visible = filterCourses(courses, query)
   const count = courses.length
   const plural = (n) => `${n} ${n === 1 ? 'course' : 'courses'}`
+  const pages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE))
+  const current = Math.min(page, pages) // a deletion or a narrower search can leave fewer pages
+  const first = (current - 1) * PAGE_SIZE
+  const shown = visible.slice(first, first + PAGE_SIZE)
+  const range = `${first + 1}–${first + shown.length}`
+  let countText = search ? `Showing ${visible.length} of ${plural(count)}.` : `The catalogue has ${plural(count)}.`
+  if (pages > 1) {
+    countText = search
+      ? `Showing ${range} of ${visible.length} matching courses (the catalogue has ${plural(count)}).`
+      : `Showing ${range} of ${plural(count)}.`
+  }
 
   return (
     <main className="page page-top">
@@ -287,16 +333,32 @@ function CoursesPage({ token, onSessionExpired }) {
                 placeholder="Code or name, e.g. CSEN 202"
                 autoComplete="off"
                 value={query}
-                onChange={(event) => setQuery(event.target.value)}
+                onChange={(event) => {
+                  setQuery(event.target.value)
+                  setPage(1)
+                }}
               />
-              <p className="catalogue-count" aria-live="polite">
-                {search ? `Showing ${visible.length} of ${plural(count)}.` : `The catalogue has ${plural(count)}.`}
+              <p className="catalogue-count" aria-live="polite" tabIndex={-1} ref={countRef}>
+                {countText}
               </p>
             </div>
             {visible.length === 0 ? (
               <Alert tone="info">No courses match &quot;{query.trim()}&quot;.</Alert>
             ) : (
-              <CourseTable courses={visible} onView={openDetails} registerButton={registerButton} />
+              <CourseTable courses={shown} onView={openDetails} registerButton={registerButton} />
+            )}
+            {pages > 1 && (
+              <nav className="catalogue-pager" aria-label="Catalogue pages">
+                <Button variant="secondary" size="sm" disabled={current === 1} onClick={() => goToPage(current - 1)}>
+                  Previous
+                </Button>
+                <span>
+                  Page {current} of {pages}
+                </span>
+                <Button variant="secondary" size="sm" disabled={current === pages} onClick={() => goToPage(current + 1)}>
+                  Next
+                </Button>
+              </nav>
             )}
           </>
         )}

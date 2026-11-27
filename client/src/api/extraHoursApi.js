@@ -3,6 +3,8 @@ export const listExtraHours = (token, filters = {}, signal) => {
   const query = new URLSearchParams(Object.entries(filters).filter(([, v]) => v))
   return request(`/extra-hours?${query}`, { token, signal })
 }
+export const getExtraHoursRequest = (token, id, signal) =>
+  request(`/extra-hours/${encodeURIComponent(id)}`, { token, signal })
 export const extraHoursAction = (token, id, action, body = {}) =>
   request(`/extra-hours/${id}/${action}`, { token, method: 'POST', body })
 export const reverseExtraHours = async (token, id, body) => {

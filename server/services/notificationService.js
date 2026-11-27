@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const Notification = require('../models/Notification');
 const AppError = require('../utils/AppError');
+const { flushForRecipient } = require('./notificationOutboxService');
 
 // Newest N only; paging is out of scope for now but the list must never grow unbounded.
 const LIST_LIMIT = 100;
@@ -15,6 +16,7 @@ const toDto = (n) => ({ id: n.id, type: n.type, message: n.message, link: n.link
 // notifications, and no separate "is this yours?" check that could be forgotten.
 
 async function listOwn(user) {
+  await flushForRecipient(user._id);
   const [notifications, unreadCount] = await Promise.all([
     Notification.find({ recipient: user._id }).sort({ createdAt: -1 }).limit(LIST_LIMIT),
     Notification.countDocuments({ recipient: user._id, read: false }),
