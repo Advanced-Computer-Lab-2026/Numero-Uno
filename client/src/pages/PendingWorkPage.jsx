@@ -15,7 +15,7 @@ import Badge from '../components/ui/Badge'
 import Button from '../components/ui/Button'
 import EmptyState from '../components/ui/EmptyState'
 import Card from '../components/ui/Card'
-import FormField from '../components/ui/FormField'
+import { SearchField } from '../components/SearchControls'
 import SelectField from '../components/ui/SelectField'
 import Skeleton from '../components/ui/Skeleton'
 import './PendingWorkPage.css'
@@ -101,6 +101,14 @@ function PendingWorkPage({ token, onSessionExpired }) {
         </div>
 
         <div className="pw-controls" role="group" aria-label="Choose what to show">
+          <SearchField
+            id="pw-search"
+            label="Search"
+            placeholder="Student ID or name"
+            maxLength={100}
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
           <SelectField
             id="pw-term"
             label="Academic term"
@@ -124,17 +132,8 @@ function PendingWorkPage({ token, onSessionExpired }) {
             options={WAITING_ON_OPTIONS}
             placeholder="Everyone"
           />
-          <FormField
-            id="pw-search"
-            label="Search"
-            type="search"
-            placeholder="Student ID or name"
-            maxLength={100}
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
           {filtersActive && (
-            <Button variant="secondary" className="pw-clear" onClick={clearFilters}>
+            <Button variant="link" className="pw-clear" onClick={clearFilters}>
               Clear filters
             </Button>
           )}
@@ -169,25 +168,22 @@ function PendingWorkPage({ token, onSessionExpired }) {
         {state.status === 'loaded' && state.data.term && (
           <>
             <dl className="pw-summary" aria-label={`Summary for ${state.data.term.label}`}>
-              <div className="pw-stat">
-                <dt>Students</dt>
-                <dd>{totals.students}</dd>
-              </div>
-              <div className="pw-stat">
-                <dt>Blocked students</dt>
-                <dd>{totals.blocked}</dd>
-              </div>
-              <div className="pw-stat">
-                <dt>Requests awaiting action</dt>
-                <dd>{totals.requests}</dd>
-              </div>
-              <div className="pw-stat pw-stat-accent">
-                <dt>Waiting on the Coordinator</dt>
-                <dd>{totals.onCoordinator}</dd>
-              </div>
+              <Stat tone="neutral" icon={ICONS.students} label="Students" value={totals.students} caption="Active this term" />
+              <Stat tone="warning" icon={ICONS.blocked} label="Blocked students" value={totals.blocked}
+                caption={totals.students ? `${Math.round((totals.blocked / totals.students) * 100)}% of all students` : 'None'} />
+              <Stat tone="accent" icon={ICONS.requests} label="Requests awaiting action" value={totals.requests} caption="Across every request type" />
+              <Stat tone="hero" icon={ICONS.coordinator} label="Waiting on the Coordinator" value={totals.onCoordinator} caption="Requests for you to decide" />
             </dl>
 
-            <StatusChart students={students} />
+            {students.length > 0 && (
+              <div className="pw-insights">
+                <BarList title="Workflow status" rows={countBy(students.map((s) => s.workflowStatus))} tone={statusTone} />
+                <BarList title="Waiting on" rows={countBy(students.map((s) => s.waitingOn ?? 'Nobody (on track)'))}
+                  tone={(who) => (who.startsWith('Nobody') ? 'success' : who === 'Coordinator' ? 'hero' : 'warning')} />
+                <BarList title="Requests by type" rows={countBy(students.flatMap((s) => s.requests.map((r) => r.type)))}
+                  tone={() => 'accent'} empty="No requests awaiting action." />
+              </div>
+            )}
 
             <p className="pw-count" role="status">
               {filtersActive
@@ -216,119 +212,163 @@ function PendingWorkPage({ token, onSessionExpired }) {
   )
 }
 
-// Where every student stands, at a glance: one bar split by workflow status, coloured by what the status means
-// (green done, amber waiting, red a problem, blue in progress, grey not started), with the counts in a legend.
-const TONE_ORDER = ['success', 'accent', 'warning', 'error', 'neutral']
-function StatusChart({ students }) {
-  if (students.length === 0) return null
-  const counts = new Map()
-  for (const student of students) counts.set(student.workflowStatus, (counts.get(student.workflowStatus) ?? 0) + 1)
-  const rows = [...counts.entries()]
-    .map(([status, count]) => ({ status, count, tone: statusTone(status) }))
-    .sort((a, b) => TONE_ORDER.indexOf(a.tone) - TONE_ORDER.indexOf(b.tone) || b.count - a.count)
+const Icon = ({ children }) => (
+  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor"
+    strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{children}</svg>
+)
+const ICONS = {
+  students: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5" /><path d="M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20c-.5-2.6-2-4.3-4-5" /></>,
+  blocked: <><circle cx="12" cy="12" r="9" /><path d="M5.6 5.6l12.8 12.8" /></>,
+  requests: <><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M9 8h6M9 12h6M9 16h4" /></>,
+  coordinator: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
+}
+
+// One headline number, in the same card style as the Academic history summary.
+function Stat({ tone, icon, label, value, caption }) {
   return (
-    <figure className="pw-chart">
-      <figcaption>Workflow status of all {students.length} students</figcaption>
-      <div className="pw-chart-bar" role="img"
-        aria-label={rows.map((row) => `${row.status}: ${row.count}`).join(', ')}>
-        {rows.map((row) => (
-          <span key={row.status} className={`pw-chart-seg tone-${row.tone}`}
-            style={{ flexGrow: row.count }} title={`${row.status}: ${row.count}`} />
-        ))}
-      </div>
-      <ul className="pw-chart-legend" aria-hidden="true">
-        {rows.map((row) => (
-          <li key={row.status}>
-            <span className={`pw-chart-dot tone-${row.tone}`} />
-            {row.status} <strong>{row.count}</strong>
-          </li>
-        ))}
-      </ul>
+    <div className={`pw-stat tone-${tone}`}>
+      <dt>
+        <span className="pw-stat-icon"><Icon>{icon}</Icon></span>
+        {label}
+      </dt>
+      <dd>
+        <span className="pw-stat-value">{value}</span>
+        <span className="pw-stat-caption">{caption}</span>
+      </dd>
+    </div>
+  )
+}
+
+// [value, value, ...] -> [{ label, count }] with the biggest first.
+function countBy(values) {
+  const counts = new Map()
+  for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1)
+  return [...counts.entries()].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+}
+
+// A ranked list of horizontal bars: label, bar scaled to the largest count, count. Read-only.
+function BarList({ title, rows, tone, empty = 'Nothing to show.' }) {
+  const max = Math.max(1, ...rows.map((row) => row.count))
+  return (
+    <figure className="pw-panel">
+      <figcaption>{title}</figcaption>
+      {rows.length === 0 ? (
+        <p className="pw-none">{empty}</p>
+      ) : (
+        <ul className="pw-bars" aria-label={rows.map((row) => `${row.label}: ${row.count}`).join(', ')}>
+          {rows.map((row) => (
+            <li key={row.label} className={`tone-${tone(row.label)}`} aria-hidden="true">
+              <span className="pw-bar-label">{row.label}</span>
+              <span className="pw-bar-count">{row.count}</span>
+              <span className="pw-bar-track"><span className="pw-bar-fill" style={{ width: `${(row.count / max) * 100}%` }} /></span>
+            </li>
+          ))}
+        </ul>
+      )}
     </figure>
   )
 }
 
+// A group name as a safe element id ("Advising Student" -> "advising-student"), so aria-labelledby finds it.
+const slug = (text) => String(text).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+
+// Student groups (Advising / Normal Student, or one per Advisor) show this many students first; requests groups
+// show more, since there are fewer of them. "Show more" reveals the rest, "Show fewer" folds them back.
+const STUDENTS_SHOWN = 3
+const REQUESTS_SHOWN = 10
+
 function WaitingOn({ who }) {
-  return who ? <span className="pw-waiting">Waiting on: {who}</span> : null
+  return who ? <span className="pw-waiting">Waiting on {who}</span> : null
+}
+
+// A titled group with its table. Long groups show the first `shown` rows and a "Show more" button.
+function Group({ id, title, meta, rows, shown, children }) {
+  const [all, setAll] = useState(false)
+  const visible = all ? rows : rows.slice(0, shown)
+  return (
+    <section className="pw-group" aria-labelledby={id}>
+      <h2 id={id} className="pw-group-title">
+        {title}
+        <span className="pw-group-meta">{meta}</span>
+      </h2>
+      {children(visible)}
+      {rows.length > shown && (
+        <div className="pw-show-more">
+          <Button variant="secondary" size="sm" onClick={() => setAll((value) => !value)}>
+            {all ? 'Show fewer' : `Show more (${rows.length - shown} more)`}
+          </Button>
+        </div>
+      )}
+    </section>
+  )
 }
 
 function StudentGroups({ students, groupBy }) {
   return groupStudents(students, groupBy).map((group) => {
     const blocked = group.students.filter((s) => s.waitingOn).length
     return (
-      <section key={group.key} className="pw-group" aria-labelledby={`pw-group-${group.key}`}>
-        <h2 id={`pw-group-${group.key}`} className="pw-group-title">
-          {group.label}
-          <span className="pw-group-meta">
-            {group.students.length} {group.students.length === 1 ? 'student' : 'students'}, {blocked} blocked
-          </span>
-        </h2>
-        <div className="account-table-wrap">
-          <table className="account-table pw-table stack-on-mobile">
-            <thead>
-              <tr>
-                <th scope="col">Student</th>
-                {groupBy !== 'studentType' && <th scope="col">Type</th>}
-                {groupBy !== 'advisor' && <th scope="col">Advisor</th>}
-                <th scope="col">Workflow status</th>
-                <th scope="col">Blocking step</th>
-                <th scope="col">Requests awaiting action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {group.students.map((student) => (
-                <tr key={student.id}>
-                  <td data-label="Student">
-                    {student.studentId ?? '—'}
-                    <span className="details-meta">{student.fullName}</span>
-                  </td>
-                  {groupBy !== 'studentType' && <td data-label="Type">{student.studentType}</td>}
-                  {groupBy !== 'advisor' && (
-                    <td data-label="Advisor">
-                      {student.advisor ? (
+      <Group key={group.key} id={`pw-group-${slug(group.key)}`} title={group.label} rows={group.students} shown={STUDENTS_SHOWN}
+        meta={`${group.students.length} ${group.students.length === 1 ? 'student' : 'students'}, ${blocked} blocked`}>
+        {(rows) => (
+          <div className="account-table-wrap pw-table-wrap">
+            <table className="account-table pw-table stack-on-mobile">
+              <thead>
+                <tr>
+                  <th scope="col">Student</th>
+                  {groupBy !== 'studentType' && <th scope="col">Type</th>}
+                  {groupBy !== 'advisor' && <th scope="col">Advisor</th>}
+                  <th scope="col">Workflow status</th>
+                  <th scope="col">Blocking step</th>
+                  <th scope="col">Requests awaiting action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((student) => (
+                  <tr key={student.id}>
+                    <td data-label="Student">
+                      <span className="pw-student">{student.fullName}</span>
+                      <span className="pw-student-id">{student.studentId ?? '—'}</span>
+                    </td>
+                    {groupBy !== 'studentType' && <td data-label="Type">{student.studentType}</td>}
+                    {groupBy !== 'advisor' && (
+                      <td data-label="Advisor" title={student.advisor?.email}>
+                        {student.advisor ? student.advisor.fullName : <span className="pw-none">—</span>}
+                      </td>
+                    )}
+                    <td data-label="Workflow status">
+                      <Badge tone={statusTone(student.workflowStatus)}>{student.workflowStatus}</Badge>
+                      {student.group && <span className="pw-student-id">Group {student.group}</span>}
+                    </td>
+                    <td data-label="Blocking step" className="pw-blocking">
+                      {student.blockingStep ? (
                         <>
-                          {student.advisor.fullName}
-                          <span className="details-meta">{student.advisor.email}</span>
+                          {student.blockingStep}
+                          <WaitingOn who={student.waitingOn} />
                         </>
                       ) : (
-                        '—'
+                        <span className="pw-none">Nothing blocking</span>
                       )}
                     </td>
-                  )}
-                  <td data-label="Workflow status">
-                    <Badge tone={statusTone(student.workflowStatus)}>{student.workflowStatus}</Badge>
-                    {student.group && <span className="details-meta">Group {student.group}</span>}
-                  </td>
-                  <td data-label="Blocking step" className="pw-blocking">
-                    {student.blockingStep ? (
-                      <>
-                        {student.blockingStep}
-                        <WaitingOn who={student.waitingOn} />
-                      </>
-                    ) : (
-                      <span className="pw-none">Nothing blocking</span>
-                    )}
-                  </td>
-                  <td data-label="Requests awaiting action">
-                    {student.requests.length === 0 ? (
-                      <span className="pw-none">None</span>
-                    ) : (
-                      <ul className="pw-request-list">
-                        {student.requests.map((item) => (
-                          <li key={`${item.type}-${item.id}`}>
-                            <strong>{item.type}</strong>
-                            <span className="details-meta">Waiting on: {item.waitingOn}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+                    <td data-label="Requests awaiting action">
+                      {student.requests.length === 0 ? (
+                        <span className="pw-none">None</span>
+                      ) : (
+                        <ul className="pw-request-list">
+                          {student.requests.map((item) => (
+                            <li key={`${item.type}-${item.id}`} title={`Waiting on ${item.waitingOn}`}>
+                              {item.type}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Group>
     )
   })
 }
@@ -344,51 +384,50 @@ function RequestGroups({ students }) {
     )
   }
   return groups.map((group) => (
-    <section key={group.key} className="pw-group" aria-labelledby={`pw-req-${group.key}`}>
-      <h2 id={`pw-req-${group.key}`} className="pw-group-title">
-        {group.label}
-        <span className="pw-group-meta">
-          {group.requests.length} awaiting action, oldest first
-        </span>
-      </h2>
-      <div className="account-table-wrap">
-        <table className="account-table pw-table stack-on-mobile">
-          <thead>
-            <tr>
-              <th scope="col">Student</th>
-              <th scope="col">Advisor</th>
-              <th scope="col">Status</th>
-              <th scope="col">Waiting on</th>
-              <th scope="col">Since</th>
-              <th scope="col">Details</th>
-            </tr>
-          </thead>
-          <tbody>
-            {group.requests.map((item) => (
-              <tr key={`${item.type}-${item.id}`}>
-                <td data-label="Student">
-                  {item.student.studentId ?? '—'}
-                  <span className="details-meta">
-                    {item.student.fullName} · {item.student.studentType}
-                  </span>
-                </td>
-                <td data-label="Advisor">{item.student.advisor?.fullName ?? '—'}</td>
-                <td data-label="Status">
-                  <Badge tone="warning">{item.status}</Badge>
-                </td>
-                <td data-label="Waiting on">{item.waitingOn}</td>
-                <td data-label="Since" className="pw-nowrap">
-                  {formatDay(item.submittedAt)}
-                </td>
-                <td data-label="Details" className="pw-blocking">
-                  {item.summary}
-                </td>
+    <Group key={group.key} id={`pw-req-${slug(group.key)}`} title={group.label} rows={group.requests} shown={REQUESTS_SHOWN}
+      meta={`${group.requests.length} awaiting action, oldest first`}>
+      {(rows) => (
+        <div className="account-table-wrap pw-table-wrap">
+          <table className="account-table pw-table stack-on-mobile">
+            <thead>
+              <tr>
+                <th scope="col">Student</th>
+                <th scope="col">Advisor</th>
+                <th scope="col">Status</th>
+                <th scope="col">Waiting on</th>
+                <th scope="col">Since</th>
+                <th scope="col">Details</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
+            </thead>
+            <tbody>
+              {rows.map((item) => (
+                <tr key={`${item.type}-${item.id}`}>
+                  <td data-label="Student">
+                    <span className="pw-student">{item.student.fullName}</span>
+                    <span className="pw-student-id">
+                      {item.student.studentId ?? '—'} · {item.student.studentType}
+                    </span>
+                  </td>
+                  <td data-label="Advisor">{item.student.advisor?.fullName ?? '—'}</td>
+                  <td data-label="Status">
+                    <Badge tone="warning">{item.status}</Badge>
+                  </td>
+                  <td data-label="Waiting on">
+                    <span className="pw-waiting is-inline">{item.waitingOn}</span>
+                  </td>
+                  <td data-label="Since" className="pw-nowrap">
+                    {formatDay(item.submittedAt)}
+                  </td>
+                  <td data-label="Details" className="pw-blocking">
+                    {item.summary}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Group>
   ))
 }
 

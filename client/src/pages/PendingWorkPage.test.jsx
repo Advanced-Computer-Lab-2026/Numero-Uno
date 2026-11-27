@@ -116,3 +116,25 @@ it('explains when no term exists', async () => {
   renderPage()
   expect(await screen.findByText(/No academic term exists yet/)).toBeInTheDocument()
 })
+
+it('shows where students stand, who they wait on and the requests by type as ranked bars', async () => {
+  renderPage()
+  await screen.findByRole('heading', { name: /Advising Student/ })
+  expect(screen.getByRole('list', { name: /Processed: 1/ })).toBeInTheDocument()
+  expect(screen.getByRole('list', { name: /Coordinator: 1/ })).toBeInTheDocument()
+  expect(screen.getByRole('list', { name: 'Extra hours: 1, Group swap: 1' })).toBeInTheDocument()
+})
+
+it('shows 3 students of each group first and the rest on "Show more"', async () => {
+  const many = Array.from({ length: 13 }, (_, i) => ({
+    ...students[2], id: `m${i}`, studentId: `61-1${String(i).padStart(3, '0')}`, fullName: `Student ${i + 1}`,
+  }))
+  vi.mocked(getPendingWork).mockResolvedValue({ ...data, students: many })
+  renderPage()
+  const group = await screen.findByRole('region', { name: /Advising Student/ })
+  expect(within(group).getAllByRole('row')).toHaveLength(4) // header + 3
+  await userEvent.click(within(group).getByRole('button', { name: 'Show more (10 more)' }))
+  expect(within(group).getAllByRole('row')).toHaveLength(14)
+  await userEvent.click(within(group).getByRole('button', { name: 'Show fewer' }))
+  expect(within(group).getAllByRole('row')).toHaveLength(4)
+})
