@@ -181,6 +181,49 @@ describe('Req 93 retry a failed or cancelled gateway payment', () => {
   });
 });
 
+describe('Req 93 additional retry boundaries', () => {
+  it('keeps wallet locked after an ambiguous new-checkout timeout and never retries the old session', async () => {
+    const s = await scene(); await failedGateway(s, 'Cancelled');
+    gateway.retrieve.mockResolvedValueOnce(providerSession(s, 'cs_test_first', { status: 'expired' }));
+    gateway.create.mockRejectedValueOnce(new AppError(502, 'Provider timed out.'));
+    const res = await post(s.student, s.row, 'retry-gateway');
+    expect(res.status).toBe(200);
+    expect(res.body.data.checkoutError).toBe('Provider timed out.');
+    expect((await stored(s)).gatewaySession).toBe('creating');
+    await Wallet.create({ student: s.student._id, balance: 3000 });
+    expect((await post(s.student, s.row, 'pay-wallet')).status).toBe(409);
+    expect((await Wallet.findOne()).balance).toBe(3000);
+    expect(await ExtraHoursCharge.countDocuments()).toBe(0);
+    expect(await ExtraHoursEntitlement.countDocuments()).toBe(0);
+    expect((await post(s.student, s.row, 'retry-gateway')).status).toBe(409);
+    expect(gateway.create).toHaveBeenCalledTimes(1);
+  });
+  it('does not change the failed request when reading the old provider session fails', async () => {
+    const s = await scene(); await failedGateway(s);
+    const before = (await stored(s)).toObject();
+    gateway.retrieve.mockRejectedValueOnce(new AppError(502, 'Provider unavailable.'));
+    expect((await post(s.student, s.row, 'retry-gateway')).status).toBe(502);
+    expect((await stored(s)).toObject()).toEqual(before);
+    expect(gateway.create).not.toHaveBeenCalled();
+    expect(gateway.expire).not.toHaveBeenCalled();
+  });
+  it('uses increasing attempt numbers across successive provider-confirmed cancellations', async () => {
+    const s = await scene(); await failedGateway(s, 'Cancelled');
+    gateway.retrieve.mockResolvedValueOnce(providerSession(s, 'cs_test_first', { status: 'expired' }));
+    gateway.create.mockResolvedValueOnce({ id: 'cs_test_second', url: 'https://checkout.stripe.com/c/pay/second' });
+    expect((await post(s.student, s.row, 'retry-gateway')).status).toBe(200);
+    gateway.retrieve.mockResolvedValueOnce(providerSession(s, 'cs_test_second', { status: 'expired' }));
+    expect((await post(s.student, s.row, 'confirm-gateway')).status).toBe(200);
+    gateway.retrieve.mockResolvedValueOnce(providerSession(s, 'cs_test_second', { status: 'expired' }));
+    gateway.create.mockResolvedValueOnce({ id: 'cs_test_third', url: 'https://checkout.stripe.com/c/pay/third' });
+    expect((await post(s.student, s.row, 'retry-gateway')).status).toBe(200);
+    expect(gateway.create.mock.calls.map(c => c[1])).toEqual([1, 2]);
+    expect((await stored(s)).gatewayAttempts.map(a => a.session)).toEqual(['cs_test_first', 'cs_test_second']);
+    expect(await ExtraHoursCharge.countDocuments()).toBe(0);
+    expect(await ExtraHoursEntitlement.countDocuments()).toBe(0);
+  });
+});
+
 describe('Req 94 payment receipts and deferred-payment confirmations', () => {
   it('returns a paid wallet receipt with payment method and transaction reference', async () => {
     const s = await scene(); await approve(s); await payNow(s);
