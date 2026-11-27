@@ -235,7 +235,7 @@ describe('notifications page', () => {
       expect(inMain().getByRole('button', { name: 'Open Exit-exam requests: Exit-exam request requires action.' })).toBeInTheDocument()
       expect(inMain().getByRole('button', { name: 'Open Mandatory-course removals: Mandatory-course removal requires action.' })).toBeInTheDocument()
       expect(inMain().getByRole('button', { name: 'Open Extra-hours requests: Extra-hours request requires action.' })).toBeInTheDocument()
-      expect(inMain().getByRole('button', { name: 'Open Extra-hours payments: Financial-reversal request requires action.' })).toBeInTheDocument()
+      expect(inMain().getByRole('button', { name: 'Open Financial records: Financial-reversal request requires action.' })).toBeInTheDocument()
     })
   })
 

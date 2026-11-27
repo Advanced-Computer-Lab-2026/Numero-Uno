@@ -107,7 +107,7 @@ export default function ExtraHoursFinancePage({ token, onSessionExpired }) {
   }
 
   return <main className="page page-top extra-hours-page"><Card wide className="extra-hours-card">
-    <h1>Extra-hours financial records</h1>
+    <h1>Financial records</h1>
 
     {selectedId ? <RecordDetails detail={detail} notice={notice} reason={reason} setReason={setReason}
       onBack={back} onRetry={() => { setDetail({ status: 'loading' }); setDetailVersion((n) => n + 1) }} onReverse={reverse} />
@@ -171,7 +171,7 @@ export default function ExtraHoursFinancePage({ token, onSessionExpired }) {
 function RecordDetails({ detail, notice, reason, setReason, onBack, onRetry, onReverse }) {
   const r = detail.record
   return <>
-    <Button variant="link" data-back-label="Extra-hours payments" data-current-label="Payment details" onClick={onBack}>Back to results</Button>
+    <Button variant="link" data-back-label="Financial records" data-current-label="Record details" onClick={onBack}>Back to results</Button>
     {notice && <Alert tone="success">{notice}</Alert>}
     {detail.status === 'loading' && <p role="status">Loading the financial record...</p>}
     {detail.status === 'error' && <><Alert tone="error">{detail.message}</Alert><Button onClick={onRetry}>Try again</Button></>}

@@ -59,7 +59,7 @@ export const NAV_ITEMS = [
 
   { page: 'extra-hours', label: 'Extra-hours requests', group: 'payments', roles: ['advisor', 'coordinator', 'advising_student'],
     description: 'Review extra-hours requests and settle approved ones.' },
-  { page: 'extra-hours-finance', label: 'Extra-hours payments', group: 'payments', roles: ['coordinator', 'administrator'],
+  { page: 'extra-hours-finance', label: 'Financial records', group: 'payments', roles: ['coordinator', 'administrator'],
     description: 'Search, export, refund or cancel extra-hours charges.' },
   { page: 'wallet', label: 'My wallet', group: 'payments', roles: ['advising_student'],
     description: 'Your balance, refunds and wallet payments.' },

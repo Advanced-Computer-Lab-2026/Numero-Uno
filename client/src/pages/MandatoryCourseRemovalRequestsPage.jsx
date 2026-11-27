@@ -61,7 +61,7 @@ export default function MandatoryCourseRemovalRequestsPage({ token, onSessionExp
   const set = (key) => (event) => setFilters((old) => ({ ...old, [key]: event.target.value }))
   return <main className="page page-top stacked-page">
     <Card wide>
-      <h1>Mandatory-course removal requests</h1>
+      <h1>Mandatory-course removals</h1>
       {error && <Alert tone="error">{error}</Alert>}{notice && <Alert tone="success">{notice}</Alert>}
       <form className="search-toolbar" role="search" onSubmit={(e) => { e.preventDefault(); load() }}>
         <SearchField id="mcr-search" label="Search requests" value={filters.search} onChange={set('search')} placeholder="Student ID, course code or Advisor" hint="Student ID (e.g. 58-1099), course code, Advisor name or GUC email." />
