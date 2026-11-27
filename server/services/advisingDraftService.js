@@ -82,7 +82,11 @@ function issuesFor(draft, ctx) {
     if (!course) { issues.push('A selected course is missing from the course catalogue. Remove or repair this course before continuing.'); continue; }
     const offering = ctx.offered.get(id(entry.course));
     if (!offering || id(offering) !== id(entry.offering)) { issues.push(`${course.code} has no matching published offering in this term.`); continue; }
-    if (!ctx.eligible.some((c) => c.id === id(entry.course))) issues.push(`${course?.code || 'Course'} is not academically eligible.`);
+    // A failed or unattended course must remain available for a retake from any published
+    // offering in this term, even when that offering targets an earlier semester.
+    if (!ctx.mandatory.has(course.id) && !ctx.eligible.some((c) => c.id === id(entry.course))) {
+      issues.push(`${course?.code || 'Course'} is not academically eligible.`);
+    }
     if (entry.extraRequest && !ctx.active.some((a) => id(a.request) === id(entry.extraRequest) && a.courses.some((c) => id(c) === id(entry.course)))) issues.push(`${course?.code} extra hours are not active.`);
     const slots = entry.slots.map((s) => offering.slots.id(s)).filter(Boolean);
     for (const type of new Set(offering.slots.map((s) => s.type))) if (slots.filter((s) => s.type === type).length !== 1) issues.push(`${course.code} requires one ${type} slot.`);
@@ -174,8 +178,13 @@ async function mutate(user, draftId, action, body = {}) {
     const ctx = await context(draft.student, draft.academicTerm);
     editable(draft, ctx);
     requireId(body.course);
-    const course = ctx.eligible.find((candidate) => candidate.id === body.course);
-    if (!course) throw new AppError(409, 'Course is not eligible or has no published offering.');
+    const course = ctx.all.get(body.course);
+    const offering = ctx.offered.get(body.course);
+    const isMandatory = ctx.mandatory.has(body.course);
+    const isEligible = ctx.eligible.some((candidate) => candidate.id === body.course);
+    if (!course || !offering || (!isMandatory && !isEligible)) {
+      throw new AppError(409, 'Course is not eligible or has no published offering.');
+    }
     if (draft.courses.some((entry) => id(entry.course) === body.course)) throw new AppError(409, 'Course is already selected.');
     if (!ctx.mandatory.has(body.course) && [...ctx.mandatory].some((mandatory) => !draft.courses.some((entry) => id(entry.course) === mandatory))) {
       throw new AppError(409, 'Select all mandatory courses before other courses.');
@@ -188,7 +197,7 @@ async function mutate(user, draftId, action, body = {}) {
     }
     const changed = await Draft.updateOne(
       { _id: draft._id, __v: draft.__v },
-      { $push: { courses: { course: course._id, offering: ctx.offered.get(course.id)._id, slots: [] } }, $inc: { __v: 1 } },
+      { $push: { courses: { course: course._id, offering: offering._id, slots: [] } }, $inc: { __v: 1 } },
     );
     if (!changed.modifiedCount) throw new AppError(409, 'The draft changed while you were adding this course. Reload it and try again.');
     await User.updateOne({ _id: draft.student }, { $set: { scheduleStatus: 'Draft', blockingStep: 'Advisor review' } });
