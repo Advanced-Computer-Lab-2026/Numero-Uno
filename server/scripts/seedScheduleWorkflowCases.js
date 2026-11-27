@@ -27,11 +27,12 @@ const COURSES = ['ELCT 301', 'PHYSt 301', 'PHYSp 301', 'MATH 301', 'CSEN 301'];
 const TYPES = ['lecture', 'tutorial', 'lab'];
 
 // Each case ends in one prepared state. `change` is the group type asked to change first (the other is tried if it has
-// no free replacement that fits the student's timetable).
+// no free replacement that fits the student's timetable). The approved case asks for a lab, whose second group has two
+// seats, so taking one never uses up the only replacement a pending request needs.
 const CASES = [
   { number: 8901, name: 'Yassin Adel', state: 'pending', change: 'tutorial', shows: 'Req 43-48: a pending request to approve or reject live' },
   { number: 8902, name: 'Habiba Samir', state: 'pending', change: 'lab', shows: 'Req 43-48: a second pending request' },
-  { number: 8903, name: 'Hamza Wahid', state: 'approved', change: 'tutorial', shows: 'Req 41, 47: an approved request and its replacement group' },
+  { number: 8903, name: 'Hamza Wahid', state: 'approved', change: 'lab', shows: 'Req 41, 47: an approved request and its replacement group' },
   { number: 8904, name: 'Rawan Khalil', state: 'rejected', change: 'tutorial', shows: 'Req 41, 48: a rejected request and the reason' },
   { number: 8905, name: 'Jumana Fares', state: 'withdrawn', change: 'lab', shows: 'Req 42: a withdrawn request' },
   { number: 8906, name: 'Adel Saeed', state: 'ready', shows: 'Req 81: a ready schedule to process live' },
