@@ -763,6 +763,16 @@
   margin: 0;
 }
 
+/* Previous / "Page 2 of 4" / Next under the catalogue table. */
+.catalogue-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 16px;
+  font-size: 15px;
+}
+
 /* Req 10: account management needs a horizontal scroll on narrow screens, not a squeezed table. */
 .account-table-wrap {
   overflow-x: auto;

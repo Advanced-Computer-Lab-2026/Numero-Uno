@@ -10,7 +10,7 @@ const AppError = require('../utils/AppError');
 const { SLOT_TYPES } = require('../utils/offeringRules');
 const { timesOverlap } = require('../utils/templateRules');
 const { termLabel } = require('../utils/termRules');
-const { SLOT_CHANGE_STATUS } = require('../utils/slotChangeRules');
+const { SLOT_CHANGE_STATUS, CHANGE_REQUEST_PENDING } = require('../utils/slotChangeRules');
 const {
   DRAFT_STATUS,
   API_STATUS,
@@ -273,9 +273,10 @@ async function pendingCourseRemovals(draft, session) {
 const processingBlockers = [
   async (draft, session) => {
     const student = await User.findById(draft.student).select('scheduleStatus').session(session);
-    return BLOCKING_WORKFLOW_STATUSES.includes(student?.scheduleStatus)
-      ? `The student's schedule status is "${student.scheduleStatus}". Resolve that first.`
-      : null;
+    if (!BLOCKING_WORKFLOW_STATUSES.includes(student?.scheduleStatus)) return null;
+    // The pending slot-change request that set this status is named by the next check, so it isn't said twice.
+    if (student.scheduleStatus === CHANGE_REQUEST_PENDING && (await pendingSlotChanges(draft, session))) return null;
+    return `The student's schedule status is "${student.scheduleStatus}". Resolve that first.`;
   },
   pendingSlotChanges,
   pendingCourseRemovals,
