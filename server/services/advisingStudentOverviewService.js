@@ -40,7 +40,15 @@ async function getBachelorProjectEligibility(student) {
   }
 
   const catalogue = await Course.find({ 'majors.major': student.major }).select('code name majors').lean();
-  const isEnglishCourse = (course) => /english|research paper writing/i.test(course.name) || /^RPW\b/i.test(course.code);
+  const ENGLISH_COURSE_CODES = new Set(['SM101', 'CPS402']);
+
+const normalizeCourseCode = (code) =>
+  String(code || '').replace(/\s+/g, '').toUpperCase();
+
+const isEnglishCourse = (course) =>
+  /english|research paper writing/i.test(course.name || '')
+  || /^RPW\b/i.test(course.code || '')
+  || ENGLISH_COURSE_CODES.has(normalizeCourseCode(course.code));
   const inMajor = catalogue.map((course) => ({
     id: String(course._id),
     code: course.code,
