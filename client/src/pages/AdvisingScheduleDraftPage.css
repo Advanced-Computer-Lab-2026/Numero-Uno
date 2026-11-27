@@ -1,0 +1,40 @@
+.card-draft .extra-hours-course-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 10px;
+  margin: 16px 0;
+}
+
+.card-draft .extra-hours-course-choices > label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.card-draft .extra-hours-course-choices > label:has(input:checked) {
+  border-color: var(--sec);
+  background: var(--sec-tint);
+}
+
+.card-draft .extra-hours-course-choices input {
+  flex: 0 0 auto;
+}
+
+.card-draft .extra-hours-history {
+  padding-left: 24px;
+}
+
+.card-draft .extra-hours-history li {
+  padding: 10px 0;
+}
+
+.card-draft .extra-hours-history time {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--text);
+  font-size: 0.85rem;
+}

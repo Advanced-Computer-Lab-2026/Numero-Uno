@@ -25,7 +25,6 @@ import TermsPage from './pages/TermsPage'
 import WalletPage from './pages/WalletPage'
 import ExtraHoursPage from './pages/ExtraHoursPage'
 import ExtraHoursFinancePage from './pages/ExtraHoursFinancePage'
-import AdvisingDraftsPage from './pages/AdvisingDraftsPage'
 import GraduationPlansPage from './pages/GraduationPlansPage'
 import MyGraduationPlanPage from './pages/MyGraduationPlanPage'
 import MyExitExamPage from './pages/MyExitExamPage'
@@ -48,7 +47,10 @@ const APP_NAME = 'University Scheduling System'
 
 // Req 116: Google's OAuth flow ends with a redirect to "/?calendar=connected" (or "failed").
 const readCalendarReturn = () => new URLSearchParams(window.location.search).get('calendar')
-const readHashPage = () => decodeURIComponent(window.location.hash.replace(/^#\/?/, '')) || 'home'
+const readHashPage = () => {
+  const page = decodeURIComponent(window.location.hash.replace(/^#\/?/, '')) || 'home'
+  return page === 'advising-drafts' ? 'advising-schedule-draft' : page
+}
 
 // How many pages Back can walk through, and how many of them stay mounted (the one showing plus the one before it).
 const MAX_HISTORY = 30
@@ -199,10 +201,6 @@ function App() {
       {p === 'notifications' && (
         <NotificationsPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} onNavigate={navigate} active={active} refreshVersion={studentDataVersion} />
       )}
-      {/* Req 16 & 18: only administrators get these header links; the server rejects anyone else too. */}
-      {p === 'advising-drafts' && ['advisor', 'coordinator'].includes(session.user.role) && (
-        <AdvisingDraftsPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} onNavigate={navigate} />
-      )}
       {p === 'terms' && session.user.role === 'administrator' && (
         <TermsPage token={session.token} onSessionExpired={handleSessionExpired} />
       )}
@@ -260,7 +258,7 @@ function App() {
         <AcademicRecordsPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
       )}
       {p === 'advising-schedule-draft' && ['advisor', 'coordinator'].includes(session.user.role) && (
-        <AdvisingScheduleDraftPage token={session.token} onSessionExpired={handleSessionExpired} />
+        <AdvisingScheduleDraftPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
       )}
       {/* Req 57 */}
       {p === 'scheduling-preferences' && session.user.role === 'advising_student' && (

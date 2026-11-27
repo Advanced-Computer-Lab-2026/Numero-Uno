@@ -67,7 +67,7 @@ async function describe(view) {
     bachelorProject:view.bachelorProject, bachelorProjectEligibility:view.bachelorProjectEligibility,
     // Req 79: every problem that keeps the schedule from being marked ready or processed (Req 80 & 81 check the same).
     issues:view.issues??[],
-    preferences:view.preferences,updatedAt:stored.updatedAt};
+    preferences:view.preferences,history:view.history??[],updatedAt:stored.updatedAt};
 }
 async function getContext(){
   const [students,terms]=await Promise.all([User.find({role:'advising_student',isActive:true}).sort({fullName:1}),Term.find().sort({termStart:-1})]);

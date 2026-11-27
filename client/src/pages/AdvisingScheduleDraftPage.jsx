@@ -9,9 +9,11 @@ import {
   getMandatoryDraftCourses,
   markDraftReadyForReview,
   processAdvisingSchedule,
+  reopenAdvisingSchedule,
   removeDraftCourse,
   sendScheduleBackToDraft,
   setBachelorProjectSeason,
+  submitDraftExtraHours,
 } from '../api/advisingScheduleDraftApi'
 import { labelOf, describePreference } from '../utils/preferenceTypes'
 import { plural, typeLabel } from '../utils/courseDisplay'
@@ -23,6 +25,7 @@ import Alert from '../components/ui/Alert'
 import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
 import SelectField from '../components/ui/SelectField'
+import './AdvisingScheduleDraftPage.css'
 
 // The app's one date format ("26 Nov 2026, 13:05").
 const dateTime = formatDateTime
@@ -59,7 +62,7 @@ const CONFIRM = {
   },
 }
 
-function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
+function AdvisingScheduleDraftPage({ user, token, onSessionExpired }) {
   const [context, setContext] = useState({ status: 'loading' })
   const [student, setStudent] = useState(null)
   const [termId, setTermId] = useState('')
@@ -76,6 +79,9 @@ function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
   const [confirming, setConfirming] = useState(null)
   // The reason asked for when a ready schedule is sent back to draft.
   const [backReason, setBackReason] = useState('')
+  const [extraCourseIds, setExtraCourseIds] = useState([])
+  const [projectExtras, setProjectExtras] = useState(false)
+  const [reopenReason, setReopenReason] = useState('')
   const headingRef = useRef(null)
   const noticeRef = useRef(null)
   const confirmRef = useRef(null)
@@ -118,6 +124,9 @@ function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
     setEligible(courses)
     setMandatory(mandatoryCourses)
     setPreferences(nextDraft.preferences)
+    // A request selection belongs to one exact student/term draft; never carry it into another open draft.
+    setExtraCourseIds([])
+    setProjectExtras(false)
   }
 
   const openDraft = async (event) => {
@@ -152,6 +161,41 @@ function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
     }
   }
 
+  const submitExtraHours = async (event) => {
+    event.preventDefault()
+    if (!draft || extraCourseIds.length === 0) return
+    const selectedCourses = eligible.filter((course) => extraCourseIds.includes(course.course.id))
+    const requestedHours = selectedCourses.reduce((sum, course) => sum + course.course.creditHours, 0)
+    setBusy(true)
+    setNotice(null)
+    try {
+      await submitDraftExtraHours(token, draft.id, { courses: extraCourseIds, requestedHours, purpose: projectExtras ? 'bachelor_project' : 'general' })
+      setExtraCourseIds([])
+      setProjectExtras(false)
+      await refreshDraft(draft.id)
+      setNotice('Extra-hours request submitted. The Coordinator can now review it.')
+    } catch (error) {
+      if (error.status === 401) onSessionExpired(error.message)
+      else setNotice({ error: error.message })
+    } finally { setBusy(false) }
+  }
+
+  const reopen = async (event) => {
+    event.preventDefault()
+    if (!draft || !reopenReason.trim()) return
+    setBusy(true)
+    setNotice(null)
+    try {
+      await reopenAdvisingSchedule(token, draft.id, reopenReason.trim())
+      setReopenReason('')
+      await refreshDraft(draft.id)
+      setNotice('Schedule reopened as a draft. The student has been notified.')
+    } catch (error) {
+      if (error.status === 401) onSessionExpired(error.message)
+      else setNotice({ error: error.message })
+    } finally { setBusy(false) }
+  }
+
   // Closes by itself when that course leaves the draft or another draft is opened.
   const slotsEntry = draft?.entries.find((entry) => entry.offering.id === slotsFor) ?? null
   // Req 76-78, 80: courses and slots change only while the schedule is a draft.
@@ -178,7 +222,7 @@ function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
 
   const termOptions = context.status === 'loaded' ? context.terms.map((term) => ({ value: term.id, label: term.label })) : []
   return <main className="page page-top stacked-page"><Card wide className="card-draft">
-    <h1 ref={headingRef} tabIndex={-1}>Advising schedule draft</h1>
+    <h1 ref={headingRef} tabIndex={-1}>Advising schedules</h1>
     {notice && <Alert tone={typeof notice === 'string' ? 'success' : 'error'} ref={noticeRef}>{typeof notice === 'string' ? notice : notice.error}</Alert>}
     {context.status === 'loading' && <p>Loading advising students and terms…</p>}
     {context.status === 'error' && <><Alert tone="error">{context.message}</Alert><Button onClick={loadContext}>Try again</Button></>}
@@ -224,7 +268,18 @@ function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
         </div>
       </div>}
       {draft.status === 'ready_for_review' && <Alert tone="info">The student can see this schedule and request slot changes. It can&apos;t be edited here any more: process it once nothing is pending, or send it back to draft to change it.</Alert>}
-      {draft.status === 'processed' && <Alert tone="info">Processed (version {draft.version}) on {dateTime(draft.processedAt)}. The student can view and print it.</Alert>}
+      {draft.status === 'processed' && <>
+        <Alert tone="info">Processed (version {draft.version}) on {dateTime(draft.processedAt)}. The student can view and print it.</Alert>
+        <section className="records-section" aria-labelledby="reopen-heading">
+          <h3 id="reopen-heading">Reopen processed schedule</h3>
+          <p className="field-hint">Reopening hides this version from the student until it is ready for review again. The reason is recorded in schedule activity and the student is notified.</p>
+          <form className="form" onSubmit={reopen}>
+            <div className="field"><label htmlFor="reopen-reason">Reason for reopening</label><textarea id="reopen-reason" className="input" rows={3} maxLength={500} required value={reopenReason} onChange={(event) => setReopenReason(event.target.value)} aria-describedby="reopen-reason-limit" /></div>
+            <p id="reopen-reason-limit" className="field-hint">Up to 500 characters. {reopenReason.length}/500</p>
+            <Button type="submit" disabled={busy || !reopenReason.trim()}>Reopen as draft</Button>
+          </form>
+        </section>
+      </>}
       <section className="records-section" aria-labelledby="bachelor-project-heading">
         <h3 id="bachelor-project-heading">Bachelor Project</h3>
         {draft.bachelorProject ? (
@@ -251,6 +306,17 @@ function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
       </section>
       {draft.creditHours.allowed === null && <p className="field-hint">A verified allowance is unavailable for this student profile. Non-mandatory courses cannot be added until it can be calculated.</p>}
       {draft.creditHours.extra > 0 && <Alert tone="info">Active approved extra hours: {draft.creditHours.extra}.</Alert>}
+      {editable && user?.role === 'advisor' && <section className="records-section" aria-labelledby="extra-hours-request-heading">
+        <h3 id="extra-hours-request-heading">Request extra hours</h3>
+        <p className="field-hint">Select eligible courses that need additional approved hours. Eligibility, allowance, duplicate requests, and Bachelor Project limits are checked by the server.</p>
+        {draft.bachelorProject && <label><input type="checkbox" checked={projectExtras} disabled={busy} onChange={(event) => { setProjectExtras(event.target.checked); setExtraCourseIds([]) }} /> These are Bachelor Project accompanying courses.</label>}
+        {eligible.length === 0 ? <p>No eligible courses are available to request.</p> : <div className="extra-hours-course-choices" role="group" aria-label="Extra-hours courses">{eligible.map((course) => <label key={course.id}>
+          <input type="checkbox" aria-label={`${course.course.code} · ${course.course.creditHours} hours`} disabled={busy} checked={extraCourseIds.includes(course.course.id)} onChange={(event) => setExtraCourseIds((selected) => event.target.checked ? [...selected, course.course.id] : selected.filter((id) => id !== course.course.id))} />
+          <span><strong>{course.course.code}</strong> · {course.course.name} · {course.course.creditHours} hours</span>
+        </label>)}</div>}
+        <p>Requested hours: <strong>{eligible.filter((course) => extraCourseIds.includes(course.course.id)).reduce((sum, course) => sum + course.course.creditHours, 0)}</strong></p>
+        <Button onClick={submitExtraHours} disabled={busy || extraCourseIds.length === 0}>Submit extra-hours request</Button>
+      </section>}
       <section className="records-section" aria-labelledby="draft-preferences-heading">
         <h3 id="draft-preferences-heading">Scheduling preferences</h3>
         {!preferences ? <p>No preferences submitted for this student. A draft can still be created.</p> : <>
@@ -271,6 +337,10 @@ function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
           ? <><p className="field-hint">{editable ? 'Resolve these before marking the schedule ready for student review.' : 'These must be resolved before the schedule can be processed.'}</p><ul aria-live="polite">{issues.map((issue, index) => <li key={`${index}-${issue}`}>{issue}</li>)}</ul></>
           : <p role="status">{editable ? 'No validation issues. The schedule can be marked ready for student review.' : 'No validation issues.'}</p>}
       </section>}
+      <section className="records-section" aria-labelledby="draft-history-heading">
+        <h3 id="draft-history-heading">Schedule history</h3>
+        {draft.history?.length ? <ol className="extra-hours-history">{draft.history.map((item, index) => <li key={`${item.at}-${index}`}><time dateTime={item.at}>{dateTime(item.at)}</time><span>{item.event}{item.note ? ` · ${item.note}` : ''}</span></li>)}</ol> : <p>No schedule activity recorded yet.</p>}
+      </section>
     </Card>
     {editable && <Card wide className="card-draft">
       <h2>Mandatory courses</h2>
