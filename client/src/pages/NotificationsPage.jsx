@@ -20,7 +20,7 @@ import Card from '../components/ui/Card'
 // flips to Read and the count updates. Success is also announced to screen readers (hidden status line);
 // a failure shows an error Alert. Nothing is added or removed above the list on click, so rows don't jump.
 // Req 117: `onNavigate` opens the page a notification links to (only pages `user.role` has).
-function NotificationsPage({ user, token, onSessionExpired, onNavigate }) {
+function NotificationsPage({ user, token, onSessionExpired, onNavigate, active = true, refreshVersion = 0 }) {
   const [state, setState] = useState({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [pending, setPending] = useState(null) // an id, 'all', 'reminders', or null
@@ -43,6 +43,7 @@ function NotificationsPage({ user, token, onSessionExpired, onNavigate }) {
   }, [actionError])
 
   useEffect(() => {
+    if (!active) return undefined
     let cancelled = false
     getMyNotifications(token)
       .then(({ notifications, unreadCount }) => {
@@ -56,7 +57,7 @@ function NotificationsPage({ user, token, onSessionExpired, onNavigate }) {
     return () => {
       cancelled = true
     }
-  }, [token, attempt, onSessionExpired])
+  }, [token, attempt, onSessionExpired, active, refreshVersion])
 
   const retry = () => {
     headingRef.current?.focus() // the Try again button is about to disappear; keep focus on the page

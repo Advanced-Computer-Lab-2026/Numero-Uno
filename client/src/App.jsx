@@ -146,7 +146,12 @@ function App() {
   const [unreadCount, setUnreadCount] = useState(null)
   // Bumped when the bell's panel marks notifications read, so the count is checked again straight away.
   const [unreadCheck, setUnreadCheck] = useState(0)
+  const [studentDataVersion, setStudentDataVersion] = useState(0)
   const refreshUnread = useCallback(() => setUnreadCheck((n) => n + 1), [])
+  const refreshStudentPages = useCallback(() => {
+    refreshUnread()
+    setStudentDataVersion((n) => n + 1)
+  }, [refreshUnread])
   const token = session?.token
   useEffect(() => {
     if (!token) return undefined
@@ -186,13 +191,13 @@ function App() {
 
   // Every page this role may open, by name. Wrapped in a function so the previous page can stay mounted (hidden) and
   // come back exactly as it was left when the user presses Back.
-  const renderPage = (p) => (
+  const renderPage = (p, active) => (
     <>
       {p === 'profile' && (
         <ProfilePage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
       )}
       {p === 'notifications' && (
-        <NotificationsPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} onNavigate={navigate} />
+        <NotificationsPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} onNavigate={navigate} active={active} refreshVersion={studentDataVersion} />
       )}
       {/* Req 16 & 18: only administrators get these header links; the server rejects anyone else too. */}
       {p === 'advising-drafts' && ['advisor', 'coordinator'].includes(session.user.role) && (
@@ -226,15 +231,15 @@ function App() {
       )}
       {/* Req 31-34, 49 */}
       {p === 'my-schedule' && ['normal_student', 'advising_student'].includes(session.user.role) && (
-        <MySchedulePage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
+        <MySchedulePage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} active={active} refreshVersion={studentDataVersion} />
       )}
       {/* Req 35-39 */}
       {p === 'swap-requests' && session.user.role === 'normal_student' && (
-        <SwapRequestsPage token={session.token} onSessionExpired={handleSessionExpired} />
+        <SwapRequestsPage token={session.token} onSessionExpired={handleSessionExpired} active={active} onChanged={refreshStudentPages} />
       )}
       {/* Req 40-45 */}
       {p === 'slot-change-requests' && session.user.role === 'advising_student' && (
-        <SlotChangeRequestsPage token={session.token} onSessionExpired={handleSessionExpired} />
+        <SlotChangeRequestsPage token={session.token} onSessionExpired={handleSessionExpired} active={active} onChanged={refreshStudentPages} />
       )}
       {p === 'slot-change-requests' && ['advisor', 'coordinator'].includes(session.user.role) && (
         <StaffSlotChangeRequestsPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
@@ -263,7 +268,7 @@ function App() {
       )}
       {/* Req 89 */}
       {p === 'wallet' && session.user.role === 'advising_student' && (
-        <WalletPage token={session.token} onSessionExpired={handleSessionExpired} />
+        <WalletPage token={session.token} onSessionExpired={handleSessionExpired} active={active} />
       )}
       {/* Req 123-126 */}
       {p === 'schedule-activity' && ['coordinator', 'administrator'].includes(session.user.role) && (
@@ -297,7 +302,7 @@ function App() {
         <HomePage user={session.user} token={session.token} onNavigate={navigate} />
       )}
       {p === 'extra-hours' && ['advisor', 'coordinator', 'advising_student'].includes(session.user.role) && (
-        <ExtraHoursPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
+        <ExtraHoursPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} active={active} />
       )}
       {/* Req 98-102 */}
       {p === 'extra-hours-finance' && ['coordinator', 'administrator'].includes(session.user.role) && (
@@ -317,7 +322,7 @@ function App() {
       {[...mountedViews].sort((a, b) => Number(b.key === current.key) - Number(a.key === current.key)).map((entry) => (
         <div key={entry.key} className="app-view" hidden={entry.key !== current.key} data-page={entry.page}
           data-section={pageSection(entry.key === current.key ? page : entry.page)}>
-          {renderPage(entry.key === current.key ? page : entry.page)}
+          {renderPage(entry.key === current.key ? page : entry.page, entry.key === current.key)}
         </div>
       ))}
     </>

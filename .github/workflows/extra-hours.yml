@@ -1,7 +1,6 @@
 name: Extra-hours regression
 on:
   pull_request:
-    paths: ['server/**', 'client/**', '.github/workflows/extra-hours.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -29,13 +28,13 @@ jobs:
           exit 1
       - run: npm ci
         working-directory: server
-      - run: npm test -- --runTestsByPath tests/extraHours.test.js
+      - run: npm test -- --runTestsByPath tests/extraHours.test.js tests/swapRequests.complete.test.js tests/swapRequests.submit.test.js tests/swapRequests.mine.test.js tests/swapRequests.open.test.js tests/notifications.studentEvents.test.js tests/notifications.test.js --testTimeout=15000
         working-directory: server
         env:
           TEST_MONGO_URI: mongodb://127.0.0.1:27017/req87-ci-test?replicaSet=rs0
       - run: npm ci
         working-directory: client
-      - run: npm test -- src/App.extraHours.test.jsx src/api/apiClient.test.js src/components/ShellExtras.toast.test.jsx
+      - run: npm test -- --maxWorkers=2
         working-directory: client
       - run: npm run lint
         working-directory: client
