@@ -337,3 +337,19 @@ it('Req93 keeps retry available after a provider failure and shows the error wit
   expect(screen.queryByRole('link', { name: 'Open secure card checkout' })).not.toBeInTheDocument()
   expect(screen.queryByText('A new card checkout is ready. Open it to enter your card details.')).not.toBeInTheDocument()
 })
+
+it.each(['Awaiting Payment Choice', 'Paid', 'Deferred to Next Installment', 'Failed', 'Cancelled', 'Refunded'])('Req95 renders %s history in order and keeps the Coordinator note as plain text', async settlementStatus => {
+  const history = [
+    { event: 'Submitted', at: '2026-11-01T09:00:00Z' },
+    { event: 'Approved', settlementStatus: 'Awaiting Payment Choice', note: '<b>Reviewed eligibility</b>', at: '2026-11-01T10:00:00Z' },
+    { event: settlementStatus, settlementStatus, note: 'Status recorded.', at: '2026-11-01T11:00:00Z' },
+  ]
+  await open(studentUser, { ...row, decision: 'Approved', settlementStatus, history })
+  const events = screen.getAllByRole('listitem').filter(el => el.closest('.extra-hours-history'))
+  expect(events).toHaveLength(3)
+  expect(events[0]).toHaveTextContent('Submitted')
+  expect(events[1]).toHaveTextContent('Approved · Awaiting Payment Choice · <b>Reviewed eligibility</b>')
+  expect(events[1].querySelector('b')).toBeNull()
+  expect(events[2]).toHaveTextContent(settlementStatus)
+  expect(events.every(el => el.querySelector('time')?.getAttribute('datetime'))).toBe(true)
+})

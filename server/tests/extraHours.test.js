@@ -530,3 +530,46 @@ it('Req 92 denies staff confirmation and rechecks probation before deferral', as
   expect(await ExtraHoursCharge.countDocuments()).toBe(0);
   expect(await ExtraHoursEntitlement.countDocuments()).toBe(0);
 });
+
+it('Req95 status reads are consistent across permitted roles and never append history', async () => {
+  const s = await scene(); await approve(s); await payNow(s);
+  const before = await ExtraHoursRequest.findById(s.row.id).lean();
+  const otherStudent = await createUser('advising_student', 'omar');
+  const otherAdvisor = await createUser('advisor', 'salma');
+  let baseline;
+  for (const actor of [s.student, s.advisor, s.coordinator, s.student]) {
+    const res = await get(actor, '/' + s.row.id);
+    expect(res.status).toBe(200);
+    const data = res.body.data.request;
+    const projection = { decision: data.decision, responseNote: data.responseNote, settlementStatus: data.settlementStatus, history: data.history };
+    if (!baseline) baseline = projection;
+    expect(projection).toEqual(baseline);
+    expect(data.history.map(h => h.event)).toEqual(['Submitted', 'Approved', 'Pay Now confirmed']);
+    expect(data.history[1].note).toBe('Eligibility and itemized cost checked.');
+    expect(data.history.every(h => !Number.isNaN(Date.parse(h.at)))).toBe(true);
+  }
+  for (const actor of [otherStudent, otherAdvisor]) expect((await get(actor, '/' + s.row.id)).status).toBe(404);
+  expect(await ExtraHoursRequest.findById(s.row.id).lean()).toEqual(before);
+});
+it('Req95 rejected and deferred workflows preserve decision notes and chronological history', async () => {
+  const s = await scene();
+  await post(s.coordinator, s.row, 'decision', { decision: 'Rejected', note: 'Review complete: not approved.' });
+  for (const actor of [s.student, s.advisor, s.coordinator]) {
+    const data = (await get(actor, '/' + s.row.id)).body.data.request;
+    expect(data.decision).toBe('Rejected');
+    expect(data.history.map(h => h.event)).toEqual(['Submitted', 'Rejected']);
+    expect(data.history[1].note).toBe('Review complete: not approved.');
+  }
+  const second = await ExtraHoursRequest.create({ student: s.student._id, advisor: s.advisor._id, academicTerm: s.row.academicTerm,
+    allowance: 4, baseHours: 4, courses: s.row.courses.toObject(), history: [{ actor: s.advisor._id, event: 'Submitted' }] });
+  await approve({ ...s, row: second });
+  await UniversityInstallment.create({ student: s.student._id, reference: 'HISTORY-NEXT', dueDate: new Date(Date.now() + 86400000) });
+  expect((await post(s.student, second, 'choice', { option: 'Next Installment' })).status).toBe(200);
+  for (const actor of [s.student, s.advisor, s.coordinator]) {
+    const data = (await get(actor, '/' + second.id)).body.data.request;
+    expect(data.history.map(h => h.event)).toEqual(['Submitted', 'Approved', 'Deferred to Next Installment']);
+    expect(data.history[1].settlementStatus).toBe('Awaiting Payment Choice');
+    expect(data.history[2].settlementStatus).toBe('Deferred to Next Installment');
+    expect(Date.parse(data.history[2].at)).toBeGreaterThanOrEqual(Date.parse(data.history[1].at));
+  }
+});
