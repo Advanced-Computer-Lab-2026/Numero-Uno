@@ -1,0 +1,43 @@
+name: Extra-hours regression
+on:
+  pull_request:
+    paths: ['server/**', 'client/**', '.github/workflows/extra-hours.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Start disposable MongoDB replica set
+        run: |
+          docker run -d --name mongo -p 27017:27017 mongo:8 --replSet rs0 --bind_ip_all
+          for i in $(seq 1 30); do
+            if docker exec mongo mongosh --quiet --eval 'db.adminCommand({ping:1})'; then break; fi
+            sleep 2
+          done
+          docker exec mongo mongosh --quiet --eval 'rs.initiate({_id:"rs0",members:[{_id:0,host:"localhost:27017"}]})'
+          for i in $(seq 1 30); do
+            if docker exec mongo mongosh --quiet --eval 'if (!db.hello().isWritablePrimary) quit(1)'; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+      - run: npm ci
+        working-directory: server
+      - run: npm test -- --runTestsByPath tests/extraHours.test.js
+        working-directory: server
+        env:
+          TEST_MONGO_URI: mongodb://127.0.0.1:27017/req87-ci-test?replicaSet=rs0
+      - run: npm ci
+        working-directory: client
+      - run: npm test -- src/App.extraHours.test.jsx src/api/apiClient.test.js src/components/ShellExtras.toast.test.jsx
+        working-directory: client
+      - run: npm run lint
+        working-directory: client
+      - run: npm run build
+        working-directory: client

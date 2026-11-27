@@ -43,6 +43,7 @@ const stubDraftApi = ({ ready = () => response({ draft: readyDraft }), processSc
     if (url.endsWith('/advising-schedule-drafts/context')) {
       return response({ students: [{ id: 's1', fullName: 'Ahmed Hassan', email: 'ahmed@student.guc.edu.eg', studentId: '58-1001' }], terms: [{ id: 't1', label: 'Winter 2026/2027' }] })
     }
+    if (url.includes('/advising-drafts/students?')) return response({ students: [{ id: 's1', fullName: 'Ahmed Hassan', email: 'ahmed@student.guc.edu.eg', studentId: '58-1001' }] })
     if (url.endsWith('/advising-schedule-drafts') && options.method === 'POST') return response({ draft: current })
     if (url.endsWith('/advising-schedule-drafts/d1')) return response({ draft: current })
     if (url.endsWith('/advising-schedule-drafts/d1/eligible-courses')) return response({ courses: [] })
@@ -67,7 +68,9 @@ const stubDraftApi = ({ ready = () => response({ draft: readyDraft }), processSc
 const openDraft = async (user) => {
   render(<App />)
   await user.click(screen.getByRole('button', { name: 'Advising schedule draft' }))
-  await user.selectOptions(await screen.findByLabelText('Advising student'), 's1')
+  await user.type(await screen.findByLabelText('Search advising students'), 'Ahmed Hassan')
+  await user.click(screen.getByRole('button', { name: 'Search' }))
+  await user.click(await screen.findByRole('button', { name: /Select Ahmed Hassan/ }))
   await user.selectOptions(screen.getByLabelText('Academic term'), 't1')
   await user.click(screen.getByRole('button', { name: 'Create or Open draft' }))
   return screen.findByRole('row', { name: /CSEN 401/ })

@@ -14,10 +14,10 @@ export function usePageBackTarget(page) {
         (node.dataset.backLabel || /^[←\s]*Back to\s/i.test(node.textContent.trim())),
       )
       const label = element ? (element.dataset.backLabel || element.textContent.trim().replace(/^[←\s]*Back to\s+/i, '').replace(/^./, letter => letter.toUpperCase())) : ''
-      setTarget(previous => previous?.element === element && previous?.label === label ? previous : element ? { element, label, currentLabel: element.dataset.currentLabel } : null)
+      setTarget(previous => previous?.element === element && previous?.label === label && previous?.currentLabel === element?.dataset.currentLabel ? previous : element ? { element, label, currentLabel: element.dataset.currentLabel } : null)
     }
     const observer = new MutationObserver(update)
-    observer.observe(document.getElementById('root'), { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'disabled', 'data-back-label', 'data-current-label'] })
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'disabled', 'data-back-label', 'data-current-label'] })
     queueMicrotask(update)
     return () => { cancelled = true; observer.disconnect() }
   }, [page])

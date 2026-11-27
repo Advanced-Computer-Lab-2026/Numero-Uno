@@ -12,7 +12,9 @@
 .draft-action-error strong { display: block; margin-bottom: 6px; font-size: 1rem; font-weight: 700; }
 .draft-action-error p { margin: 0; font-size: 0.95rem; line-height: 1.6; overflow-wrap: anywhere; }
 .extra-hours-card > .button + h2 { margin-top: 20px; }
-.draft-student-search .search-toolbar { margin-top: 0; }
+.draft-student-search .search-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) 120px; align-items: end; gap: 12px; margin-top: 0; }
+.draft-student-search .search-toolbar .field { min-width: 0; margin: 0; }
+.draft-student-search .search-toolbar > .button { width: 100%; min-width: 0; }
 .draft-student-results { list-style: none; padding: 0; display: grid; gap: 8px; }
 .extra-hours-card .draft-student-results li { margin: 0; }
 .draft-student-results .button { width: 100%; display: flex; flex-direction: column; align-items: start; text-align: left; gap: 5px; padding: 14px 16px; }
@@ -20,15 +22,19 @@
 .draft-selected-student { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 16px 18px; border: 1px solid var(--sec-border, var(--border)); border-radius: 10px; background: var(--sec-tint, var(--bg)); }
 .draft-selected-student > span { min-width: 0; display: grid; gap: 5px; }
 .draft-selected-student > span > span { font-size: 13px; color: var(--text); overflow-wrap: anywhere; }
-.draft-open-form { display: grid; grid-template-columns: minmax(0, 360px) auto; justify-content: start; align-items: end; gap: 12px 16px; padding: 20px; margin: 24px 0 32px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); }
+.draft-open-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 360px); justify-content: start; align-items: end; gap: 16px 20px; padding: 20px; margin: 24px 0 32px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); }
 .draft-open-form .field { margin: 0; }
+.draft-open-form .draft-student-search { min-width: 0; grid-column: 1 / -1; }
+.draft-term-open { display: flex; align-items: end; gap: 16px; grid-column: 1 / -1; }
+.draft-term-open .field { flex: 1 1 360px; }
+.draft-term-open > .button { min-width: 160px; margin: 0; }
 .draft-open-form > .field-hint { grid-column: 1 / -1; margin: 0; }
 .draft-open-form > .button { min-width: 160px; margin: 0; }
 .draft-list-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px 20px; margin-top: 32px; }
 .draft-list-heading h2 { margin: 0; }
 .extra-hours-draft-list .button { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 16px; text-align: left; text-decoration: none; }
 .extra-hours-draft-list .button > span:first-child { flex: 1; min-width: 0; }
-@media (max-width: 600px) { .draft-open-form { grid-template-columns: minmax(0, 1fr); padding: 16px; } .draft-open-form > .button { width: 100%; } }
+@media (max-width: 600px) { .draft-open-form { grid-template-columns: minmax(0, 1fr); padding: 16px; } .draft-term-open { align-items: stretch; flex-direction: column; gap: 12px; } .draft-term-open > .button { width: 100%; } }
 .extra-hours-summary {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
@@ -204,3 +210,53 @@
   .extra-hours-details { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .extra-hours-details dd { margin-bottom: 12px; }
 }
+
+/* Campus request detail layout: grouped facts, clear cost and one primary decision. */
+.extra-hours-details.request-detail-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.request-detail-field { padding: 16px; border: 1px solid var(--border); border-radius: 10px; background: #f8fafc; min-width: 0; }
+.request-detail-field dt { font-size: 12px; margin-bottom: 8px; line-height: 1.5; }
+.request-detail-field dd { font-size: 14px; font-weight: 550; line-height: 1.6; }
+.request-cost-total { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; align-items: center; padding: 18px 20px; margin-top: 16px; border-radius: 10px; background: var(--sec-tint); border: 1px solid var(--sec-soft); color: var(--sec-strong); }
+.request-cost-total strong { font-size: 22px; }
+.extra-hours-decision { padding-top: 24px; border-top: 1px solid var(--border); }
+@media (max-width: 900px) { .extra-hours-details.request-detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 540px) { .extra-hours-details.request-detail-grid { grid-template-columns: minmax(0, 1fr); } }
+
+.request-error-message { display: block; margin-top: 6px; }
+
+/* Request index: one search action, quiet rows, readable identity and visible row actions. */
+.extra-hours-card .extra-hours-search { padding: 20px 0 24px; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; margin-top: 16px; margin-bottom: 24px; background: transparent; }
+.extra-hours-toolbar .input, .extra-hours-toolbar .select { min-height: 42px; border-radius: 8px; }
+.extra-hours-card .extra-hours-toolbar > .button { min-height: 42px; }
+.extra-hours-results { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; color: var(--text); font-size: 13px; margin: 0 0 16px; }
+.request-result-count { display: inline-grid; place-items: center; min-width: 28px; height: 28px; padding: 0 6px; box-sizing: border-box; border-radius: 8px; background: var(--sec-tint); color: var(--sec-strong); font-size: 14px; font-weight: 700; }
+.request-student { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.request-student > span:last-child { min-width: 0; }
+.request-student strong { display: block; font-size: 13px; font-weight: 600; line-height: 1.55; color: var(--text-h); }
+.request-student .details-meta { font-size: 11px; margin-top: 4px; color: var(--text); letter-spacing: .015em; }
+.request-student-avatar { display: inline-grid; place-items: center; flex: 0 0 34px; width: 34px; height: 34px; border-radius: 10px; background: var(--sec-tint); color: var(--sec-strong); border: 1px solid var(--sec-soft); font-size: 11px; font-weight: 700; }
+.app-view .request-list-table tbody tr:nth-child(even) { background: #f8fafc; }
+.app-view .request-list-table tbody tr:hover { background: var(--sec-tint); }
+.request-list-table td { padding: 18px 12px; vertical-align: middle; line-height: 1.6; }
+.request-list-table td[data-label="Hours"], .request-list-table td[data-label="Total"] { font-variant-numeric: tabular-nums; font-weight: 600; }
+.request-list-table td[data-label="Total"] { white-space: nowrap; }
+.request-list-table .badge { white-space: nowrap; font-size: 11px; padding: 4px 9px; }
+.app-view[data-section] .extra-hours-card .request-view-button.button-secondary { display: inline-flex; align-items: center; gap: 10px; white-space: nowrap; min-height: 34px; padding: 7px 11px; border-radius: 8px; background: #fff; border-color: var(--border); color: var(--sec-strong); font-weight: 600; font-size: 12px; text-decoration: none; }
+.app-view[data-section] .extra-hours-card .request-view-button.button-secondary:hover { background: var(--sec-tint); border-color: var(--sec); }
+@media (max-width: 1100px) { .request-list-table td { padding: 0; } .request-list-table td[data-label="Student"] { grid-column: 1 / -1; } }
+@media (max-width: 600px) { .extra-hours-card .extra-hours-search { padding-top: 12px; } .request-student strong { font-size: 14px; } }
+.request-settlement-option { display: block; color: var(--text); font-size: 11px; margin-bottom: 6px; }
+
+/* Keep the frequent decision filter visible and align related row information. */
+.extra-hours-toolbar > .filter-choices { flex: 1 1 100%; padding-top: 16px; margin-top: 4px; border-top: 1px solid var(--border); }
+.extra-hours-toolbar > .filter-choices legend { float: left; width: 100%; margin-bottom: 10px; font-size: 12px; color: var(--text); }
+.extra-hours-toolbar > .filter-choices > div { clear: both; }
+.extra-hours-toolbar > .filter-choices label { min-height: 36px; padding: 8px 14px; }
+.request-student .details-meta { white-space: nowrap; overflow-wrap: normal; }
+.request-settlement { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.request-settlement .request-settlement-option { margin: 0; line-height: 1.5; }
+.request-list-table .request-settlement .badge { white-space: normal; max-width: 180px; line-height: 1.45; text-align: left; box-sizing: border-box; }
+.request-list-table td[data-label="Submitted"] time { display: block; min-width: 98px; max-width: 130px; font-variant-numeric: tabular-nums; }
+.request-list-table td[data-label="Hours"], .request-list-table th:nth-child(3) { text-align: center; }
+.request-list-table td[data-label="Details"] { vertical-align: middle; }
+@media (max-width: 540px) { .extra-hours-toolbar > .filter-choices > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } .extra-hours-toolbar > .filter-choices label { min-width: 0; } }

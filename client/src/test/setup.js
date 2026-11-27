@@ -11,6 +11,19 @@ vi.mock('../api/homeStatusApi', () => ({
   getTodaysClasses: vi.fn(() => new Promise(() => {})),
 }))
 
+// jsdom has <dialog> but not its methods. A minimal stand-in that opens and closes it the way a browser
+// does (the `open` attribute), so components using showModal() can be tested.
+if (typeof HTMLDialogElement !== 'undefined' && !HTMLDialogElement.prototype.showModal) {
+  HTMLDialogElement.prototype.showModal = function showModal() { this.setAttribute('open', '') }
+  HTMLDialogElement.prototype.show = function show() { this.setAttribute('open', '') }
+  HTMLDialogElement.prototype.close = function close(returnValue) {
+    if (!this.hasAttribute('open')) return
+    if (returnValue !== undefined) this.returnValue = returnValue
+    this.removeAttribute('open')
+    this.dispatchEvent(new Event('close'))
+  }
+}
+
 // globals are off, so RTL's automatic cleanup is not registered: do it here, and start every
 // test with empty storage so a session never leaks from one test into the next.
 afterEach(() => {

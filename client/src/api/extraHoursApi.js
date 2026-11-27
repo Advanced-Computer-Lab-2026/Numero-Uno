@@ -1,7 +1,7 @@
 import { ApiError, request } from './apiClient'
-export const listExtraHours = (token, filters = {}) => {
+export const listExtraHours = (token, filters = {}, signal) => {
   const query = new URLSearchParams(Object.entries(filters).filter(([, v]) => v))
-  return request(`/extra-hours?${query}`, { token })
+  return request(`/extra-hours?${query}`, { token, signal })
 }
 export const extraHoursAction = (token, id, action, body = {}) =>
   request(`/extra-hours/${id}/${action}`, { token, method: 'POST', body })
