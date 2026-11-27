@@ -5,6 +5,9 @@ import AcademicHistory from '../components/AcademicHistory'
 import Alert from '../components/ui/Alert'
 import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
+import Modal from '../components/ui/Modal'
+import Badge from '../components/ui/Badge'
+import AdvisingStudentSummary from '../components/AdvisingStudentSummary'
 import SelectField from '../components/ui/SelectField'
 import StudentWeeklySchedule from '../components/StudentWeeklySchedule'
 import ExitExamRequests from '../components/ExitExamRequests'
@@ -19,9 +22,30 @@ const EMPTY_FILTERS = {
   pendingRequestType: '',
 }
 
+// The list shows this many students at first, and this many more each time "Show more students" is pressed.
+const PAGE_SIZE = 10
+
 const toOptions = (values) => values.map((value) => ({ value, label: value }))
 const show = (value) => value ?? '—'
 const formatTime = (value) => (value ? formatDateTime(value) : '—')
+
+// "Ahmed Hassan" -> "AH", for the popup's avatar.
+const initials = (name = '') =>
+  String(name)
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0].toUpperCase())
+    .join('')
+
+// The workflow status pill colour in the popup's header.
+function workflowTone(status = '') {
+  const value = String(status).toLowerCase()
+  if (value.startsWith('processed')) return 'success'
+  if (value.startsWith('ready')) return 'accent'
+  if (value.startsWith('draft')) return 'warning'
+  return 'neutral'
+}
 
 // Req 50-53, 54, and 118 (Advisor):
 // Search and filter advising students, view student details and academic history,
@@ -36,8 +60,8 @@ function AdvisingStudentsPage({ user, token, onSessionExpired }) {
   const [detail, setDetail] = useState(null)
   const [reloadKey, setReloadKey] = useState(0)
   const [warningState, setWarningState] = useState({ status: 'idle' })
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
   const headingRef = useRef(null)
-  const detailRef = useRef(null)
 
   useEffect(() => {
     let cancelled = false
@@ -47,6 +71,8 @@ function AdvisingStudentsPage({ user, token, onSessionExpired }) {
         if (cancelled) return
         setOptions(filterOptions)
         setState({ status: 'loaded', students })
+        // A new search or filter starts again from the first students.
+        setVisibleCount(PAGE_SIZE)
       })
       .catch((error) => {
         if (cancelled) return
@@ -58,10 +84,6 @@ function AdvisingStudentsPage({ user, token, onSessionExpired }) {
       cancelled = true
     }
   }, [token, applied, reloadKey, onSessionExpired])
-
-  useEffect(() => {
-    if (detail) detailRef.current?.focus()
-  }, [detail])
 
   const startLoading = () => setState({ status: 'loading' })
 
@@ -93,10 +115,10 @@ function AdvisingStudentsPage({ user, token, onSessionExpired }) {
     }
   }
 
+  // The popup puts focus back on the student's name that opened it.
   const closeDetail = () => {
     setWarningState({ status: 'idle' })
     setDetail(null)
-    headingRef.current?.focus()
   }
 
   const canSendProbationWarning = ['advisor', 'coordinator'].includes(
@@ -234,7 +256,9 @@ function AdvisingStudentsPage({ user, token, onSessionExpired }) {
         {state.status === 'loaded' && state.students.length > 0 && (
           <div className="account-table-wrap">
             <p className="catalogue-count" aria-live="polite">
-              {state.students.length} advising student(s)
+              {state.students.length > visibleCount
+                ? `Showing ${visibleCount} of ${state.students.length} advising students`
+                : `${state.students.length} advising student(s)`}
             </p>
 
             <table className="account-table advising-table">
@@ -250,7 +274,7 @@ function AdvisingStudentsPage({ user, token, onSessionExpired }) {
               </thead>
 
               <tbody>
-                {state.students.map((student) => (
+                {state.students.slice(0, visibleCount).map((student) => (
                   <tr key={student.id}>
                     <th scope="row">
                       <Button
@@ -277,16 +301,43 @@ function AdvisingStudentsPage({ user, token, onSessionExpired }) {
             </table>
           </div>
         )}
+
+        {state.status === 'loaded' && state.students.length > visibleCount && (
+          <div className="advising-show-more">
+            <Button
+              variant="secondary"
+              onClick={() => setVisibleCount((count) => count + PAGE_SIZE)}
+            >
+              Show more students ({state.students.length - visibleCount} more)
+            </Button>
+          </div>
+        )}
       </Card>
 
       {detail && (
-        <Card wide>
-          <h2 ref={detailRef} tabIndex={-1}>
-            {detail.status === 'loaded'
-              ? detail.student.fullName
-              : detail.name}
-          </h2>
-
+        <Modal
+          eyebrow="Advising student"
+          title={detail.status === 'loaded' ? detail.student.fullName : detail.name ?? 'Student details'}
+          avatar={initials(detail.status === 'loaded' ? detail.student.fullName : detail.name)}
+          subtitle={
+            detail.status === 'loaded' ? (
+              <>
+                <span>{[detail.student.studentId, detail.student.email].filter(Boolean).join(' · ')}</span>
+                {detail.student.major && <span className="modal-card-tag">{detail.student.major}</span>}
+                {detail.student.currentSemester != null && (
+                  <span className="modal-card-tag">Semester {detail.student.currentSemester}</span>
+                )}
+              </>
+            ) : null
+          }
+          aside={
+            detail.status === 'loaded' && detail.student.scheduleStatus ? (
+              <Badge tone={workflowTone(detail.student.scheduleStatus)}>{detail.student.scheduleStatus}</Badge>
+            ) : null
+          }
+          closeLabel="Close details"
+          onClose={closeDetail}
+        >
           {detail.status === 'loading' && (
             <p>Loading student details...</p>
           )}
@@ -297,38 +348,7 @@ function AdvisingStudentsPage({ user, token, onSessionExpired }) {
 
           {detail.status === 'loaded' && (
             <>
-              <dl className="advising-details">
-                {[
-                  ['Student ID', detail.student.studentId],
-                  ['GUC email', detail.student.email],
-                  ['Major', detail.student.major],
-                  ['Current semester', detail.student.currentSemester],
-                  ['GPA', detail.student.gpa],
-                  ['Academic standing', detail.student.academicStanding],
-                  ['Consecutive probation semesters', detail.student.consecutiveProbationSemesters ?? 0],
-                  [
-                    'Probation warning email',
-                    detail.student.probationWarningSentAt
-                      ? `Sent on ${formatTime(detail.student.probationWarningSentAt)}`
-                      : detail.student.probationWarningEligible
-                        ? 'Eligible (not sent yet)'
-                        : 'Not applicable',
-                  ],
-                  ['Advisor', detail.student.advisor?.fullName ?? 'Unassigned'],
-                  ['Advising reason', detail.student.advisingReason],
-                  ['Credit-hour allowance', detail.student.creditHourAllowance?.hours == null ? 'Not available' : `${detail.student.creditHourAllowance.hours} hours${detail.student.creditHourAllowance.probation ? ' (25% probation reduction)' : ''}`],
-                  ['Workflow status', detail.student.scheduleStatus],
-                  ['Bachelor-project eligibility', detail.student.bachelorProjectEligibility ? `${detail.student.bachelorProjectEligibility.status} — ${detail.student.bachelorProjectEligibility.reason}` : 'Not available'],
-                  ['Blocking step', detail.student.blockingStep],
-                  ['Pending request type', detail.student.pendingRequestType],
-                  ['Last updated', formatTime(detail.student.updatedAt)],
-                ].map(([label, value]) => (
-                  <div key={label}>
-                    <dt>{label}</dt>
-                    <dd>{show(value)}</dd>
-                  </div>
-                ))}
-              </dl>
+              <AdvisingStudentSummary student={detail.student} />
 
               {/* Req 118: probation warning email after two consecutive probation semesters */}
               {canSendProbationWarning &&
@@ -384,11 +404,7 @@ function AdvisingStudentsPage({ user, token, onSessionExpired }) {
               />
             </>
           )}
-
-          <Button variant="secondary" onClick={closeDetail}>
-            Close details
-          </Button>
-        </Card>
+        </Modal>
       )}
     </main>
   )

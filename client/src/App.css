@@ -1381,6 +1381,13 @@
   min-width: 760px;
 }
 
+/* "Show more students" under the Advising students list. */
+.advising-show-more {
+  display: flex;
+  justify-content: center;
+  margin: 16px 0 4px;
+}
+
 .advising-details {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
