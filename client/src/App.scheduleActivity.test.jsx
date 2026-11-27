@@ -458,7 +458,7 @@ describe("Req 125: search the schedule activity history by student ID or staff m
     await openSearchable(user, staff)
 
     expect(searchBox()).toHaveValue('')
-    expect(searchBox()).toHaveAccessibleDescription("Student ID (e.g. 58-1001), or a staff member's name or GUC email.")
+    expect(searchBox()).toHaveAccessibleDescription("Student ID or name (e.g. 58-1001), or a staff member's name or GUC email.")
     expect(searchForm().getByRole('button', { name: 'Search' })).toBeInTheDocument()
   })
 
