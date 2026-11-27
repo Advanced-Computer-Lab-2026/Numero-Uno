@@ -12,15 +12,19 @@ import { usePageBackTarget } from '../utils/usePageBackTarget'
 // Pages reached from the top bar's bell and avatar instead of a sidebar link.
 const TOP_BAR_PAGES = ['notifications', 'profile']
 
-// Sidebar sections the user has collapsed, remembered in this browser (a convenience only, so failures are ignored).
-const COLLAPSED_KEY = 'guc.nav.collapsed'
-const readCollapsed = () => {
+// Sidebar sections the user opened or closed themself ({ id: true | false }), remembered in this browser (a
+// convenience only, so failures are ignored). A section without a choice follows the default (see `isOpen` below).
+const SECTIONS_KEY = 'guc.nav.sections'
+const readSectionChoices = () => {
   try {
-    return new Set(JSON.parse(window.localStorage.getItem(COLLAPSED_KEY) ?? '[]'))
+    const value = JSON.parse(window.localStorage.getItem(SECTIONS_KEY) ?? '{}')
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : {}
   } catch {
-    return new Set()
+    return {}
   }
 }
+// Above this many links the sidebar would scroll on a laptop, so away from Home only the current section starts open.
+const COMPACT_AFTER = 10
 // Whether the desktop sidebar is shrunk to an icon rail (remembered in this browser).
 const RAIL_KEY = 'guc.nav.rail'
 const readRail = () => {
@@ -38,9 +42,9 @@ const saveRail = (on) => {
   }
 }
 
-const saveCollapsed = (ids) => {
+const saveSectionChoices = (choices) => {
   try {
-    window.localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...ids]))
+    window.localStorage.setItem(SECTIONS_KEY, JSON.stringify(choices))
   } catch {
     // private window or blocked storage: the sections simply start open next time
   }
@@ -52,7 +56,7 @@ const saveCollapsed = (ids) => {
 function AppHeader({ user, token, currentPage, unreadCount, onNavigate, onLogout, onNotificationsChanged, canGoBack = false, onBack, backLabel = 'Home' }) {
   const localBack = usePageBackTarget(currentPage)
   const [menuOpen, setMenuOpen] = useState(false)
-  const [collapsed, setCollapsed] = useState(readCollapsed)
+  const [sectionChoices, setSectionChoices] = useState(readSectionChoices)
   const [paletteOpen, setPaletteOpen] = useState(false)
   // The page the bell's panel was opened on: it shows only while that page is still showing, so moving to
   // another page (from the menu, Back or a shortcut) closes it.
@@ -83,12 +87,10 @@ function AppHeader({ user, token, currentPage, unreadCount, onNavigate, onLogout
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
-  const toggleSection = (id) => {
-    setCollapsed((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      saveCollapsed(next)
+  const toggleSection = (id, wasOpen) => {
+    setSectionChoices((prev) => {
+      const next = { ...prev, [id]: !wasOpen }
+      saveSectionChoices(next)
       return next
     })
   }
@@ -99,6 +101,8 @@ function AppHeader({ user, token, currentPage, unreadCount, onNavigate, onLogout
   const groups = NAV_GROUPS
     .map((group) => ({ ...group, links: items.filter((item) => item.group === group.id) }))
     .filter((group) => group.links.length > 0)
+  // Staff have many links: away from Home, only the section holding the current page starts open, so the list fits.
+  const compact = currentPage !== 'home' && items.length > COMPACT_AFTER
   const currentLabel = pageLabel(currentPage)
   // A refresh or direct link starts a new in-memory visit. Keep a way out even without a prior app page.
   const showBack = canGoBack || currentPage !== 'home'
@@ -138,15 +142,17 @@ function AppHeader({ user, token, currentPage, unreadCount, onNavigate, onLogout
           </button>
           <nav className="app-nav" id="app-nav" aria-label="Main">
             {groups.map(({ id, label: groupLabel, links }) => {
-              // The section holding the current page never hides it.
-              const isOpen = rail || !groupLabel || !collapsed.has(id) || links.some((link) => link.page === currentPage)
+              // The section holding the current page never hides it. Otherwise the user's own choice wins, and
+              // without one a section is open unless the sidebar is compact.
+              const isCurrent = links.some((link) => link.page === currentPage)
+              const isOpen = rail || !groupLabel || isCurrent || (sectionChoices[id] ?? !compact)
               return (
               <div key={id} className={`app-nav-group${isOpen ? '' : ' is-collapsed'}`} role={groupLabel ? 'group' : undefined}
                 data-section={id}
                 aria-labelledby={groupLabel ? `app-nav-group-${id}` : undefined}>
                 {groupLabel && (
                   <button type="button" className="app-nav-group-label" id={`app-nav-group-${id}`}
-                    aria-expanded={isOpen} onClick={() => toggleSection(id)}>
+                    aria-expanded={isOpen} onClick={() => toggleSection(id, isOpen)}>
                     {groupLabel}
                     <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor"
                       strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">

@@ -72,6 +72,31 @@ it('starts at Home again after logging out', async () => {
   expect(window.location.hash).toBe('#/home')
 })
 
+it('opens only the current section for staff away from Home, and remembers a section they open', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ success: true, data: [] }) })))
+  const coordinator = { id: 'u3', fullName: 'Cara Coordinator', email: 'cara@guc.edu.eg', role: 'coordinator' }
+  seedSession({ user: coordinator })
+
+  // Home is in no section, so every section is open there.
+  const { unmount } = render(<App />)
+  expect(screen.getByRole('button', { name: 'Academic records' })).toBeInTheDocument()
+
+  // On a Schedule page only Schedule is open; the other sections fold away.
+  unmount()
+  window.history.replaceState(null, '', '/#/schedule-templates')
+  render(<App />)
+  expect(screen.getByRole('button', { name: 'Schedule templates' })).toHaveAttribute('aria-current', 'page')
+  expect(screen.getByRole('button', { name: 'Schedule', expanded: true })).toBeInTheDocument()
+  const academics = screen.getByRole('button', { name: 'Academics', expanded: false })
+  expect(screen.queryByRole('button', { name: 'Academic records' })).not.toBeInTheDocument()
+
+  // Opening a section is the user's choice, and it is remembered for the next page.
+  await userEvent.click(academics)
+  expect(academics).toHaveAttribute('aria-expanded', 'true')
+  expect(screen.getByRole('button', { name: 'Academic records' })).toBeInTheDocument()
+  expect(JSON.parse(localStorage.getItem('guc.nav.sections'))).toEqual({ academics: true })
+})
+
 it('collapses the links behind a Menu button that closes after a link is chosen', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => walletResponse()))
   seedSession()

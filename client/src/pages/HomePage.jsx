@@ -197,6 +197,7 @@ function HomePage({ user, token, onNavigate }) {
   const facts = status?.facts ?? []
   const term = status?.term ?? null
   const hasAside = upcoming.length > 0 || recent.length > 0
+  const sections = sectionsOf(user.role)
   // Each block rises into place a beat after the one before it.
   const rise = (order) => ({ '--rise': order })
 
@@ -207,11 +208,13 @@ function HomePage({ user, token, onNavigate }) {
     <main className="page page-top home-page">
       <header className="home-hero home-rise" style={rise(0)}>
         <span className="home-band" aria-hidden="true">
-          {sectionsOf(user.role).map(({ id, count }) => <span key={id} data-section={id} style={{ flexGrow: count }} />)}
+          {sections.map(({ id, count }) => <span key={id} data-section={id} style={{ flexGrow: count }} />)}
         </span>
+        {/* Soft lights drifting behind the banner's text. */}
+        <span className="home-glow" aria-hidden="true"><span /><span /><span /></span>
         <div className="home-greeting">
           <p className="home-eyebrow">Home · <span className="home-role">{roleLabel(user.role)}</span></p>
-          <h1>Welcome, {user.fullName}</h1>
+          <h1>Welcome, <span className="home-name">{user.fullName}</span></h1>
           <p className="home-date">{greeting(now)} · {longDate(now)}</p>
         </div>
         {term && <TermBadge term={term} />}
@@ -231,6 +234,7 @@ function HomePage({ user, token, onNavigate }) {
               <li key={`${page}-${label}`} className="home-rise" style={rise(index + 1)}>
                 <button type="button" className="home-stat" data-section={pageSection(page)} onClick={() => onNavigate(page)}>
                   <span className="home-stat-icon" aria-hidden="true"><NavIcon name={page} /></span>
+                  <span className="home-stat-mark" aria-hidden="true"><NavIcon name={page} /></span>
                   <span className="home-stat-label">{label}</span>
                   <span className="home-stat-value">{value}</span>
                   {detail && <span className="home-stat-detail">{detail}</span>}
