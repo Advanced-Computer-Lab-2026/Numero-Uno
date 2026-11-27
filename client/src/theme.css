@@ -1051,3 +1051,236 @@ kbd {
 .toast-error .toast-dismiss { color: #64748b; }
 .toast-dismiss:hover { background: #e2e8f044; }
 @media (max-width: 600px) { .toast-region { max-width: none; } }
+
+/* ---- Home: the one page where every section's colour meets -------------------------------------------------- */
+/* The banner is a deep indigo field lit by the section colours (teal, amber, pink), with white text on it. The
+   figure tiles and panels each wear their own section colour: a solid icon, a tinted wash and a coloured top edge.
+   Text on colour stays at WCAG AA: white on the dark banner, each section's strong shade on its own tint. */
+.home-page {
+  background:
+    radial-gradient(900px 420px at 0% 0%, rgba(99, 102, 241, 0.08), transparent 60%),
+    radial-gradient(800px 420px at 100% 100%, rgba(20, 184, 166, 0.07), transparent 60%);
+}
+
+.home-page .home-hero {
+  isolation: isolate;
+  padding: 44px 32px 32px;
+  color: #fff;
+  background:
+    radial-gradient(circle at 8% 130%, rgba(45, 212, 191, 0.5), transparent 42%),
+    radial-gradient(circle at 92% -30%, rgba(251, 191, 36, 0.42), transparent 40%),
+    radial-gradient(circle at 62% 140%, rgba(236, 72, 153, 0.4), transparent 45%),
+    linear-gradient(120deg, #1e1b4b 0%, #3730a3 48%, #6d28d9 100%);
+  border: 0;
+  box-shadow: 0 22px 44px -24px rgba(55, 48, 163, 0.65), 0 2px 6px rgba(30, 27, 75, 0.12);
+
+  /* A soft dotted field fading in from the right, and a large faint ring behind the term. */
+  &::before {
+    position: absolute;
+    inset: 0 0 0 45%;
+    z-index: -1;
+    content: '';
+    background-image: radial-gradient(rgba(255, 255, 255, 0.22) 1.2px, transparent 1.6px);
+    background-size: 18px 18px;
+    mask-image: linear-gradient(to left, #000 10%, transparent 90%);
+    pointer-events: none;
+  }
+  &::after {
+    position: absolute;
+    top: -90px;
+    right: -70px;
+    z-index: -1;
+    width: 280px;
+    height: 280px;
+    content: '';
+    border: 40px solid rgba(255, 255, 255, 0.07);
+    border-radius: 50%;
+    pointer-events: none;
+  }
+
+  .home-band {
+    height: 6px;
+  }
+  .home-greeting h1 {
+    font-size: 30px;
+    color: #fff;
+  }
+  .home-eyebrow {
+    color: #c7d2fe;
+  }
+  .home-role {
+    color: #fff;
+  }
+  .home-date {
+    font-size: 15px;
+    color: rgba(255, 255, 255, 0.86);
+  }
+}
+
+/* The term sits in a frosted pill; the ring fills in amber on the dark field. */
+.home-page .home-term {
+  padding: 10px 22px 10px 10px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  backdrop-filter: blur(6px);
+
+  .home-term-ring-track { stroke: rgba(255, 255, 255, 0.2); }
+  .home-term-ring-fill { stroke: #fcd34d; }
+  .home-term-ring-value,
+  .home-term-ring-value .nav-icon { color: #fff; }
+  .home-term-label { color: #c7d2fe; }
+  .home-term-phase { color: #fff; }
+}
+
+/* Figure tiles: a wash of the section's tint, a solid icon, the figure in the section's strong shade, and a faint
+   circle of its colour in the corner. */
+.home-page .home-stat {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(160deg, var(--sec-tint) 0%, #fff 72%);
+  border-color: var(--sec-soft);
+  border-top-width: 4px;
+
+  &::after {
+    position: absolute;
+    right: -30px;
+    bottom: -30px;
+    width: 104px;
+    height: 104px;
+    content: '';
+    background: var(--sec);
+    border-radius: 50%;
+    opacity: 0.08;
+    transition: transform 0.25s;
+    pointer-events: none;
+  }
+  &:hover::after {
+    transform: scale(1.15);
+  }
+  /* While loading, the placeholders keep their grey shimmer. */
+  &.home-skeleton {
+    background: linear-gradient(90deg, #eef1f6 0%, #f7f8fb 50%, #eef1f6 100%);
+    background-size: 200% 100%;
+    border-color: transparent;
+  }
+  &.home-skeleton::after {
+    display: none;
+  }
+}
+
+.home-page .home-stat-icon {
+  color: #fff;
+  background: var(--sec);
+  box-shadow: 0 6px 14px -6px var(--sec);
+}
+
+.home-page .home-stat-value {
+  color: var(--sec-strong);
+}
+
+/* Panels: each in its own colour, with a coloured top edge, a tint glowing from the top corner and a solid icon. */
+.home-page .home-today {
+  --sec: #1d4ed8; --sec-strong: #1e40af; --sec-tint: #eff6ff; --sec-soft: #bfdbfe;
+}
+.home-page .home-upcoming {
+  --sec: #0f766e; --sec-strong: #115e59; --sec-tint: #f0fdfa; --sec-soft: #99f6e4;
+}
+.home-page .home-recent {
+  --sec: #be185d; --sec-strong: #9d174d; --sec-tint: #fdf2f8; --sec-soft: #fbcfe8;
+}
+
+.home-page .home-panel {
+  position: relative;
+  overflow: clip;
+  padding-top: 24px;
+  background:
+    radial-gradient(420px 180px at 100% 0%, var(--sec-tint), transparent 70%),
+    #fff;
+  border-color: var(--home-border);
+
+  &::before {
+    position: absolute;
+    inset: 0 0 auto;
+    height: 4px;
+    content: '';
+    background: linear-gradient(90deg, var(--sec), var(--sec-soft));
+  }
+}
+
+.home-page .home-panel-icon {
+  color: #fff;
+  background: var(--sec);
+  box-shadow: 0 6px 14px -6px var(--sec);
+}
+
+.home-page .home-panel-link {
+  color: var(--sec-strong);
+  &:focus-visible { outline-color: var(--sec); }
+}
+
+/* The schedule steps take the panel's colour too. */
+.home-page .home-steps li.is-current {
+  color: var(--sec-strong);
+  background: var(--sec-tint);
+  border-color: var(--sec-soft);
+}
+.home-page .is-current .home-step-mark {
+  background: var(--sec);
+}
+
+/* Rows (coming up, recent pages): a light outline at rest, filled with their section's tint on hover, and a solid
+   icon in their own colour. */
+.home-page .home-row {
+  background: rgba(255, 255, 255, 0.7);
+  border-color: var(--home-border);
+
+  &:hover {
+    background: var(--sec-tint);
+    border-color: var(--sec-soft);
+    box-shadow: 0 4px 12px -6px rgba(16, 24, 40, 0.18);
+  }
+}
+
+.home-page .home-row-icon {
+  color: #fff;
+  background: var(--sec);
+}
+
+@media (max-width: 600px) {
+  .home-page .home-hero {
+    padding: 34px 18px 20px;
+  }
+  .home-page .home-hero .home-greeting h1 {
+    font-size: 23px;
+  }
+  .home-page .home-term {
+    padding-right: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-page .home-stat::after { transition: none; }
+  .home-page .home-stat:hover::after { transform: none; }
+}
+
+/* On paper the banner prints plainly: dark text, no fill. */
+@media print {
+  .home-page,
+  .home-page .home-hero,
+  .home-page .home-panel,
+  .home-page .home-stat {
+    background: none;
+    box-shadow: none;
+  }
+  .home-page .home-hero {
+    color: inherit;
+    border: 1px solid #ccc;
+    &::before, &::after { display: none; }
+    .home-greeting h1, .home-role, .home-date, .home-eyebrow { color: #000; }
+  }
+  .home-page .home-term,
+  .home-page .home-term-label,
+  .home-page .home-term-phase,
+  .home-page .home-term-ring-value { color: #000; background: none; border: 0; }
+}
