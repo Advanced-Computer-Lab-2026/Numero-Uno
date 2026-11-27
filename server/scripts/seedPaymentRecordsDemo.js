@@ -25,6 +25,8 @@ const reversals = require('../services/extraHoursReversalService');
 //   deferred           added to the next installment: a confirmation, and a charge that can be cancelled live
 //   refunded           paid from the wallet, then refunded by the Coordinator
 //   charge-cancelled   deferred, then cancelled by the Coordinator
+//   gateway-paid       paid by a prepared sandbox card payment (no checkout opened; the history says so)
+//   gateway-refunded   gateway-paid, then refunded to the wallet by the Coordinator
 const CASES = [
   { number: 8701, name: 'Youssef Tarek', target: 'failed', shows: 'Req 93: retry a failed card payment' },
   { number: 8702, name: 'Mariam Adel', target: 'expired', shows: 'Req 93: retry an expired (cancelled) card checkout' },
@@ -34,6 +36,37 @@ const CASES = [
   { number: 8706, name: 'Nadine Samir', target: 'paid', shows: 'Req 102: a paid charge to refund live' },
   { number: 8707, name: 'Hossam Wael', target: 'deferred', shows: 'Req 102: an unpaid deferred charge to cancel live' },
   { number: 8708, name: 'Rana Mostafa', target: 'charge-cancelled', shows: 'Req 98-100: a cancelled deferred charge in the records' },
+  // Volume for the records page (Req 98-100, 127): every status and method several times, with different courses
+  // (so amounts differ) and dates spread over the term (so the date filter and the export have something to cut).
+  // `at` is the day the payment or deferral is dated; the request's history and wallet entries move with it.
+  ...[
+    [8709, 'Ahmed Samy', 'paid', 'DE 303', '2026-09-03'],
+    [8710, 'Laila Hassan', 'gateway-paid', 'CSEN 301', '2026-09-08'],
+    [8711, 'Mostafa Gamal', 'deferred', 'PHYSp 301', '2026-09-12'],
+    [8712, 'Habiba Ashraf', 'refunded', 'EDPT 201', '2026-09-17'],
+    [8713, 'Ziad Khaled', 'paid', 'CHEMt 102', '2026-09-22'],
+    [8714, 'Farida Nabil', 'charge-cancelled', 'DE 303', '2026-09-26'],
+    [8715, 'Amr Ibrahim', 'gateway-paid', 'PHYSp 301', '2026-10-01'],
+    [8716, 'Jana Sherif', 'deferred', 'CSEN 301', '2026-10-05'],
+    [8717, 'Hassan Magdy', 'gateway-refunded', 'CHEMt 102', '2026-10-09'],
+    [8718, 'Malak Yasser', 'paid', 'EDPT 201', '2026-10-13'],
+    [8719, 'Seif Emad', 'deferred', 'DE 303', '2026-10-17'],
+    [8720, 'Nour Hesham', 'paid', 'CSEN 301', '2026-10-21'],
+    [8721, 'Adham Reda', 'charge-cancelled', 'PHYSp 301', '2026-10-24'],
+    [8722, 'Yara Mahmoud', 'gateway-paid', 'EDPT 201', '2026-10-28'],
+    [8723, 'Khaled Osama', 'refunded', 'DE 303', '2026-11-01'],
+    [8724, 'Hana Wagdy', 'deferred', 'CHEMt 102', '2026-11-04'],
+    [8725, 'Mohamed Ayman', 'paid', 'PHYSp 301', '2026-11-07'],
+    [8726, 'Rawan Tamer', 'gateway-refunded', 'CSEN 301', '2026-11-10'],
+    [8727, 'Tarek Sobhy', 'deferred', 'EDPT 201', '2026-11-13'],
+    [8728, 'Dina Raafat', 'paid', 'CHEMt 102', '2026-11-16'],
+    [8729, 'Belal Fawzy', 'charge-cancelled', 'CSEN 301', '2026-11-18'],
+    [8730, 'Aya Mounir', 'gateway-paid', 'DE 303', '2026-11-20'],
+    [8731, 'Hamza Sayed', 'refunded', 'PHYSp 301', '2026-11-22'],
+    [8732, 'Lina Kamal', 'deferred', 'DE 303', '2026-11-23'],
+    [8733, 'Marwan Essam', 'paid', 'CSEN 301', '2026-11-24'],
+    [8734, 'Sara Galal', 'charge-cancelled', 'EDPT 201', '2026-11-25'],
+  ].map(([number, name, target, course, at]) => ({ number, name, target, course, at, shows: 'Req 98-100, 127: records volume' })),
 ];
 const PASSWORD = process.env.SEED_PASSWORD || 'Password123!';
 const OPENING_CREDIT = 10000;
@@ -81,10 +114,48 @@ async function markCardAttempt(student, request, status) {
   });
 }
 
+// A gateway payment the services record only after Stripe verifies it. This hands the service the verified session it
+// expects, with plainly fake sandbox ids (cs_eval_/pi_eval_), and the history says no checkout was opened.
+async function sandboxGatewayPayment(student, request, number) {
+  const sessionId = `cs_eval_${number}`;
+  await ExtraRequest.updateOne({ _id: request._id, gatewaySession: { $exists: false } }, {
+    $set: { gatewaySession: sessionId },
+    $push: { history: { actor: student._id, event: 'Gateway checkout', decision: 'Approved', settlementOption: 'Pay Now', settlementStatus: 'Awaiting Payment',
+      note: 'Evaluation case: prepared as a paid sandbox card payment. No checkout was opened and nothing was charged.', at: new Date() } },
+  });
+  const { totalCost } = await extras.get(student, request.id);
+  await extras.settle(student, request.id, 'Gateway', { id: sessionId, payment_status: 'paid', livemode: false,
+    amount_total: totalCost * 100, currency: 'egp', payment_intent: `pi_eval_${number}`,
+    metadata: { request: request.id, student: String(student._id) } });
+}
+
+// Moves a case to its own day so the records span the term. The charge is dated `at` at 10:xx UTC, and everything
+// else about the case (the request and its history, the student's wallet entries, the reversal) moves by the same
+// amount, so events keep their order. Run again, it finds the charge already on that day and changes nothing.
+async function backdate(request, at) {
+  const charge = await ExtraHoursCharge.findOne({ request: request._id });
+  if (!charge) return;
+  const target = new Date(`${at}T10:00:00Z`);
+  target.setUTCMinutes(parseInt(String(request.student).slice(-2), 16) % 50);
+  const shift = target.getTime() - charge.createdAt.getTime();
+  if (Math.abs(shift) < 60 * 1000) return;
+  const move = (date) => date && new Date(date.getTime() + shift);
+  await ExtraHoursCharge.collection.updateOne({ _id: charge._id }, { $set: { createdAt: target, updatedAt: move(charge.updatedAt),
+    ...(charge.reversedAt && { reversedAt: move(charge.reversedAt) }) } });
+  const row = await ExtraRequest.findById(request._id).lean();
+  await ExtraRequest.collection.updateOne({ _id: row._id }, { $set: { createdAt: move(row.createdAt), updatedAt: move(row.updatedAt),
+    history: row.history.map((h) => ({ ...h, at: move(h.at) })) } });
+  for (const entry of await Ledger.find({ student: request.student }).lean()) {
+    await Ledger.collection.updateOne({ _id: entry._id }, { $set: { createdAt: move(entry.createdAt), updatedAt: move(entry.updatedAt) } });
+  }
+}
+
 async function prepare(entry, ctx) {
   const student = await account(entry.number, entry.name, ctx.advisor);
-  await passPrerequisites(student, ctx.prerequisites, ctx.past);
+  const { course, prerequisites } = ctx.courses[entry.course || 'CSEN 301'];
+  await passPrerequisites(student, prerequisites, ctx.past);
   const byWallet = ['paid', 'refunded'].includes(entry.target);
+  const byGateway = ['gateway-paid', 'gateway-refunded'].includes(entry.target);
   const deferred = ['deferred', 'charge-cancelled'].includes(entry.target);
   if (byWallet) await openingCredit(student);
   if (deferred) {
@@ -100,7 +171,7 @@ async function prepare(entry, ctx) {
       await drafts.createDraft({ studentId: student.id, academicTermId: ctx.term.id }, ctx.advisor);
       draft = await Draft.findOne({ student: student._id, academicTerm: ctx.term._id });
     }
-    await extraDrafts.submitExtra(ctx.advisor, draft.id, { courses: [ctx.course.id], requestedHours: ctx.course.creditHours });
+    await extraDrafts.submitExtra(ctx.advisor, draft.id, { courses: [course.id], requestedHours: course.creditHours });
     request = await ExtraRequest.findOne({ student: student._id, academicTerm: ctx.term._id });
   }
   const reload = async () => { request = await ExtraRequest.findById(request._id).select('+gatewaySession'); };
@@ -116,11 +187,12 @@ async function prepare(entry, ctx) {
   }
   if (request.settlementStatus === 'Awaiting Payment' && !request.gatewaySession) {
     if (byWallet) await extras.settle(student, request.id, 'Wallet');
+    else if (byGateway) await sandboxGatewayPayment(student, request, entry.number);
     else if (entry.target === 'failed') await markCardAttempt(student, request, 'Failed');
     else if (entry.target === 'expired') await markCardAttempt(student, request, 'Cancelled');
     await reload();
   }
-  if (entry.target === 'refunded' && request.settlementStatus === 'Paid') {
+  if (['refunded', 'gateway-refunded'].includes(entry.target) && request.settlementStatus === 'Paid') {
     await reversals.reverse(ctx.coordinator, request.id, { reason: 'Evaluation case: refunded to the wallet to show a reversed payment.' });
     await reload();
   }
@@ -129,6 +201,7 @@ async function prepare(entry, ctx) {
     await reload();
   }
 
+  if (entry.at) await backdate(request, entry.at);
   const charge = await ExtraHoursCharge.findOne({ request: request._id }).select('reference status');
   return { studentId: student.studentId, name: student.fullName, email: student.email,
     settlement: `${request.settlementOption} / ${request.settlementStatus}`,
@@ -144,15 +217,18 @@ async function main() {
   const past = await Term.findOne({ season: 'Spring', academicYear: '2025/2026' });
   if (!advisor || !coordinator || !term || !past) throw new Error('Run the core seed first (npm run seed).');
   if (term.advisingDeadline <= new Date()) throw new Error('The Winter 2026/2027 advising deadline has passed, so no draft can take extra hours.');
-  const course = await Course.findOne({ code: 'CSEN 301' });
-  const offering = course && await Offering.findOne({ course: course._id, academicTerm: term._id, published: true });
-  if (!offering) throw new Error('CSEN 301 must be offered and published in Winter 2026/2027 (npm run seed:evaluation prepares it).');
-  const prerequisites = await Course.find({ _id: { $in: course.prerequisites } });
+  const courses = {};
+  for (const code of new Set(CASES.map((c) => c.course || 'CSEN 301'))) {
+    const course = await Course.findOne({ code });
+    const offering = course && await Offering.findOne({ course: course._id, academicTerm: term._id, published: true });
+    if (!offering) throw new Error(`${code} must be offered and published in Winter 2026/2027 (npm run seed:evaluation prepares it).`);
+    courses[code] = { course, prerequisites: await Course.find({ _id: { $in: course.prerequisites } }) };
+  }
 
   const results = [];
   for (const entry of CASES) {
     try {
-      results.push(await prepare(entry, { advisor, coordinator, term, past, course, prerequisites }));
+      results.push(await prepare(entry, { advisor, coordinator, term, past, courses }));
     } catch (error) {
       results.push({ studentId: `60-${entry.number}`, name: entry.name, error: error.message });
     }
