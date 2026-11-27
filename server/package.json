@@ -7,6 +7,8 @@
     "start": "node index.js",
     "dev": "node --watch index.js",
     "seed": "node seed.js",
+    "seed:evaluation": "node scripts/seedEvaluationReadiness.js",
+    "check:evaluation": "node scripts/checkEvaluationReadiness.js",
     "seed:advising-draft": "node scripts/seedAdvisingDraftDemo.js",
     "seed:payments": "node scripts/seedPaymentRecordsDemo.js",
     "seed:req120": "node scripts/seedReq120Demo.js",
