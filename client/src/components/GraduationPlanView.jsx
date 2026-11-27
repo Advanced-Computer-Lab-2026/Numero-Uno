@@ -1,4 +1,5 @@
 import { planStatus } from '../utils/graduationPlanDisplay'
+import { electivesText, limitText } from '../utils/graduationPlanRules'
 import Badge from './ui/Badge'
 import { formatDateTime } from '../utils/formatDate'
 
@@ -37,7 +38,7 @@ function GraduationPlanView({ plan }) {
           <section key={term.label} className="plan-term" aria-label={term.label}>
             <h3>{term.label}</h3>
             <p className="details-meta">
-              {term.creditHours} / {term.creditLimit} credit hours
+              {term.creditHours} / {limitText(term.creditLimit)} credit hours
             </p>
             {term.courses.length === 0 ? (
               <p className="details-meta">No courses in this term.</p>
@@ -76,6 +77,7 @@ function GraduationPlanView({ plan }) {
       {plan.unassignedCourses?.length > 0 && (
         <p className="details-meta">Not yet assigned: {plan.unassignedCourses.map((course) => course.code).join(', ')}.</p>
       )}
+      {plan.status === 'draft' && plan.electivesStillNeeded > 0 && <p className="details-meta">{electivesText(plan.electivesStillNeeded)}</p>}
     </div>
   )
 }

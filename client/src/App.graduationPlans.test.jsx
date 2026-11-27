@@ -6,10 +6,11 @@ import { advisorUser, seedSession, studentUser } from './test/helpers'
 
 const coordinatorUser = { id: 'u3', fullName: 'Cora Coordinator', email: 'cora@guc.edu.eg', role: 'coordinator' }
 
+// Every term carries the same limit: here a separately approved 12-hour limit (Req 59, 103).
 const terms = [
-  { season: 'Spring', academicYear: '2026/2027', label: 'Spring 2026/2027', creditLimit: 36 },
+  { season: 'Spring', academicYear: '2026/2027', label: 'Spring 2026/2027', creditLimit: 12 },
   { season: 'Summer', academicYear: '2026/2027', label: 'Summer 2026/2027', creditLimit: 12 },
-  { season: 'Winter', academicYear: '2027/2028', label: 'Winter 2027/2028', creditLimit: 36 },
+  { season: 'Winter', academicYear: '2027/2028', label: 'Winter 2027/2028', creditLimit: 12 },
 ]
 const csen901 = { id: 'c1', code: 'CSEN 901', name: 'Compilers', creditHours: 6, type: 'core', seasons: ['Spring'], prerequisites: [] }
 const csen902 = {
@@ -24,7 +25,15 @@ const csen902 = {
 const elective = { id: 'c3', code: 'CSEN 951', name: 'Machine Learning', creditHours: 4, type: 'elective', seasons: ['Spring'], prerequisites: [] }
 
 const student = { id: 's1', fullName: 'Mariam Mine', studentId: '61-1001', email: 'mariam@student.guc.edu.eg', major: 'CS' }
-const options = { student, terms, remainingCourses: [csen901, csen902], electives: [elective], existingPlanId: null, hasPlan: false }
+const options = {
+  student,
+  terms,
+  remainingCourses: [csen901, csen902],
+  electives: [elective],
+  electivesRequired: 0,
+  existingPlanId: null,
+  hasPlan: false,
+}
 
 const savedPlan = {
   id: 'p1',
@@ -38,6 +47,7 @@ const savedPlan = {
   ],
   totalCreditHours: 14,
   unassignedCourses: [],
+  electivesStillNeeded: 0,
 }
 
 const ok = (data, status = 200) => ({ ok: status < 400, status, json: async () => ({ success: true, data }) })
@@ -97,7 +107,7 @@ describe('graduation plans (Req 103)', () => {
 
     await userEvent.selectOptions(inMain().getByLabelText('Term for CSEN 951'), 'Summer 2026/2027')
     expect(inMain().getByText('CSEN 951 is not offered in Summer.')).toBeInTheDocument()
-    // 8 + 4 = 12 hours is exactly the Summer limit, so it is allowed.
+    // 8 + 4 = 12 hours is exactly the limit, so it is allowed.
     expect(inMain().queryByText(/above its 12-hour limit/)).not.toBeInTheDocument()
     await userEvent.selectOptions(inMain().getByLabelText('Term for CSEN 901'), 'Summer 2026/2027')
     expect(inMain().getByText('Summer 2026/2027 has 18 credit hours, above its 12-hour limit.')).toBeInTheDocument()
@@ -120,7 +130,7 @@ describe('graduation plans (Req 103)', () => {
 
     await userEvent.selectOptions(await inMain().findByLabelText('Term for CSEN 901'), 'Spring 2026/2027')
     await userEvent.selectOptions(inMain().getByLabelText('Term for CSEN 902'), 'Winter 2027/2028')
-    expect(inMain().getByText('6 / 36 credit hours', { selector: 'span' })).toBeInTheDocument()
+    expect(inMain().getByText('6 / 12 credit hours', { selector: 'span' })).toBeInTheDocument()
     await userEvent.click(inMain().getByRole('button', { name: 'Save draft' }))
 
     expect(sent).toEqual({
@@ -282,7 +292,52 @@ describe('graduation plans (Req 103)', () => {
     await openPage()
     await userEvent.click(await inMain().findByRole('button', { name: 'Open the draft for Mariam Mine' }))
     expect(await inMain().findByRole('button', { name: 'Submit plan' })).toBeDisabled()
-    expect(inMain().getByText('Assign every remaining course before submitting.')).toBeInTheDocument()
+    expect(inMain().getByText('Assign every remaining course and choose the required electives before submitting.')).toBeInTheDocument()
+  })
+
+  it('cannot submit until the plan has the two required electives (Req 107)', async () => {
+    mockApi({
+      ...studentsRoute,
+      'GET /graduation-plans/drafts': ok({
+        plans: [{ id: 'p1', status: 'draft', student, advisor: savedPlan.advisor, totalCreditHours: 14, updatedAt: '2026-11-01T10:00:00Z' }],
+      }),
+      'GET /graduation-plans/p1': ok({ plan: { ...savedPlan, electivesStillNeeded: 1 } }),
+    })
+    seedSession({ user: advisorUser })
+    render(<App />)
+    await openPage()
+    await userEvent.click(await inMain().findByRole('button', { name: 'Open the draft for Mariam Mine' }))
+    expect(await inMain().findByRole('button', { name: 'Submit plan' })).toBeDisabled()
+    expect(inMain().getByText('Choose 1 more elective: the curriculum requires two.')).toBeInTheDocument()
+  })
+
+  it('asks for the required electives while planning, and still saves a draft without them', async () => {
+    mockApi({ ...studentsRoute, 'GET /graduation-plans/planning/s1': ok({ ...options, electivesRequired: 1 }) })
+    seedSession({ user: advisorUser })
+    render(<App />)
+    await openPage()
+    await userEvent.selectOptions(await inMain().findByLabelText('Advising student'), 's1')
+
+    expect(await inMain().findByText('Electives (choose 1)')).toBeInTheDocument()
+    expect(inMain().getByText('Choose 1 more elective: the curriculum requires two.')).toBeInTheDocument()
+    expect(inMain().getByRole('button', { name: 'Save draft' })).toBeEnabled()
+    await userEvent.selectOptions(inMain().getByLabelText('Term for CSEN 951'), 'Spring 2026/2027')
+    expect(inMain().queryByText(/more elective/)).not.toBeInTheDocument()
+  })
+
+  it("shows no limit and refuses placements while the student's allowance is unknown", async () => {
+    const unknown = terms.map((term) => ({ ...term, creditLimit: null }))
+    mockApi({ ...studentsRoute, 'GET /graduation-plans/planning/s1': ok({ ...options, terms: unknown }) })
+    seedSession({ user: advisorUser })
+    render(<App />)
+    await openPage()
+    await userEvent.selectOptions(await inMain().findByLabelText('Advising student'), 's1')
+
+    expect((await inMain().findAllByText('0 / — credit hours', { selector: 'span' })).length).toBe(3)
+    await userEvent.selectOptions(inMain().getByLabelText('Term for CSEN 901'), 'Spring 2026/2027')
+    expect(inMain().getByText(/credit-hour allowance is unknown/)).toBeInTheDocument()
+    expect(inMain().queryByText('Over limit')).not.toBeInTheDocument()
+    expect(inMain().getByRole('button', { name: 'Save draft' })).toBeDisabled()
   })
 
   it('shows a Coordinator the submitted plans and their statuses, without drafts or planning (Req 110)', async () => {

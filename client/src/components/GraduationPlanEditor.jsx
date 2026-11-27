@@ -1,20 +1,21 @@
 import { useMemo, useState } from 'react'
-import { evaluatePlan, termKey, toTermsPayload } from '../utils/graduationPlanRules'
+import { electivesText, evaluatePlan, isOverLimit, limitText, termKey, toTermsPayload } from '../utils/graduationPlanRules'
 import Alert from './ui/Alert'
 import Badge from './ui/Badge'
 import Button from './ui/Button'
 
-// Req 103: place each remaining course (and any chosen elective) in one of the next Winter, Spring and Summer
-// terms. Problems are explained as the Advisor plans; the server checks the same rules again on save.
+// Req 103: place each remaining course, and the electives that bring the student to the curriculum's two, in one
+// of the next Winter, Spring and Summer terms. Problems are explained as the Advisor plans; the server checks the
+// same rules again on save.
 //   options           the planning options from getPlanningOptions
 //   initialAssignment course id -> term key, when editing a saved plan
 //   onSave(terms)     called with the request body's terms
-//   allowIncomplete   whether a plan with unassigned courses may be saved
+//   allowIncomplete   whether a plan with unassigned courses or missing electives may be saved
 function GraduationPlanEditor({ options, initialAssignment = {}, onSave, saving = false, error, saveLabel, allowIncomplete = false, children }) {
   const [assignment, setAssignment] = useState(initialAssignment)
   const evaluation = useMemo(() => evaluatePlan(options, assignment), [options, assignment])
-  const { terms, unassigned, problems } = evaluation
-  const canSave = problems.length === 0 && (allowIncomplete || unassigned.length === 0)
+  const { terms, unassigned, electivesMissing, problems } = evaluation
+  const canSave = problems.length === 0 && (allowIncomplete || (unassigned.length === 0 && electivesMissing === 0))
 
   const place = (courseId) => (event) => setAssignment((current) => ({ ...current, [courseId]: event.target.value }))
 
@@ -73,9 +74,9 @@ function GraduationPlanEditor({ options, initialAssignment = {}, onSave, saving 
           <li key={termKey(term)}>
             <strong>{termKey(term)}</strong>
             <span>
-              {term.creditHours} / {term.creditLimit} credit hours
+              {term.creditHours} / {limitText(term.creditLimit)} credit hours
             </span>
-            {term.creditHours > term.creditLimit && <Badge tone="error">Over limit</Badge>}
+            {isOverLimit(term) && <Badge tone="error">Over limit</Badge>}
           </li>
         ))}
       </ul>
@@ -85,13 +86,18 @@ function GraduationPlanEditor({ options, initialAssignment = {}, onSave, saving 
       ) : (
         courseTable('Remaining courses (each must be assigned)', options.remainingCourses)
       )}
-      {options.electives.length > 0 && courseTable('Optional electives', options.electives)}
+      {options.electives.length > 0 &&
+        courseTable(
+          options.electivesRequired > 0 ? `Electives (choose ${options.electivesRequired})` : 'Optional electives',
+          options.electives,
+        )}
 
       {unassigned.length > 0 && (
         <Alert tone="warning">
           Not yet assigned: {unassigned.map((course) => course.code).join(', ')}.
         </Alert>
       )}
+      {electivesMissing > 0 && <Alert tone="warning">{electivesText(electivesMissing)}</Alert>}
       {problems.length > 0 && (
         <Alert tone="error">
           <span className="plan-problems">

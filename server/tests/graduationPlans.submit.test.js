@@ -48,6 +48,37 @@ describe('Req 107 submit a finalized graduation plan', () => {
     expect((await GraduationPlan.findById(id)).status).toBe('draft');
   });
 
+  it('refuses until the plan brings the student to the two required electives (finding 11)', async () => {
+    const scene = await makeScene();
+    // Only one of the curriculum's two electives is done, so the plan must choose one more.
+    await StudentCourseRecord.deleteOne({ student: scene.student._id, course: scene.courses.doneElectives[1]._id });
+    const options = await as(scene.advisor).get(`/api/graduation-plans/planning/${scene.student.id}`);
+    expect(options.body.data.electivesRequired).toBe(1);
+
+    // A draft may still be saved without it (Req 106), but not submitted.
+    const id = await createDraft(scene);
+    const draft = await as(scene.advisor).get(`/api/graduation-plans/${id}`);
+    expect(draft.body.data.plan.electivesStillNeeded).toBe(1);
+    const refused = await as(scene.advisor).post(`/api/graduation-plans/${id}/submit`);
+    expect(refused.status).toBe(400);
+    expect(refused.body.error).toBe('Choose 1 more elective: the curriculum requires two.');
+    expect((await GraduationPlan.findById(id)).status).toBe('draft');
+
+    const [first, second, third] = scene.completeTerms();
+    const withElective = [{ ...first, courses: [...first.courses, scene.courses.elective.id] }, second, third];
+    const updated = await as(scene.advisor).patch(`/api/graduation-plans/${id}`, { terms: withElective });
+    expect(updated.body.data.plan.electivesStillNeeded).toBe(0);
+    expect((await as(scene.advisor).post(`/api/graduation-plans/${id}/submit`)).status).toBe(200);
+  });
+
+  it('needs both electives when the student has none yet', async () => {
+    const scene = await makeScene();
+    await StudentCourseRecord.deleteMany({ course: { $in: scene.courses.doneElectives.map((c) => c._id) } });
+    const id = await createDraft(scene);
+    const res = await as(scene.advisor).post(`/api/graduation-plans/${id}/submit`);
+    expect(res.body.error).toBe('Choose 2 more electives: the curriculum requires two.');
+  });
+
   it('checks the plan again against the latest records', async () => {
     const scene = await makeScene();
     const id = await createDraft(scene);

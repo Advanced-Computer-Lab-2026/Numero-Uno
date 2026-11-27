@@ -202,6 +202,8 @@ function GraduationPlansPage({ user, token, onSessionExpired }) {
   }
 
   const isMyDraft = plan?.status === 'draft' && plan.advisor.id === user.id
+  // Req 107: every remaining course placed and the curriculum's electives chosen.
+  const readyToSubmit = plan?.unassignedCourses.length === 0 && !(plan?.electivesStillNeeded > 0)
 
   const studentOptions =
     students.status === 'loaded'
@@ -345,8 +347,8 @@ function GraduationPlansPage({ user, token, onSessionExpired }) {
                       onClick={submit}
                       loading={submitting}
                       loadingText="Submitting..."
-                      disabled={plan.unassignedCourses.length > 0}
-                      aria-describedby={plan.unassignedCourses.length > 0 ? 'submit-hint' : undefined}
+                      disabled={!readyToSubmit}
+                      aria-describedby={readyToSubmit ? undefined : 'submit-hint'}
                     >
                       Submit plan
                     </Button>
@@ -361,9 +363,9 @@ function GraduationPlansPage({ user, token, onSessionExpired }) {
                   </div>
                 )}
                 {!isAdvisor && plan.status === 'submitted' && <PlanDecisionForm key={plan.id} onDecide={decide} />}
-                {isMyDraft && plan.unassignedCourses.length > 0 && (
+                {isMyDraft && !readyToSubmit && (
                   <p className="field-hint" id="submit-hint">
-                    Assign every remaining course before submitting.
+                    Assign every remaining course and choose the required electives before submitting.
                   </p>
                 )}
                 {isMyDraft && removal && (

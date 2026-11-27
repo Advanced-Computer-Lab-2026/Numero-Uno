@@ -8,16 +8,25 @@ const { createNotification } = require('./notificationService');
 const staffNotificationService = require('./staffNotificationService');
 const { getApprovedExitExam } = require('./exitExamService');
 const { ROLES } = require('../constants/roles');
-const { PLAN_STATUSES, nextPlanTerms, termKey, creditLimitFor } = require('../utils/graduationPlanRules');
+const {
+  PLAN_STATUSES,
+  ELECTIVES_REQUIRED,
+  CREDIT_LIMIT_FIELDS,
+  nextPlanTerms,
+  termKey,
+  creditLimitFor,
+} = require('../utils/graduationPlanRules');
 const { parseCalendarDay } = require('../utils/termRules');
 
 const isId = (value) => typeof value === 'string' && mongoose.isObjectIdOrHexString(value);
 const idOf = (value) => String(value?._id ?? value);
 
 const PERSON_FIELDS = 'fullName email studentId major';
+// The plan's student, with what their credit-hour limit is worked out from.
+const STUDENT_FIELDS = `${PERSON_FIELDS} advisor ${CREDIT_LIMIT_FIELDS}`;
 const COURSE_FIELDS = 'code name creditHours type seasons prerequisites';
 const PLAN_POPULATE = [
-  { path: 'student', select: `${PERSON_FIELDS} advisor approvedCreditHourLimit` },
+  { path: 'student', select: STUDENT_FIELDS },
   { path: 'createdBy', select: 'fullName email' },
   { path: 'terms.courses', select: 'code name creditHours type' },
   { path: 'reviewHistory.decidedBy', select: 'fullName email' },
@@ -53,9 +62,7 @@ const personDto = (person) =>
 
 async function findOwnStudent(advisor, studentId) {
   if (!isId(studentId)) throw new AppError(400, 'Choose an advising student.');
-  const student = await User.findOne({ _id: studentId, role: ROLES.ADVISING_STUDENT }).select(
-    `${PERSON_FIELDS} advisor approvedCreditHourLimit`,
-  );
+  const student = await User.findOne({ _id: studentId, role: ROLES.ADVISING_STUDENT }).select(STUDENT_FIELDS);
   if (!student) throw new AppError(404, 'Advising student not found.');
   if (idOf(student.advisor) !== advisor.id) {
     throw new AppError(403, 'You can only plan for advising students assigned to you.');
@@ -64,7 +71,8 @@ async function findOwnStudent(advisor, studentId) {
 }
 
 // Where the student stands: the courses already completed or being taken, and the courses of their major still
-// to plan. Electives are optional choices, so only core and huma courses must be placed.
+// to plan. Every remaining core and huma course must be placed; electives are the student's choice, but the plan
+// must bring them to the curriculum's two electives (`electivesNeeded` more than they already have).
 async function planningContext(student) {
   const records = await StudentCourseRecord.find({
     student: student._id,
@@ -77,11 +85,16 @@ async function planningContext(student) {
   courses.sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true }));
   const open = courses.filter((course) => !doneIds.has(course.id));
   const exitExamIds = await approvedExitExamCourseIds(student._id);
+  // An elective already completed or being taken, or a failed one covered by an approved exit exam, counts.
+  const electivesHeld = courses.filter(
+    (course) => course.type === 'elective' && (doneIds.has(course.id) || exitExamIds.has(course.id)),
+  ).length;
   return {
     doneIds,
     courseById: new Map(courses.map((course) => [course.id, course])),
     required: open.filter((course) => course.type !== 'elective' && !exitExamIds.has(course.id)),
-    electives: open.filter((course) => course.type === 'elective'),
+    electives: open.filter((course) => course.type === 'elective' && !exitExamIds.has(course.id)),
+    electivesNeeded: Math.max(0, ELECTIVES_REQUIRED - electivesHeld),
   };
 }
 
@@ -107,6 +120,7 @@ function readTerms(input, window) {
 function placementProblems(terms, context, student) {
   const problems = [];
   const placedIn = new Map();
+  const limit = creditLimitFor(student);
   terms.forEach((term, index) => {
     let hours = 0;
     for (const id of term.courses) {
@@ -121,8 +135,11 @@ function placementProblems(terms, context, student) {
       if (!course.seasons.includes(term.season)) problems.push(`${course.code} is not offered in ${term.season}.`);
       hours += course.creditHours;
     }
-    const limit = creditLimitFor(term.season, student.approvedCreditHourLimit);
-    if (hours > limit) {
+    if (limit === null && hours > 0) {
+      problems.push(
+        "The student's profile has no current semester, so their credit-hour allowance is unknown. Complete the profile first.",
+      );
+    } else if (hours > limit) {
       problems.push(`${termKey(term)} has ${hours} credit hours, above its ${limit}-hour limit.`);
     }
   });
@@ -141,6 +158,15 @@ const unassignedOf = (terms, context) => {
   return context.required.filter((course) => !placed.has(course.id));
 };
 
+// How many more electives the plan must place to reach the curriculum's two.
+const electivesStillNeeded = (terms, context) => {
+  const placed = new Set(terms.flatMap((term) => term.courses.map(idOf)));
+  const placedElectives = context.electives.filter((course) => placed.has(course.id)).length;
+  return Math.max(0, context.electivesNeeded - placedElectives);
+};
+
+const electivesMessage = (count) => `Choose ${count} more elective${count === 1 ? '' : 's'}: the curriculum requires two.`;
+
 // Validates the terms for the plan's student; returns them ready to store.
 async function checkedTerms(input, student, { requireComplete }) {
   const context = await planningContext(student);
@@ -151,12 +177,15 @@ async function checkedTerms(input, student, { requireComplete }) {
   if (requireComplete && unassigned.length > 0) {
     throw new AppError(400, `Assign every remaining course to a term: ${unassigned.map((c) => c.code).join(', ')}.`);
   }
+  const missingElectives = electivesStillNeeded(terms, context);
+  if (requireComplete && missingElectives > 0) throw new AppError(400, electivesMessage(missingElectives));
   return terms;
 }
 
 async function describePlan(plan) {
   await plan.populate(PLAN_POPULATE);
   const context = await planningContext(plan.student);
+  const creditLimit = creditLimitFor(plan.student);
   const terms = plan.terms.map((term) => {
     const courses = term.courses.filter(Boolean).map(courseDto);
     return {
@@ -164,7 +193,7 @@ async function describePlan(plan) {
       academicYear: term.academicYear,
       label: termKey(term),
       creditHours: courses.reduce((sum, course) => sum + course.creditHours, 0),
-      creditLimit: creditLimitFor(term.season, plan.student.approvedCreditHourLimit),
+      creditLimit,
       courses,
     };
   });
@@ -176,6 +205,8 @@ async function describePlan(plan) {
     terms,
     totalCreditHours: terms.reduce((sum, term) => sum + term.creditHours, 0),
     unassignedCourses: unassignedOf(plan.terms, context).map(courseDto),
+    // Req 107: more electives to choose before the plan can be submitted.
+    electivesStillNeeded: electivesStillNeeded(plan.terms, context),
     createdAt: plan.createdAt,
     updatedAt: plan.updatedAt,
     submittedAt: plan.submittedAt ?? null,
@@ -189,8 +220,8 @@ async function describePlan(plan) {
   };
 }
 
-// Req 103: what the Advisor plans with: the next three terms and their limits, the courses still to place and the
-// electives the student could add.
+// Req 103: what the Advisor plans with: the next three terms and their limits, the courses still to place, the
+// electives the student could add and how many of them the plan must include.
 async function getPlanningOptions(advisor, studentId) {
   const student = await findOwnStudent(advisor, studentId);
   const context = await planningContext(student);
@@ -200,10 +231,11 @@ async function getPlanningOptions(advisor, studentId) {
     terms: nextPlanTerms().map((term) => ({
       ...term,
       label: termKey(term),
-      creditLimit: creditLimitFor(term.season, student.approvedCreditHourLimit),
+      creditLimit: creditLimitFor(student),
     })),
     remainingCourses: context.required.map(courseDto),
     electives: context.electives.map(courseDto),
+    electivesRequired: context.electivesNeeded,
     existingPlanId: existing && idOf(existing.createdBy) === advisor.id ? existing.id : null,
     hasPlan: Boolean(existing),
   };
@@ -342,7 +374,7 @@ async function findOwnDraft(advisor, id, action) {
 // Req 104: replace a draft's placements. The same rules as creating apply; courses may stay unassigned.
 async function updatePlan(advisor, id, { terms } = {}) {
   const plan = await findOwnDraft(advisor, id, 'updated');
-  const student = await User.findById(plan.student).select(`${PERSON_FIELDS} advisor approvedCreditHourLimit`);
+  const student = await User.findById(plan.student).select(STUDENT_FIELDS);
   const checked = await checkedTerms(terms, student, { requireComplete: false });
   // Conditional on still being a draft, so a submission racing this update cannot be overwritten.
   const updated = await GraduationPlan.findOneAndUpdate(
@@ -366,7 +398,7 @@ async function deletePlan(advisor, id) {
 async function submitPlan(advisor, id) {
   const plan = await findVisiblePlan(advisor, id);
   if (plan.status !== PLAN_STATUSES.DRAFT) throw new AppError(409, 'This plan has already been submitted.');
-  const student = await User.findById(plan.student).select(`${PERSON_FIELDS} advisor approvedCreditHourLimit`);
+  const student = await User.findById(plan.student).select(STUDENT_FIELDS);
   // Checked again now: the student's records or the plan's terms may have moved on since it was saved.
   const stored = plan.terms.map(({ season, academicYear, courses }) => ({ season, academicYear, courses: courses.map(idOf) }));
   await checkedTerms(stored, student, { requireComplete: true });

@@ -3,9 +3,17 @@
 
 export const termKey = ({ season, academicYear }) => `${season} ${academicYear}`
 
+// A term's credit-hour limit is null when the student's allowance is unknown (no current semester on the profile).
+export const isOverLimit = ({ creditHours, creditLimit }) => creditLimit != null && creditHours > creditLimit
+export const limitText = (creditLimit) => (creditLimit == null ? '—' : creditLimit)
+
+// Req 107: the curriculum requires two electives; `count` is how many more the plan must choose.
+export const electivesText = (count) => `Choose ${count} more elective${count === 1 ? '' : 's'}: the curriculum requires two.`
+
 // `assignment` maps course id -> term key ('' = not placed). Returns the terms with their courses and credit hours,
-// the remaining courses still unassigned, and a list of problems (seasons, prerequisite order, credit limits).
-export function evaluatePlan({ terms, remainingCourses, electives }, assignment) {
+// the remaining courses still unassigned, how many more electives must be chosen, and a list of problems (seasons,
+// prerequisite order, credit limits).
+export function evaluatePlan({ terms, remainingCourses, electives, electivesRequired = 0 }, assignment) {
   const courses = [...remainingCourses, ...electives]
   const termIndex = new Map(terms.map((term, index) => [termKey(term), index]))
   const placedIn = new Map(
@@ -16,7 +24,9 @@ export function evaluatePlan({ terms, remainingCourses, electives }, assignment)
   const planned = terms.map((term, index) => {
     const termCourses = courses.filter((course) => placedIn.get(course.id) === index)
     const creditHours = termCourses.reduce((sum, course) => sum + course.creditHours, 0)
-    if (creditHours > term.creditLimit) {
+    if (term.creditLimit == null && creditHours > 0) {
+      problems.push("The student's profile has no current semester, so their credit-hour allowance is unknown.")
+    } else if (isOverLimit({ creditHours, creditLimit: term.creditLimit })) {
       problems.push(`${termKey(term)} has ${creditHours} credit hours, above its ${term.creditLimit}-hour limit.`)
     }
     return { ...term, courses: termCourses, creditHours }
@@ -39,6 +49,7 @@ export function evaluatePlan({ terms, remainingCourses, electives }, assignment)
   return {
     terms: planned,
     unassigned: remainingCourses.filter((course) => !placedIn.has(course.id)),
+    electivesMissing: Math.max(0, electivesRequired - electives.filter((course) => placedIn.has(course.id)).length),
     problems,
   }
 }

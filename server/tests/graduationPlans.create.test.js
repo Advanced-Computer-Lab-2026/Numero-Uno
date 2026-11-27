@@ -99,6 +99,50 @@ describe('Req 103 create a graduation plan', () => {
     expect(res.body.error).toContain('CSEN 902 needs CSEN 901 completed or placed in an earlier term.');
   });
 
+  it.each([
+    [3, 'Good Academic Standing', 2.5, 34],
+    [5, 'Good Academic Standing', 2.5, 30],
+    [7, 'Good Academic Standing', 2.5, 28],
+    [9, 'Good Academic Standing', 2.5, 24],
+    [3, 'Good Academic Standing', 3.7, 26], // probation by GPA: 25% less, rounded up
+    [5, 'Probation', 2.0, 23], // probation by standing
+    [8, 'Probation', 3.8, 18],
+  ])('limits every term to the Req 59 allowance: semester %i, %s, GPA %d -> %i hours (finding 10)', async (
+    currentSemester,
+    academicStanding,
+    gpa,
+    limit,
+  ) => {
+    const { advisor, student } = await makeScene();
+    await User.updateOne({ _id: student._id }, { currentSemester, academicStanding, gpa });
+    const res = await as(advisor).get(`/api/graduation-plans/planning/${student.id}`);
+    expect(res.body.data.terms.map((t) => t.creditLimit)).toEqual([limit, limit, limit]);
+  });
+
+  it('caps a separately approved limit at 34 and gives a student on probation no increase', async () => {
+    const { advisor, student } = await makeScene();
+    const limits = async () =>
+      (await as(advisor).get(`/api/graduation-plans/planning/${student.id}`)).body.data.terms.map((t) => t.creditLimit);
+    await User.updateOne({ _id: student._id }, { approvedCreditHourLimit: 40 });
+    expect(await limits()).toEqual([34, 34, 34]);
+    await User.updateOne({ _id: student._id }, { approvedCreditHourLimit: 30, gpa: 3.9 });
+    expect(await limits()).toEqual([18, 18, 18]); // semester 9 on probation: 24 less 25%
+  });
+
+  it("refuses placements while the student's allowance is unknown, but still shows the plan", async () => {
+    const { advisor, student, completeTerms } = await makeScene();
+    const created = await as(advisor).post('/api/graduation-plans', { studentId: student.id, terms: completeTerms() });
+    await User.updateOne({ _id: student._id }, { $unset: { currentSemester: 1 } });
+    const options = await as(advisor).get(`/api/graduation-plans/planning/${student.id}`);
+    expect(options.body.data.terms.map((t) => t.creditLimit)).toEqual([null, null, null]);
+    const shown = await as(advisor).get(`/api/graduation-plans/${created.body.data.plan.id}`);
+    expect(shown.status).toBe(200);
+    expect(shown.body.data.plan.terms[0].creditLimit).toBeNull();
+    const res = await as(advisor).patch(`/api/graduation-plans/${created.body.data.plan.id}`, { terms: completeTerms() });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain('credit-hour allowance is unknown');
+  });
+
   it("keeps each term within the student's standard or approved credit-hour limit", async () => {
     const { advisor, student, completeTerms } = await makeScene();
     await User.updateOne({ _id: student._id }, { approvedCreditHourLimit: 5 });

@@ -1,5 +1,8 @@
 const AppError = require('./AppError');
 
+// Req 59: on the GUC scale a GPA of 3.70 or above is probation, as is a recorded probation standing.
+const onProbation = (student) => student.gpa >= 3.7 || /probation/i.test(student.academicStanding || '');
+
 function standardAllowance(student) {
   const semester = student.currentSemester;
   if (!Number.isInteger(semester) || semester < 3) {
@@ -7,9 +10,7 @@ function standardAllowance(student) {
   }
 
   const normal = semester <= 4 ? 34 : semester <= 6 ? 30 : semester === 7 ? 28 : 24;
-  return student.gpa >= 3.7 || /probation/i.test(student.academicStanding || '')
-    ? Math.ceil(normal * 0.75)
-    : normal;
+  return onProbation(student) ? Math.ceil(normal * 0.75) : normal;
 }
 
-module.exports = { standardAllowance };
+module.exports = { standardAllowance, onProbation };

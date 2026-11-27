@@ -48,6 +48,7 @@ async function makeScene() {
     role: ROLES.ADVISING_STUDENT,
     studentId: '61-1001',
     major: 'CS',
+    currentSemester: 9, // a 24-hour standard allowance (Req 59)
     advisor: advisor._id,
   });
   const otherStudent = await createUser({
@@ -56,6 +57,7 @@ async function makeScene() {
     role: ROLES.ADVISING_STUDENT,
     studentId: '61-2002',
     major: 'CS',
+    currentSemester: 9,
     advisor: otherAdvisor._id,
   });
 
@@ -64,13 +66,21 @@ async function makeScene() {
   const b = await course('CSEN 902', second.season, { prerequisites: [a._id] });
   const c = await course('CSEN 903', third.season);
   const elective = await course('CSEN 951', first.season, { type: 'elective', creditHours: 4 });
-  await StudentCourseRecord.create({
-    student: student._id,
-    course: done._id,
-    academicTerm: new mongoose.Types.ObjectId(),
-    status: 'completed',
-    grade: 'A',
-  });
+  // The curriculum's two electives, already completed, so a plan needs no more (tests remove one to need one).
+  const doneElectives = [
+    await course('CSEN 941', first.season, { type: 'elective', creditHours: 4 }),
+    await course('CSEN 942', first.season, { type: 'elective', creditHours: 4 }),
+  ];
+  const completed = (finished) =>
+    StudentCourseRecord.create({
+      student: student._id,
+      course: finished._id,
+      academicTerm: new mongoose.Types.ObjectId(),
+      status: 'completed',
+      grade: 'A',
+    });
+  await completed(done);
+  for (const finished of doneElectives) await completed(finished);
 
   // Every remaining course in a valid term.
   const completeTerms = () => [
@@ -85,7 +95,7 @@ async function makeScene() {
     coordinator,
     student,
     otherStudent,
-    courses: { done, a, b, c, elective },
+    courses: { done, a, b, c, elective, doneElectives },
     completeTerms,
   };
 }
