@@ -77,6 +77,7 @@ export default function ExtraHoursPage({ user, token, onSessionExpired }) {
   }
   return <main className="page page-top extra-hours-page"><Card wide className="extra-hours-card">
     <h1>Extra-hours requests</h1>
+    <p className="subtitle">Review requests, decisions and settlement history.</p>
     {error && <Alert tone="error"><strong>{selected ? 'Action could not be completed' : 'Couldn’t load requests'}</strong><span className="request-error-message">{error}</span></Alert>}
     {notice && <Alert tone={noticeTone}>{notice}</Alert>}
     {loading && !selected && <p role="status">Loading extra-hours requests...</p>}
@@ -164,7 +165,7 @@ export default function ExtraHoursPage({ user, token, onSessionExpired }) {
         </ConfirmAction>}
         <Button disabled={busy} variant="secondary" onClick={() => act('checkout', {}, 'Card checkout is ready. Open it to enter your card details.')}>Pay by card</Button>
         {checkoutUrl && <p><a className="button" href={checkoutUrl} target="_blank" rel="noreferrer">Open secure card checkout</a></p>}
-        <p className="field-hint">Card details are entered on Stripe sandbox checkout. This platform does not collect or store your card number or CVC.</p>
+        <p className="field-hint">Card details are entered on Stripe’s sandbox checkout, not in this app. This platform does not collect or store your card number or CVC.</p>
         <Button disabled={busy} variant="secondary" onClick={() => act('confirm-gateway', {}, 'Gateway payment verified. Approved hours are active.')}>Check gateway payment</Button>
       </section>}
       {user.role === 'advising_student' && ['Failed', 'Cancelled'].includes(selected.settlementStatus)

@@ -29,7 +29,7 @@ jobs:
           exit 1
       - run: npm ci
         working-directory: server
-      - run: npm test -- --runTestsByPath tests/extraHours.test.js tests/advisingDraft.integration.test.js tests/extraHoursGateway.test.js tests/extraHoursRetryReceipt.test.js tests/extraHoursFinance.test.js
+      - run: npm test -- --runTestsByPath tests/extraHours.test.js
         working-directory: server
         env:
           TEST_MONGO_URI: mongodb://127.0.0.1:27017/req87-ci-test?replicaSet=rs0

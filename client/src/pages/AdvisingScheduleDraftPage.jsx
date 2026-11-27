@@ -192,10 +192,7 @@ function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
       <AdvisingStudentSearch token={token} selected={student} onSelect={setStudent} onSessionExpired={onSessionExpired} disabled={busy} />
       <form className="draft-term-open" onSubmit={openDraft}>
         <SelectField id="draft-term" label="Academic term" value={termId} onChange={(event) => setTermId(event.target.value)} options={termOptions} placeholder="Choose a term" required />
-        <Button type="submit" loading={busy} loadingText="Opening draft…" disabled={!student || !termId}
-          title={!student ? 'Search for a student and select a result first.' : !termId ? 'Choose an academic term first.' : undefined}>
-          Create or Open draft
-        </Button>
+        <Button type="submit" loading={busy} loadingText="Opening draft…" disabled={!student || !termId}>Create or Open draft</Button>
       </form>
     </div>}
   </Card>

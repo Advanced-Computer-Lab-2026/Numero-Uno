@@ -21,8 +21,10 @@ export async function request(path, options = {}) {
     const data = await send(path, options)
     confirmChange(path, options.method)
     return data
-    // No error toast: every page shows and announces its own error next to the action that failed, so a toast
-    // would only repeat it (and background requests would raise toasts for failures nobody asked about).
+  } catch (error) {
+    if (error.name === 'AbortError') throw error
+    toast.show(error.message || 'Could not complete the action. Please try again.', 'error', 6500)
+    throw error
   } finally {
     networkActivity.end()
   }
