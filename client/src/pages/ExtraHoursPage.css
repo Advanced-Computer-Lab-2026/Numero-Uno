@@ -159,11 +159,16 @@
   margin-top: 20px;
 }
 .extra-hours-results { margin: 20px 0; color: var(--text-h); }
-.extra-hours-table { min-width: 1050px; }
-.extra-hours-table th, .extra-hours-table td { padding: 16px 14px; }
-.extra-hours-table th:first-child { min-width: 180px; }
-.extra-hours-table th:nth-child(2) { min-width: 160px; }
-.extra-hours-table td:nth-child(4), .extra-hours-table td:last-child { white-space: nowrap; }
+/* The tables fit their box: long text (payment methods, references) wraps, and only short values stay on one
+   line, so the Status and Details columns are never pushed off the right edge. */
+.extra-hours-table { min-width: 0; }
+.extra-hours-table th, .extra-hours-table td { padding: 14px 12px; }
+.extra-hours-table th:first-child { min-width: 130px; }
+.extra-hours-table td { overflow-wrap: anywhere; }
+.extra-hours-table td:is([data-label="Amount"], [data-label="Total"], [data-label="Date"], [data-label="Status"], [data-label="Details"]) {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
 .extra-hours-details {
   display: grid;
   grid-template-columns: minmax(160px, 1fr) minmax(0, 2fr);
@@ -188,7 +193,8 @@
 .extra-hours-receipt-document header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .extra-hours-receipt-document h4 { margin: 0; }
 .extra-hours-receipt-document .extra-hours-details { margin: 16px 0 0; }
-@media (max-width: 1100px) {
+/* Where the columns would get too narrow, each row becomes a card. */
+@media (max-width: 1240px) {
   .extra-hours-table, .extra-hours-table tbody { display: block; min-width: 0; }
   .extra-hours-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .extra-hours-table tbody tr {
@@ -243,7 +249,7 @@
 .request-list-table .badge { white-space: nowrap; font-size: 11px; padding: 4px 9px; }
 .app-view[data-section] .extra-hours-card .request-view-button.button-secondary { display: inline-flex; align-items: center; gap: 10px; white-space: nowrap; min-height: 34px; padding: 7px 11px; border-radius: 8px; background: #fff; border-color: var(--border); color: var(--sec-strong); font-weight: 600; font-size: 12px; text-decoration: none; }
 .app-view[data-section] .extra-hours-card .request-view-button.button-secondary:hover { background: var(--sec-tint); border-color: var(--sec); }
-@media (max-width: 1100px) { .request-list-table td { padding: 0; } .request-list-table td[data-label="Student"] { grid-column: 1 / -1; } }
+@media (max-width: 1240px) { .request-list-table td { padding: 0; } .request-list-table td[data-label="Student"] { grid-column: 1 / -1; } }
 @media (max-width: 600px) { .extra-hours-card .extra-hours-search { padding-top: 12px; } .request-student strong { font-size: 14px; } }
 .request-settlement-option { display: block; color: var(--text); font-size: 11px; margin-bottom: 6px; }
 

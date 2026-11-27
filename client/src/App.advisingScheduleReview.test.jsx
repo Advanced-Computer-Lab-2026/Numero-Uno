@@ -136,6 +136,7 @@ describe('Req 80 & 81: mark a schedule ready for review, then process it', () =>
       if (url.endsWith('/advising-schedule-drafts/context')) {
         return response({ students: [{ id: 's1', fullName: 'Ahmed Hassan', email: 'ahmed@student.guc.edu.eg', studentId: '58-1001' }], terms: [{ id: 't1', label: 'Winter 2026/2027' }] })
       }
+      if (url.includes('/advising-drafts/students?')) return response({ students: [{ id: 's1', fullName: 'Ahmed Hassan', email: 'ahmed@student.guc.edu.eg', studentId: '58-1001' }] })
       if (url.endsWith('/advising-schedule-drafts') && options.method === 'POST') return response({ draft: incomplete })
       if (url.endsWith('/advising-schedule-drafts/d1')) return response({ draft: incomplete })
       if (url.endsWith('/advising-schedule-drafts/d1/eligible-courses')) return response({ courses: [] })
@@ -161,6 +162,7 @@ describe('Req 80 & 81: mark a schedule ready for review, then process it', () =>
       if (url.endsWith('/advising-schedule-drafts/context')) {
         return response({ students: [{ id: 's1', fullName: 'Ahmed Hassan', email: 'ahmed@student.guc.edu.eg', studentId: '58-1001' }], terms: [{ id: 't1', label: 'Winter 2026/2027' }] })
       }
+      if (url.includes('/advising-drafts/students?')) return response({ students: [{ id: 's1', fullName: 'Ahmed Hassan', email: 'ahmed@student.guc.edu.eg', studentId: '58-1001' }] })
       if (url.endsWith('/advising-schedule-drafts') && options.method === 'POST') return response({ draft: current })
       if (url.endsWith('/advising-schedule-drafts/d1')) return response({ draft: current })
       if (url.endsWith('/advising-schedule-drafts/d1/eligible-courses')) return response({ courses: [] })
