@@ -53,6 +53,8 @@ npm run dev
 
 `npm run seed` is safe to rerun. It upserts the evaluation accounts and populates the MET catalogue from `server/data/met-curriculum.csv` and `server/data/met-electives.csv`, including prerequisite links. The seeded evaluation database contains 10 core advising students, advisors, coordinator and administrator accounts, all catalogue courses, and 10 electives. Additional requirement-specific demo scripts live under `server/scripts/` and are run only when their requirement needs a dedicated workflow fixture.
 
+The 10 electives are GUC's official MET electives (CSEN 905, 906, 907, 909, 910, 911, 1004, 1005, 1016 and DMET 911), with the prerequisites listed on GUC's course pages; GUC doesn't list their credit hours, so they use the 4 hours of Elective I/II in the curriculum sheet. The curriculum sheet lists a 2-hour semester-10 Seminar without a code, and GUC's site doesn't list it, so the catalogue uses codes no GUC course has: CSEN 1009 (CS) and DMET 1004 (DMET).
+
 The seed also provides representative notification and wallet data. Card details must only be entered on Stripe's sandbox checkout; the platform never stores card numbers or CVCs.
 
 After the core seed, run `cd server` then `npm run seed:evaluation` to add the missing evaluation starting cases to the configured database. This additive script uses name-based accounts and preserves existing workflow progress. It uses the application services to validate schedule review/processing, graduation plans, exit-exam decisions, mandatory-removal requests, normal-student assignments and swap submission. It does not reset the core students or existing payments. A failed run can be resumed with the same command.
@@ -116,6 +118,24 @@ Run `npm run seed:payments` from `server/` (after `npm run seed` and `npm run se
 | Rana Mostafa / 60-8708 | Deferred, then cancelled by the Coordinator | Req 98-100: a Cancelled record |
 
 Students sign in with their lower-case dotted names (for example `omar.fathy@student.guc.edu.eg`) and the seed password. The Coordinator (`tarek.zaki@guc.edu.eg`) and the Administrator (`mona.ibrahim@guc.edu.eg`) see every record on Financial records (under Extra hours & payments), where searching `60-87` lists just these cases (Req 98-101) and Export CSV downloads the filtered list (Req 127). A live retry opens a new Stripe sandbox checkout only when the server has `STRIPE_TEST_SECRET_KEY`; without it the retry closes the old attempt and says the new checkout could not be opened.
+
+### Schedule and slot-change evaluation cases (Req 35-37, 40-48, 75-82)
+
+Run `npm run seed:schedules` from `server/` (after `npm run seed` and `npm run seed:evaluation`). It adds eight semester-3 advising students with full Winter 2026/2027 schedules (every course that fits, with one group of each type) and two normal students, all built through the application services. It only moves each case forward, so a case used in a demonstration keeps its state on a rerun.
+
+| Student / ID | Prepared case | Demonstrates |
+| --- | --- | --- |
+| Yassin Adel / 60-8901 | Ready, with a **pending** slot-change request | Req 43-48: approve or reject it live |
+| Habiba Samir / 60-8902 | Ready, with a second **pending** request | Req 43-48: approve or reject it live |
+| Hamza Wahid / 60-8903 | Request **approved**, moved to the replacement group | Req 41, 47 |
+| Rawan Khalil / 60-8904 | Request **rejected** with a reason | Req 41, 48 |
+| Jumana Fares / 60-8905 | Request **withdrawn** by the student | Req 42 |
+| Adel Saeed / 60-8906 | Ready for student review | Req 81: process it live |
+| Sara Mounir / 60-8907 | Processed | Req 82: reopen it live; Req 49: print |
+| Kenzy Ayman / 60-8908 | Processed, then reopened with a reason | Req 82, 123: the reopening in the history |
+| Moaz Tarek / 60-8951, Lojain Fathi / 60-8952 | Normal students in G81 and G82; Moaz has an open swap for G82 | Req 36-37: Lojain completes it live |
+
+Students sign in with their lower-case dotted names (for example `yassin.adel@student.guc.edu.eg`) and the seed password; their Advisor is `nadia.farouk@guc.edu.eg`.
 
 ---
 ## Project Structure
