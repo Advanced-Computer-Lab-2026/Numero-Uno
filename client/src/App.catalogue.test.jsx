@@ -173,3 +173,56 @@ describe('course details (Req 19)', () => {
     expect(inMain().getByRole('button', { name: 'View DMET 502 details' })).toHaveFocus()
   })
 })
+
+describe('catalogue pages (Req 19)', () => {
+  // 25 courses, so the table needs two pages of 20. Codes sort as listed: TEST 101 … TEST 125.
+  const many = Array.from({ length: 25 }, (_, i) => ({
+    ...maths,
+    id: `p${i + 1}`,
+    code: `TEST ${101 + i}`,
+    name: `Test course ${i + 1}`,
+    prerequisites: [],
+  }))
+
+  it('shows 20 courses a page and moves between pages', async () => {
+    await openCatalogue(many)
+
+    expect(rowCodes()).toHaveLength(20)
+    expect(rowCodes()[0]).toBe('TEST 101')
+    expect(inMain().getByText('Showing 1–20 of 25 courses.')).toBeInTheDocument()
+    expect(inMain().getByText('Page 1 of 2')).toBeInTheDocument()
+    expect(inMain().getByRole('button', { name: 'Previous' })).toBeDisabled()
+
+    await userEvent.click(inMain().getByRole('button', { name: 'Next' }))
+
+    expect(rowCodes()).toEqual(['TEST 121', 'TEST 122', 'TEST 123', 'TEST 124', 'TEST 125'])
+    expect(inMain().getByText('Showing 21–25 of 25 courses.')).toHaveFocus()
+    expect(inMain().getByRole('button', { name: 'Next' })).toBeDisabled()
+
+    await userEvent.click(inMain().getByRole('button', { name: 'Previous' }))
+    expect(rowCodes()[0]).toBe('TEST 101')
+  })
+
+  it('searches the whole catalogue and starts again from the first page of matches', async () => {
+    await openCatalogue(many)
+    await userEvent.click(inMain().getByRole('button', { name: 'Next' }))
+
+    await userEvent.type(search(), 'Test course 2')
+
+    // "Test course 2" and "Test course 20" … "Test course 25": 7 matches, one page, no page buttons.
+    expect(rowCodes()).toEqual(['TEST 102', 'TEST 120', 'TEST 121', 'TEST 122', 'TEST 123', 'TEST 124', 'TEST 125'])
+    expect(inMain().getByText('Showing 7 of 25 courses.')).toBeInTheDocument()
+    expect(inMain().queryByRole('navigation', { name: 'Catalogue pages' })).not.toBeInTheDocument()
+  })
+
+  it("comes back from a course's details to the page it is on, with focus on its Details button", async () => {
+    await openCatalogue(many)
+    await userEvent.click(inMain().getByRole('button', { name: 'Next' }))
+    await userEvent.click(inMain().getByRole('button', { name: 'View TEST 123 details' }))
+
+    await userEvent.click(inMain().getByRole('button', { name: 'Back to catalogue' }))
+
+    expect(inMain().getByText('Page 2 of 2')).toBeInTheDocument()
+    expect(inMain().getByRole('button', { name: 'View TEST 123 details' })).toHaveFocus()
+  })
+})
