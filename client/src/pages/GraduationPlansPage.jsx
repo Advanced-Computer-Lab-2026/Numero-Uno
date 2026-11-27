@@ -215,11 +215,6 @@ function GraduationPlansPage({ user, token, onSessionExpired }) {
         <h1 ref={headingRef} tabIndex={-1}>
           Graduation plans
         </h1>
-        <p className="subtitle">
-          {isAdvisor
-            ? 'Assign every remaining course of an advising student to the next Winter, Spring or Summer term.'
-            : 'Graduation plans submitted by Advisors, and their statuses.'}
-        </p>
         {notice && <Alert tone={notice.tone}>{notice.message}</Alert>}
 
         {isAdvisor && (

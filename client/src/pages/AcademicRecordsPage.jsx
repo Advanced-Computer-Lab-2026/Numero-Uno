@@ -182,11 +182,6 @@ function AcademicRecordsPage({ user, token, onSessionExpired }) {
     <main className="page page-top stacked-page">
       <Card wide className="card-records">
         <h1>Academic records</h1>
-        <p className="subtitle">
-          {isAdvisingStudent
-            ? 'Your completed, current and remaining courses.'
-            : 'Choose an advising student to view their academic history, mandatory-course candidates and scheduling preferences.'}
-        </p>
 
         {isStaff && (
           <div className="records-student-lookup">

@@ -143,10 +143,6 @@ function SlotChangeRequestsPage({ token, onSessionExpired }) {
         <h1 ref={headingRef} tabIndex={-1}>
           Slot-change requests
         </h1>
-        <p className="subtitle">
-          Ask your Advisor or Coordinator to change one lecture, tutorial or lab slot in the schedule prepared for your
-          review.
-        </p>
 
         {notice && (
           <Alert tone={notice.tone} ref={noticeRef}>

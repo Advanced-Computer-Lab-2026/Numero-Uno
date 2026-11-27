@@ -65,7 +65,6 @@ function OfferingDuplication({ token, onBack, onReview, onDuplicated, onSessionE
           ← Back to course offerings
         </Button>
         <h1>Duplicate course offerings</h1>
-        <p className="subtitle">Copy a previous term's offerings into another term as unpublished drafts.</p>
 
         {duplication ? (
           <OfferingDuplicationSummary duplication={duplication} onReview={onReview} onAgain={again} />

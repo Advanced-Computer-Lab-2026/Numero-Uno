@@ -157,7 +157,6 @@ function NotificationsPage({ user, token, onSessionExpired, onNavigate }) {
         <h1 ref={headingRef} tabIndex={-1}>
           Notifications
         </h1>
-        <p className="subtitle">Updates about your account.</p>
 
         <div className="notification-toolbar">
           <span className="notification-count" aria-live="polite">

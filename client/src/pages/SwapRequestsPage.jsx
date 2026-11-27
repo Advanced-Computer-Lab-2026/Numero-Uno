@@ -144,9 +144,6 @@ function SwapRequestsPage({ token, onSessionExpired }) {
         <h1 ref={headingRef} tabIndex={-1}>
           Swap requests
         </h1>
-        <p className="subtitle">
-          Trade your whole schedule with a student in another group of the same term who studies exactly your courses.
-        </p>
 
         {notice && (
           <Alert tone={notice.tone} ref={noticeRef}>

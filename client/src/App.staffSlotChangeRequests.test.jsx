@@ -72,7 +72,6 @@ describe('Req 43-45: staff slot-change requests list, search and filters', () =>
 
     expect(await screen.findByText('1 slot-change request(s)')).toBeInTheDocument()
     expect(screen.getByText('Req43 Nadia StudentOne')).toBeInTheDocument()
-    expect(screen.getByText(/Slot-change requests from your assigned advising students/)).toBeInTheDocument()
     unmount()
 
     fetchMock.mockResolvedValue(response({ requests, filterOptions }))
@@ -82,7 +81,6 @@ describe('Req 43-45: staff slot-change requests list, search and filters', () =>
 
     expect(await screen.findByText('2 slot-change request(s)')).toBeInTheDocument()
     expect(screen.getByText('Req43 Karim Student')).toBeInTheDocument()
-    expect(screen.getByText(/All advising-student slot-change requests across Advisors/)).toBeInTheDocument()
   })
 
   it('searches by student ID/name/course code and filters by status, Advisor, course and date range, then clears', async () => {

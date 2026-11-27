@@ -309,11 +309,6 @@ function TranscriptPage({ user, token, onSessionExpired }) {
         <div className="transcript-controls-head">
           <div>
             <h1>Academic transcript</h1>
-            <p className="subtitle">
-              {isAdvisingStudent
-                ? 'Your results for a selected academic year, including makeup results where applicable.'
-                : 'Choose an advising student and an academic year to view the results, including makeup results where applicable.'}
-            </p>
           </div>
         </div>
 

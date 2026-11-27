@@ -65,7 +65,6 @@ function AdvisorAssignmentsPage({ token, onSessionExpired }) {
 
   return <main className="page page-top"><Card wide>
     <h1 ref={headingRef} tabIndex={-1}>Advisor assignments</h1>
-    <p className="subtitle">Assign or reassign an active advising-system advisor. The student&apos;s schedule, requests, plans and history remain unchanged.</p>
     {notice && <Alert tone={typeof notice === 'string' ? 'success' : 'error'} ref={noticeRef}>{typeof notice === 'string' ? notice : notice.error}</Alert>}
     {state.status === 'loading' && <p>Loading advising students and advisors...</p>}
     {state.status === 'error' && <><Alert tone="error">{state.message}</Alert><Button onClick={load}>Try again</Button></>}

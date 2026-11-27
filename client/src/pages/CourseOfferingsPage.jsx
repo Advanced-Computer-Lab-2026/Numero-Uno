@@ -101,13 +101,11 @@ function CourseOfferingsPage({ user, token, onSessionExpired }) {
   if (view.name === 'new' || view.name === 'edit') return <main className="page page-top"><Card wide>
     <Button variant="link" className="back-link" onClick={() => setView({ name: 'list' })}>← Back to course offerings</Button>
     <h1 ref={headingRef}>{view.name === 'new' ? 'New course offering' : 'Edit course offering'}</h1>
-    <p className="subtitle">Connect a catalogue course to an academic term, eligible groups and instructors.</p>
     <CourseOfferingForm token={token} courses={courses} terms={terms} instructors={instructors} offering={view.offering} onSaved={replaceOffering} onCancel={() => setView({ name: 'list' })} onSessionExpired={onSessionExpired} />
   </Card></main>
 
   return <main className="page page-top"><Card wide className="card-catalogue course-offering-card">
     <div className="page-heading"><h1 ref={headingRef} tabIndex={-1}>Course offerings</h1>{isAdmin && <div className="page-actions"><Button variant="secondary" size="sm" onClick={() => setView({ name: 'duplicate' })}>Duplicate offerings</Button><Button size="sm" onClick={() => setView({ name: 'new' })}>New offering</Button></div>}</div>
-    <p className="subtitle">Courses offered in each academic term, with their eligible groups, instructors and schedule slots.</p>
     {state.status === 'error' && <><Alert tone="error">{state.message}</Alert><Button variant="secondary" onClick={reload}>Try again</Button></>}
     {state.status === 'loading' && <Skeleton />}
     {state.status === 'loaded' && <>

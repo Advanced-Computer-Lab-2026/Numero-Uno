@@ -77,7 +77,6 @@ export default function ExtraHoursPage({ user, token, onSessionExpired }) {
   }
   return <main className="page page-top extra-hours-page"><Card wide className="extra-hours-card">
     <h1>Extra-hours requests</h1>
-    <p className="subtitle">Review requests, decisions and settlement history.</p>
     {error && <Alert tone="error"><strong>{selected ? 'Action could not be completed' : 'Couldn’t load requests'}</strong><span className="request-error-message">{error}</span></Alert>}
     {notice && <Alert tone={noticeTone}>{notice}</Alert>}
     {loading && !selected && <p role="status">Loading extra-hours requests...</p>}
