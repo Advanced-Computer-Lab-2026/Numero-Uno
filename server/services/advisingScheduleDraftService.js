@@ -67,6 +67,10 @@ async function describe(view) {
     bachelorProject:view.bachelorProject, bachelorProjectEligibility:view.bachelorProjectEligibility,
     // Req 79: every problem that keeps the schedule from being marked ready or processed (Req 80 & 81 check the same).
     issues:view.issues??[],
+    // Preserve Req83's existing request candidates, including eligible retakes. The
+    // ordinary Add course list deliberately excludes mandatory courses (Req63).
+    extraHoursCourses:view.eligibleCourses.filter(c=>!view.courses.some(selected=>selected.id===c.id))
+      .map(c=>({id:c.id,code:c.code,name:c.name,creditHours:c.creditHours})),
     preferences:view.preferences,history:view.history??[],updatedAt:stored.updatedAt};
 }
 async function getContext(){

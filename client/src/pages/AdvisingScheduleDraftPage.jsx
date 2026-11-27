@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   addDraftCourse,
   addMandatoryDraftCourse,
@@ -62,7 +62,7 @@ const CONFIRM = {
   },
 }
 
-function AdvisingScheduleDraftPage({ user, token, onSessionExpired }) {
+function AdvisingScheduleDraftPage({ user, token, onSessionExpired, active = true }) {
   const [context, setContext] = useState({ status: 'loading' })
   const [student, setStudent] = useState(null)
   const [termId, setTermId] = useState('')
@@ -73,6 +73,11 @@ function AdvisingScheduleDraftPage({ user, token, onSessionExpired }) {
   const [preferences, setPreferences] = useState(null)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState(null)
+  const [refreshing, setRefreshing] = useState(false)
+  const [refreshFailed, setRefreshFailed] = useState(false)
+  const [refreshAttempt, setRefreshAttempt] = useState(0)
+  const draftIdRef = useRef(null)
+  const readSequence = useRef(0)
   // Req 75: the course (offering id) whose slots are open, or null.
   const [slotsFor, setSlotsFor] = useState(null)
   // Req 80 & 81: 'ready' or 'process' while that action waits for confirmation, or null.
@@ -114,20 +119,43 @@ function AdvisingScheduleDraftPage({ user, token, onSessionExpired }) {
     else headingRef.current?.focus()
   }, [notice])
 
-  const refreshDraft = async (id) => {
+  const refreshDraft = useCallback(async (id, signal) => {
+    const sequence = ++readSequence.current
     const [{ draft: nextDraft }, { courses }, { courses: mandatoryCourses }] = await Promise.all([
-      getAdvisingScheduleDraft(token, id),
-      getEligibleDraftCourses(token, id),
-      getMandatoryDraftCourses(token, id),
+      getAdvisingScheduleDraft(token, id, signal),
+      getEligibleDraftCourses(token, id, signal),
+      getMandatoryDraftCourses(token, id, signal),
     ])
+    if (signal?.aborted || sequence !== readSequence.current || draftIdRef.current !== id) return
     setDraft(nextDraft)
     setEligible(courses)
     setMandatory(mandatoryCourses)
     setPreferences(nextDraft.preferences)
-    // A request selection belongs to one exact student/term draft; never carry it into another open draft.
-    setExtraCourseIds([])
-    setProjectExtras(false)
-  }
+    setRefreshFailed(false)
+  }, [token])
+
+  // Cached Back navigation keeps this page mounted. Refresh the same draft on
+  // return, retaining the selected student/term and blocking edits until checked.
+  useEffect(() => {
+    if (!active) { readSequence.current += 1; return undefined }
+    const id = draftIdRef.current
+    if (!id) return undefined
+    const controller = new AbortController()
+    setRefreshing(true)
+    refreshDraft(id, controller.signal).catch(error => {
+      if (controller.signal.aborted) return
+      setRefreshFailed(true)
+      if (error.status === 401) onSessionExpired(error.message)
+      else setNotice({ error: `Could not refresh this schedule. ${error.message}` })
+    }).finally(() => { if (!controller.signal.aborted) setRefreshing(false) })
+    return () => controller.abort()
+  }, [active, token, refreshAttempt, refreshDraft, onSessionExpired])
+
+  useEffect(() => {
+    const refresh = () => { if (active && draftIdRef.current) setRefreshAttempt(value => value + 1) }
+    window.addEventListener('focus', refresh)
+    return () => window.removeEventListener('focus', refresh)
+  }, [active])
 
   const openDraft = async (event) => {
     event.preventDefault()
@@ -136,6 +164,8 @@ function AdvisingScheduleDraftPage({ user, token, onSessionExpired }) {
     setNotice(null)
     try {
       const { draft: created } = await createAdvisingScheduleDraft(token, student.id, termId)
+      draftIdRef.current = created.id
+      setExtraCourseIds([]); setProjectExtras(false); setReopenReason('')
       await refreshDraft(created.id)
       setNotice('Schedule loaded. Course edits are available while its status is Draft.')
     } catch (error) {
@@ -147,6 +177,7 @@ function AdvisingScheduleDraftPage({ user, token, onSessionExpired }) {
   }
 
   const mutate = async (action, successMessage) => {
+    if (busy || refreshing || refreshFailed || !active) return
     setBusy(true)
     setNotice(null)
     try {
@@ -163,13 +194,12 @@ function AdvisingScheduleDraftPage({ user, token, onSessionExpired }) {
 
   const submitExtraHours = async (event) => {
     event.preventDefault()
-    if (!draft || extraCourseIds.length === 0) return
-    const selectedCourses = eligible.filter((course) => extraCourseIds.includes(course.course.id))
-    const requestedHours = selectedCourses.reduce((sum, course) => sum + course.course.creditHours, 0)
+    if (!draft || locked || selectedExtraCourses.length === 0) return
+    const requestedHours = selectedExtraCourses.reduce((sum, course) => sum + course.creditHours, 0)
     setBusy(true)
     setNotice(null)
     try {
-      await submitDraftExtraHours(token, draft.id, { courses: extraCourseIds, requestedHours, purpose: projectExtras ? 'bachelor_project' : 'general' })
+      await submitDraftExtraHours(token, draft.id, { courses: selectedExtraCourses.map(course => course.id), requestedHours, purpose: projectExtras ? 'bachelor_project' : 'general' })
       setExtraCourseIds([])
       setProjectExtras(false)
       await refreshDraft(draft.id)
@@ -182,7 +212,7 @@ function AdvisingScheduleDraftPage({ user, token, onSessionExpired }) {
 
   const reopen = async (event) => {
     event.preventDefault()
-    if (!draft || !reopenReason.trim()) return
+    if (!draft || locked || !reopenReason.trim()) return
     setBusy(true)
     setNotice(null)
     try {
@@ -200,6 +230,9 @@ function AdvisingScheduleDraftPage({ user, token, onSessionExpired }) {
   const slotsEntry = draft?.entries.find((entry) => entry.offering.id === slotsFor) ?? null
   // Req 76-78, 80: courses and slots change only while the schedule is a draft.
   const editable = draft?.status === 'draft'
+  const locked = busy || refreshing || refreshFailed || !active
+  const extraCourses = draft?.extraHoursCourses ?? eligible.map(offering => offering.course)
+  const selectedExtraCourses = extraCourses.filter(course => extraCourseIds.includes(course.id))
   const mandatorySelected = draft?.entries.filter((entry) => entry.mandatory).length ?? 0
   // Req 79 & 80: the server's validation issues (missing groups, clashes, eligibility, credit hours, ...). They arrive
   // with every version of the draft, so the list follows each change, and Mark ready stays off while any is left.
@@ -233,7 +266,7 @@ function AdvisingScheduleDraftPage({ user, token, onSessionExpired }) {
       No active advising students are available. Check that advising student accounts exist and are active.
     </Alert>}
     {context.status === 'loaded' && context.terms.length > 0 && context.students.length > 0 && <div className="form draft-open-form">
-      <AdvisingStudentSearch token={token} selected={student} onSelect={setStudent} onSessionExpired={onSessionExpired} disabled={busy} />
+      <AdvisingStudentSearch token={token} selected={student} onSelect={setStudent} onSessionExpired={onSessionExpired} disabled={locked} />
       <form className="draft-term-open" onSubmit={openDraft}>
         <SelectField id="draft-term" label="Academic term" value={termId} onChange={(event) => setTermId(event.target.value)} options={termOptions} placeholder="Choose a term" required />
         <Button type="submit" loading={busy} loadingText="Opening draft…" disabled={!student || !termId}>Create or Open draft</Button>
@@ -243,14 +276,16 @@ function AdvisingScheduleDraftPage({ user, token, onSessionExpired }) {
 
   {draft && <>
     <Card wide className="card-draft">
+      {refreshing && <p role="status">Refreshing this schedule…</p>}
+      {refreshFailed && <Button variant="secondary" onClick={() => setRefreshAttempt(value => value + 1)}>Retry schedule refresh</Button>}
       <div className="page-heading">
         <h2>{draft.student.fullName} · {draft.term.label}</h2>
         {/* Req 80 & 81: a complete draft goes to the student for review, then is processed */}
         <div className="page-actions">
-          {draft.status === 'draft' && <Button size="sm" disabled={busy || missing.length > 0 || confirmFor !== null} title={missing.length > 0 ? 'Add the required courses and groups before marking this schedule ready.' : undefined} aria-describedby={missing.length > 0 ? 'draft-still-needed' : undefined} onClick={() => setConfirming('ready')}>Mark ready for student review</Button>}
+          {draft.status === 'draft' && <Button size="sm" disabled={locked || missing.length > 0 || confirmFor !== null} title={missing.length > 0 ? 'Add the required courses and groups before marking this schedule ready.' : undefined} aria-describedby={missing.length > 0 ? 'draft-still-needed' : undefined} onClick={() => setConfirming('ready')}>Mark ready for student review</Button>}
           {draft.status === 'ready_for_review' && <>
-            <Button size="sm" variant="secondary" disabled={busy || confirmFor !== null} onClick={() => setConfirming('back')}>Send back to draft</Button>
-            <Button size="sm" disabled={busy || confirmFor !== null} onClick={() => setConfirming('process')}>Process schedule</Button>
+            <Button size="sm" variant="secondary" disabled={locked || confirmFor !== null} onClick={() => setConfirming('back')}>Send back to draft</Button>
+            <Button size="sm" disabled={locked || confirmFor !== null} onClick={() => setConfirming('process')}>Process schedule</Button>
           </>}
         </div>
       </div>
@@ -276,7 +311,7 @@ function AdvisingScheduleDraftPage({ user, token, onSessionExpired }) {
           <form className="form" onSubmit={reopen}>
             <div className="field"><label htmlFor="reopen-reason">Reason for reopening</label><textarea id="reopen-reason" className="input" rows={3} maxLength={500} required value={reopenReason} onChange={(event) => setReopenReason(event.target.value)} aria-describedby="reopen-reason-limit" /></div>
             <p id="reopen-reason-limit" className="field-hint">Up to 500 characters. {reopenReason.length}/500</p>
-            <Button type="submit" disabled={busy || !reopenReason.trim()}>Reopen as draft</Button>
+            <Button type="submit" disabled={locked || !reopenReason.trim()}>Reopen as draft</Button>
           </form>
         </section>
       </>}
@@ -292,7 +327,7 @@ function AdvisingScheduleDraftPage({ user, token, onSessionExpired }) {
             <SelectField id="bachelor-project-season" label="Bachelor Project season" value={bachelorProjectSeason}
               onChange={(event) => setBachelorProjectSeasonState(event.target.value)} required placeholder="Choose Winter or Spring"
               options={[{ value: 'Winter', label: 'Winter' }, { value: 'Spring', label: 'Spring' }]} />
-            <Button type="submit" disabled={busy || !bachelorProjectSeason}>Add Bachelor Project</Button>
+            <Button type="submit" disabled={locked || !bachelorProjectSeason}>Add Bachelor Project</Button>
           </form>
         ) : (
           <p className="field-hint">{draft.bachelorProjectEligibility?.reason || 'Bachelor Project eligibility is unavailable.'}</p>
@@ -309,13 +344,13 @@ function AdvisingScheduleDraftPage({ user, token, onSessionExpired }) {
       {editable && user?.role === 'advisor' && <section className="records-section" aria-labelledby="extra-hours-request-heading">
         <h3 id="extra-hours-request-heading">Request extra hours</h3>
         <p className="field-hint">Select eligible courses that need additional approved hours. Eligibility, allowance, duplicate requests, and Bachelor Project limits are checked by the server.</p>
-        {draft.bachelorProject && <label><input type="checkbox" checked={projectExtras} disabled={busy} onChange={(event) => { setProjectExtras(event.target.checked); setExtraCourseIds([]) }} /> These are Bachelor Project accompanying courses.</label>}
-        {eligible.length === 0 ? <p>No eligible courses are available to request.</p> : <div className="extra-hours-course-choices" role="group" aria-label="Extra-hours courses">{eligible.map((course) => <label key={course.id}>
-          <input type="checkbox" aria-label={`${course.course.code} · ${course.course.creditHours} hours`} disabled={busy} checked={extraCourseIds.includes(course.course.id)} onChange={(event) => setExtraCourseIds((selected) => event.target.checked ? [...selected, course.course.id] : selected.filter((id) => id !== course.course.id))} />
-          <span><strong>{course.course.code}</strong> · {course.course.name} · {course.course.creditHours} hours</span>
+        {draft.bachelorProject && <label><input type="checkbox" checked={projectExtras} disabled={locked} onChange={(event) => { setProjectExtras(event.target.checked); setExtraCourseIds([]) }} /> These are Bachelor Project accompanying courses.</label>}
+        {extraCourses.length === 0 ? <p>No eligible courses are available to request.</p> : <div className="extra-hours-course-choices" role="group" aria-label="Extra-hours courses">{extraCourses.map((course) => <label key={course.id}>
+          <input type="checkbox" aria-label={`${course.code} · ${course.creditHours} hours`} disabled={locked} checked={extraCourseIds.includes(course.id)} onChange={(event) => setExtraCourseIds((selected) => event.target.checked ? [...selected, course.id] : selected.filter((id) => id !== course.id))} />
+          <span><strong>{course.code}</strong> · {course.name} · {course.creditHours} hours</span>
         </label>)}</div>}
-        <p>Requested hours: <strong>{eligible.filter((course) => extraCourseIds.includes(course.course.id)).reduce((sum, course) => sum + course.course.creditHours, 0)}</strong></p>
-        <Button onClick={submitExtraHours} disabled={busy || extraCourseIds.length === 0}>Submit extra-hours request</Button>
+        <p role="status">Requested hours: <strong>{selectedExtraCourses.reduce((sum, course) => sum + course.creditHours, 0)}</strong></p>
+        <Button onClick={submitExtraHours} disabled={locked || selectedExtraCourses.length === 0}>Submit extra-hours request</Button>
       </section>}
       <section className="records-section" aria-labelledby="draft-preferences-heading">
         <h3 id="draft-preferences-heading">Scheduling preferences</h3>
@@ -327,9 +362,9 @@ function AdvisingScheduleDraftPage({ user, token, onSessionExpired }) {
       </section>
       <section className="records-section" aria-labelledby="draft-courses-heading">
         <h3 id="draft-courses-heading">Courses in draft</h3>
-        {draft.entries.length === 0 ? <p>No courses selected yet.</p> : <div className="account-table-wrap"><table className="account-table stack-on-mobile"><thead><tr><th>Code</th><th>Course</th><th>Hours</th><th>Type</th><th>Slots</th><th>Action</th></tr></thead><tbody>{draft.entries.map((entry) => <tr key={entry.offering.id}><th scope="row">{entry.offering.course.code}</th><td>{entry.offering.course.name}</td><td data-label="Credit hours">{entry.offering.course.creditHours}</td><td data-label="Type">{courseType(entry)}</td><td><ChosenSlots entry={entry} /><Button size="sm" variant="secondary" onClick={() => setSlotsFor(entry.offering.id)} aria-label={`${editable ? 'Choose' : 'View'} slots for ${entry.offering.course.code}`}>{editable ? 'Choose slots' : 'View slots'}</Button></td><td>{entry.mandatory ? 'Required course' : entry.extraRequest ? 'Settled extra course — cancellation required' : editable ? <Button size="sm" variant="destructive" disabled={busy} onClick={() => mutate(() => removeDraftCourse(token, draft.id, entry.offering.id), `${entry.offering.course.code} removed from draft.`)}>Remove</Button> : '—'}</td></tr>)}</tbody></table></div>}
+        {draft.entries.length === 0 ? <p>No courses selected yet.</p> : <div className="account-table-wrap"><table className="account-table stack-on-mobile"><thead><tr><th>Code</th><th>Course</th><th>Hours</th><th>Type</th><th>Slots</th><th>Action</th></tr></thead><tbody>{draft.entries.map((entry) => <tr key={entry.offering.id}><th scope="row">{entry.offering.course.code}</th><td>{entry.offering.course.name}</td><td data-label="Credit hours">{entry.offering.course.creditHours}</td><td data-label="Type">{courseType(entry)}</td><td><ChosenSlots entry={entry} /><Button size="sm" variant="secondary" disabled={locked} onClick={() => setSlotsFor(entry.offering.id)} aria-label={`${editable ? 'Choose' : 'View'} slots for ${entry.offering.course.code}`}>{editable ? 'Choose slots' : 'View slots'}</Button></td><td>{entry.mandatory ? 'Required course' : entry.extraRequest ? 'Settled extra course — cancellation required' : editable ? <Button size="sm" variant="destructive" disabled={locked} onClick={() => mutate(() => removeDraftCourse(token, draft.id, entry.offering.id), `${entry.offering.course.code} removed from draft.`)}>Remove</Button> : '—'}</td></tr>)}</tbody></table></div>}
         {/* Req 75-78: the chosen course's lecture, tutorial and lab groups, chosen, changed or removed here */}
-        {slotsEntry && <DraftCourseSlots key={slotsEntry.offering.id} token={token} draftId={draft.id} offeringId={slotsEntry.offering.id} editable={editable} onChanged={setDraft} onClose={() => setSlotsFor(null)} onSessionExpired={onSessionExpired} />}
+        {slotsEntry && <DraftCourseSlots key={slotsEntry.offering.id} token={token} draftId={draft.id} offeringId={slotsEntry.offering.id} editable={editable && !locked} onChanged={setDraft} onClose={() => setSlotsFor(null)} onSessionExpired={onSessionExpired} />}
       </section>
       {draft.status !== 'processed' && <section className="records-section" aria-labelledby="draft-validation-heading">
         <h3 id="draft-validation-heading">Validation issues</h3>
@@ -347,10 +382,10 @@ function AdvisingScheduleDraftPage({ user, token, onSessionExpired }) {
       <p className="field-hint">Select mandatory retakes first. They consume the student&apos;s available credit hours. Other courses stay unavailable until every offered mandatory course has been selected.</p>
       {mandatory.length === 0
         ? <p>{mandatorySelected > 0 ? 'All available mandatory courses are selected.' : 'No unselected mandatory courses are offered in this term.'}</p>
-        : <div className="account-table-wrap"><table className="account-table"><thead><tr><th>Code</th><th>Course</th><th>Credit hours</th><th>Action</th></tr></thead><tbody>{mandatory.map((offering) => <tr key={offering.id}><th scope="row">{offering.course.code}</th><td>{offering.course.name}</td><td>{offering.course.creditHours}</td><td><Button size="sm" disabled={busy} onClick={() => mutate(() => addMandatoryDraftCourse(token, draft.id, offering.id), `${offering.course.code} added as a mandatory course.`)}>Add mandatory course</Button></td></tr>)}</tbody></table></div>}
+        : <div className="account-table-wrap"><table className="account-table"><thead><tr><th>Code</th><th>Course</th><th>Credit hours</th><th>Action</th></tr></thead><tbody>{mandatory.map((offering) => <tr key={offering.id}><th scope="row">{offering.course.code}</th><td>{offering.course.name}</td><td>{offering.course.creditHours}</td><td><Button size="sm" disabled={locked} onClick={() => mutate(() => addMandatoryDraftCourse(token, draft.id, offering.id), `${offering.course.code} added as a mandatory course.`)}>Add mandatory course</Button></td></tr>)}</tbody></table></div>}
       <h2>Eligible courses for {draft.term.label}</h2>
       <p className="field-hint">Other published, progression-eligible courses are shown here. Select all mandatory courses first; available credit hours and any active approved extra hours are enforced by the server.</p>
-      {eligible.length === 0 ? <p>No other eligible courses are available for this student and term.</p> : <div className="account-table-wrap"><table className="account-table"><thead><tr><th>Code</th><th>Course</th><th>Credit hours</th><th>Prerequisites</th><th>Action</th></tr></thead><tbody>{eligible.map((offering) => <tr key={offering.id}><th scope="row">{offering.course.code}</th><td>{offering.course.name}</td><td>{offering.course.creditHours}</td><td>{offering.course.prerequisites.length ? offering.course.prerequisites.map((item) => item.code).join(', ') : 'None'}</td><td><Button size="sm" disabled={busy || mandatory.length > 0 || draft.creditHours.allowed === null || offering.course.creditHours > draft.creditHours.remaining} onClick={() => mutate(() => addDraftCourse(token, draft.id, offering.id), `${offering.course.code} added to draft.`)}>Add course</Button></td></tr>)}</tbody></table></div>}
+      {eligible.length === 0 ? <p>No other eligible courses are available for this student and term.</p> : <div className="account-table-wrap"><table className="account-table"><thead><tr><th>Code</th><th>Course</th><th>Credit hours</th><th>Prerequisites</th><th>Action</th></tr></thead><tbody>{eligible.map((offering) => <tr key={offering.id}><th scope="row">{offering.course.code}</th><td>{offering.course.name}</td><td>{offering.course.creditHours}</td><td>{offering.course.prerequisites.length ? offering.course.prerequisites.map((item) => item.code).join(', ') : 'None'}</td><td><Button size="sm" disabled={locked || mandatory.length > 0 || draft.creditHours.allowed === null || offering.course.creditHours > draft.creditHours.remaining} onClick={() => mutate(() => addDraftCourse(token, draft.id, offering.id), `${offering.course.code} added to draft.`)}>Add course</Button></td></tr>)}</tbody></table></div>}
     </Card>}
   </>}
   </main>

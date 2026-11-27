@@ -4,9 +4,9 @@ const BASE = '/advising-schedule-drafts'
 export const getAdvisingScheduleContext = (token) => request(`${BASE}/context`, { token })
 export const createAdvisingScheduleDraft = (token, studentId, academicTermId) =>
   request(BASE, { method: 'POST', token, body: { studentId, academicTermId } })
-export const getAdvisingScheduleDraft = (token, id) => request(`${BASE}/${encodeURIComponent(id)}`, { token })
-export const getEligibleDraftCourses = (token, id) => request(`${BASE}/${encodeURIComponent(id)}/eligible-courses`, { token })
-export const getMandatoryDraftCourses = (token, id) => request(`${BASE}/${encodeURIComponent(id)}/mandatory-courses`, { token })
+export const getAdvisingScheduleDraft = (token, id, signal) => request(`${BASE}/${encodeURIComponent(id)}`, { token, signal })
+export const getEligibleDraftCourses = (token, id, signal) => request(`${BASE}/${encodeURIComponent(id)}/eligible-courses`, { token, signal })
+export const getMandatoryDraftCourses = (token, id, signal) => request(`${BASE}/${encodeURIComponent(id)}/mandatory-courses`, { token, signal })
 export const addMandatoryDraftCourse = (token, id, offeringId) =>
   request(`${BASE}/${encodeURIComponent(id)}/mandatory-courses`, { method: 'POST', token, body: { offeringId } })
 export const addDraftCourse = (token, id, offeringId) =>

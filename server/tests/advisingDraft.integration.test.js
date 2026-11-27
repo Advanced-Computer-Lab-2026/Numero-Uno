@@ -61,6 +61,18 @@ it('Req83 accepts only Advisor server-verified courses/hours, rejects forged hou
   await User.updateOne({ _id: s.student._id }, { $set: { gpa: 3.7 } });
   expect((await post(s.advisor, `${base}/${s.draft.id}/extra-hours`, { courses: [s.courses[4].id], requestedHours: 6 })).status).toBe(409);
 });
+it('unified workspace preserves the original Req83 retake candidates and repeated-course pricing', async () => {
+  const s = await scene();
+  await require('../models/StudentCourseRecord').create({ student: s.student.id, course: s.courses[5].id,
+    academicTerm: s.term.id, status: 'failed', grade: 'F' });
+  const main = (await get(s.advisor, `/api/advising-schedule-drafts/${s.draft.id}`)).body.data.draft;
+  const ordinary = (await get(s.advisor, `/api/advising-schedule-drafts/${s.draft.id}/eligible-courses`)).body.data.courses;
+  expect(ordinary.some(offering => offering.course.id === s.courses[5].id)).toBe(false);
+  expect(main.extraHoursCourses).toEqual(expect.arrayContaining([expect.objectContaining({ id: s.courses[5].id, creditHours: 2 })]));
+  const result = await submit(s);
+  expect(result).toMatchObject({ requestedHours: 2, totalCost: 2000 });
+  expect(result.lines[0]).toMatchObject({ repeated: true, pricePerHour: 1000, subtotal: 2000 });
+});
 it('Req87/91 wallet settlement adds courses atomically, then slots, review, processing and reopening use the actual schedule', async () => {
   const s = await scene(); await fill(s); const row = await submit(s); await approve(s, row);
   expect((await Draft.findById(s.draft.id)).courses).toHaveLength(4);

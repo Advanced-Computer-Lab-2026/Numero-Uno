@@ -258,7 +258,7 @@ function App() {
         <AcademicRecordsPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
       )}
       {p === 'advising-schedule-draft' && ['advisor', 'coordinator'].includes(session.user.role) && (
-        <AdvisingScheduleDraftPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
+        <AdvisingScheduleDraftPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} active={active} />
       )}
       {/* Req 57 */}
       {p === 'scheduling-preferences' && session.user.role === 'advising_student' && (
