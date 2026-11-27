@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
@@ -62,7 +62,7 @@ describe("Req 31: staff view a student's weekly schedule", () => {
 
     expect(await screen.findByText('DMET 502 Computer Graphics')).toBeInTheDocument()
     expect(screen.getByText('Winter 2026 · DMET · Semester 5 · Group G1 · Processed')).toBeInTheDocument()
-    expect(screen.getByText('H14')).toBeInTheDocument()
+    expect(within(screen.getByRole('group', { name: 'Sunday' })).getByText('Lecture 1 · H14')).toBeInTheDocument()
     expect(screen.getAllByText('Day off')).toHaveLength(5)
     expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/\/schedule-templates\/weekly\/s2$/), expect.anything())
   })

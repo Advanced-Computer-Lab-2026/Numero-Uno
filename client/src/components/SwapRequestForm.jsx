@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { submitSwapRequest } from '../api/swapRequestApi'
-import { WeekTable } from '../pages/MySchedulePage'
+import WeekCalendar from './WeekCalendar'
 import { groupText } from '../utils/swapDisplay'
 import GroupCoursesTable from './GroupCoursesTable'
 import Alert from './ui/Alert'
@@ -68,7 +68,7 @@ function SwapRequestForm({ token, week, groups, onSubmitted, onSessionExpired, d
       <section className="schedule-swap-group" aria-label="Your current group">
         <h3>Your current group: {groupText(week.group)}</h3>
         <p className="field-hint">From your processed {week.term} schedule. It can&apos;t be changed here.</p>
-        <WeekTable slots={week.schedule.slots} />
+        <WeekCalendar slots={week.schedule.slots} />
       </section>
 
       <Fieldset

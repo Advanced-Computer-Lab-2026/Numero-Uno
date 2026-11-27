@@ -1689,11 +1689,7 @@
   max-width: 1000px;
 }
 
-/* Req 31-34, 49: My schedule. */
-.schedule-day-off td {
-  font-style: italic;
-}
-
+/* Req 31-34, 49: My schedule (the weekly calendar itself is in components/WeekCalendar.css). */
 .schedule-course-slots {
   margin-top: 20px;
   padding: 16px;
