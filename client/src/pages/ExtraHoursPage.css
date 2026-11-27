@@ -26,6 +26,7 @@
 .draft-term-open { display: flex; align-items: end; gap: 16px; grid-column: 1 / -1; }
 .draft-term-open .field { flex: 1 1 360px; }
 .draft-term-open > .button { min-width: 160px; margin: 0; }
+.draft-term-open > .button:disabled:not([aria-busy='true']) { color: var(--text); background: var(--surface-muted); border-color: var(--border); opacity: 1; }
 .draft-open-form > .field-hint { grid-column: 1 / -1; margin: 0; }
 .draft-open-form > .button { min-width: 160px; margin: 0; }
 .draft-list-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px 20px; margin-top: 32px; }
