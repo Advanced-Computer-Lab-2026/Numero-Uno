@@ -268,7 +268,7 @@ function App() {
       )}
       {/* Req 89 */}
       {p === 'wallet' && session.user.role === 'advising_student' && (
-        <WalletPage token={session.token} onSessionExpired={handleSessionExpired} />
+        <WalletPage token={session.token} onSessionExpired={handleSessionExpired} active={active} />
       )}
       {/* Req 123-126 */}
       {p === 'schedule-activity' && ['coordinator', 'administrator'].includes(session.user.role) && (
@@ -302,7 +302,7 @@ function App() {
         <HomePage user={session.user} token={session.token} onNavigate={navigate} />
       )}
       {p === 'extra-hours' && ['advisor', 'coordinator', 'advising_student'].includes(session.user.role) && (
-        <ExtraHoursPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
+        <ExtraHoursPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} active={active} />
       )}
       {/* Req 98-102 */}
       {p === 'extra-hours-finance' && ['coordinator', 'administrator'].includes(session.user.role) && (

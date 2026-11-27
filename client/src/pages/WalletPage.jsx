@@ -12,7 +12,7 @@ import { formatMoney, formatTransactionDay, formatTransactionTime, referenceLabe
 //   loading -> skeleton, then the balance and the table
 //   empty   -> the balance plus an info Alert
 //   error   -> an error Alert + "Try again"; a 401 logs the user out
-function WalletPage({ token, onSessionExpired }) {
+function WalletPage({ token, onSessionExpired, active = true }) {
   const [state, setState] = useState({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const headingRef = useRef(null)
@@ -22,8 +22,10 @@ function WalletPage({ token, onSessionExpired }) {
   }, [])
 
   useEffect(() => {
+    if (!active) return undefined
     let cancelled = false
-    getMyWallet(token)
+    const controller = new AbortController()
+    getMyWallet(token, controller.signal)
       .then((wallet) => {
         if (!cancelled) setState({ status: 'loaded', ...wallet })
       })
@@ -34,8 +36,9 @@ function WalletPage({ token, onSessionExpired }) {
       })
     return () => {
       cancelled = true
+      controller.abort()
     }
-  }, [token, attempt, onSessionExpired])
+  }, [token, attempt, onSessionExpired, active])
 
   const retry = () => {
     headingRef.current?.focus()

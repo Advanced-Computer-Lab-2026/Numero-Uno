@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { listExtraHours, extraHoursAction, reverseExtraHours } from '../api/extraHoursApi'
+import { useEffect, useRef, useState } from 'react'
+import { listExtraHours, getExtraHoursRequest, extraHoursAction, reverseExtraHours } from '../api/extraHoursApi'
 import ConfirmAction from '../components/ConfirmAction'
 import ExtraHoursReceipt from '../components/ExtraHoursReceipt'
 import Alert from '../components/ui/Alert'
@@ -19,7 +19,7 @@ const initialFilters = { studentId: '', advisor: '', decision: '', settlementOpt
 const statusTone = (status) => ['Approved', 'Paid', 'Deferred to Next Installment'].includes(status) ? 'success'
   : ['Rejected', 'Failed'].includes(status) ? 'error'
     : ['Pending', 'Awaiting Payment Choice', 'Awaiting Payment'].includes(status) ? 'warning' : 'neutral'
-export default function ExtraHoursPage({ user, token, onSessionExpired }) {
+export default function ExtraHoursPage({ user, token, onSessionExpired, active = true }) {
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [filters, setFilters] = useState(initialFilters)
@@ -30,27 +30,63 @@ export default function ExtraHoursPage({ user, token, onSessionExpired }) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [noticeTone, setNoticeTone] = useState('success')
-  const [busy, setBusy] = useState(false)
+  const [actionBusy, setBusy] = useState(false)
+  const [validated, setValidated] = useState(false)
+  const [refreshFailed, setRefreshFailed] = useState(false)
   const [version, setVersion] = useState(0)
   const [checkoutUrl, setCheckoutUrl] = useState('')
   const coordinator = user.role === 'coordinator'
+  const selectedId = useRef(null)
+  const [wasActive, setWasActive] = useState(active)
+  // Selection changes alone do not reload the list or discard typed notes and filters.
+  useEffect(() => { selectedId.current = selected?.id ?? null }, [selected?.id])
+  // Reset freshness on a visibility transition before any stale financial control can be committed.
+  // Keep the request selection, filters and typed note; only the server data needs revalidation.
+  if (wasActive !== active) {
+    setWasActive(active)
+    setValidated(false)
+    if (active) {
+      setLoading(true); setRefreshFailed(false); setError(''); setNotice(''); setCheckoutUrl('')
+    }
+  }
+  const busy = actionBusy || loading || !validated
   useEffect(() => {
+    if (!active) return undefined
     let cancelled = false
     const controller = new AbortController()
-    listExtraHours(token, query, controller.signal).then((result) => { if (!cancelled) { setData(result); setLoading(false) } })
-      .catch((err) => {
+    const requestId = selectedId.current
+    const load = async () => {
+      try {
+        const result = await listExtraHours(token, query, controller.signal)
         if (cancelled) return
-        setLoading(false)
+        // A decision may remove the open request from the current filters. Keep its detail view
+        // open and obtain that request independently rather than retaining the old snapshot.
+        let fresh = requestId ? result.requests.find(row => row.id === requestId) : null
+        if (requestId && !fresh) fresh = (await getExtraHoursRequest(token, requestId, controller.signal)).request
+        if (cancelled) return
+        setData(result)
+        setSelected(current => current?.id === requestId ? fresh : current)
+        setLoading(false); setValidated(true); setRefreshFailed(false)
+      } catch (err) {
+        if (cancelled) return
+        setLoading(false); setValidated(false); setRefreshFailed(true)
+        if ([403, 404].includes(err.status) && requestId) {
+          setSelected(current => current?.id === requestId ? null : current)
+        }
         if (err.status === 401) onSessionExpired(err.message)
         else setError(err.message)
-      })
+      }
+    }
+    load()
     return () => { cancelled = true; controller.abort() }
-  }, [token, query, version, onSessionExpired])
+  }, [token, query, version, onSessionExpired, active])
   // `confirmed` actions run from a ConfirmAction panel: their errors are thrown so the panel shows them and stays open.
   const act = async (action, body, message, { confirmed = false } = {}) => {
+    const requestId = selected.id
     setBusy(true); setError(''); setNotice('')
     try {
-      const result = action === 'reverse' ? await reverseExtraHours(token, selected.id, body) : await extraHoursAction(token, selected.id, action, body)
+      const result = action === 'reverse' ? await reverseExtraHours(token, requestId, body) : await extraHoursAction(token, requestId, action, body)
+      if (selectedId.current !== requestId) { setVersion(n => n + 1); return }
       if (result.request) { setSelected(result.request); setLoading(true); setVersion((n) => n + 1) }
       else if (result.url) setSelected((current) => ({ ...current, gatewayStarted: true }))
       setCheckoutUrl(result.url || '')
@@ -66,6 +102,7 @@ export default function ExtraHoursPage({ user, token, onSessionExpired }) {
       setNoticeTone(action === 'confirm-gateway' && result.request?.settlementStatus !== 'Paid' ? 'warning' : 'success')
     } catch (err) {
       if (err.status === 401) onSessionExpired(err.message)
+      else if (selectedId.current !== requestId) return
       else if (confirmed) throw err
       else setError(err.message)
     } finally { setBusy(false) }
@@ -77,10 +114,11 @@ export default function ExtraHoursPage({ user, token, onSessionExpired }) {
   }
   return <main className="page page-top extra-hours-page"><Card wide className="extra-hours-card">
     <h1>Extra-hours requests</h1>
-    {error && <Alert tone="error"><strong>{selected ? 'Action could not be completed' : 'Couldn’t load requests'}</strong><span className="request-error-message">{error}</span></Alert>}
+    {error && <Alert tone="error"><strong>{refreshFailed ? 'Couldn’t refresh requests' : selected ? 'Action could not be completed' : 'Couldn’t load requests'}</strong><span className="request-error-message">{error}</span>{refreshFailed && selected && <span>Displayed information may be out of date. Refresh before taking another action.</span>}</Alert>}
     {notice && <Alert tone={noticeTone}>{notice}</Alert>}
     {loading && !selected && <p role="status">Loading extra-hours requests...</p>}
-    {error && !selected && <Button onClick={() => { setError(''); setLoading(true); setVersion((n) => n + 1) }}>Try again</Button>}
+    {loading && selected && <p role="status">Updating request details...</p>}
+    {error && (!selected || refreshFailed) && <Button onClick={() => { setError(''); setLoading(true); setVersion((n) => n + 1) }}>Try again</Button>}
     {selected ? <>
       <Button variant="link" data-back-label="Extra-hours requests" data-current-label="Request details" onClick={() => { setSelected(null); setError(''); setNotice('') }}>Back to requests</Button>
       <h2>Extra-hours request · submitted {date(selected.submittedAt)}</h2>
