@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
+import SlotChangeRequestsPage from './pages/SlotChangeRequestsPage'
 import { seedSession, studentUser } from './test/helpers'
 import { formatDeadline } from './utils/termDisplay'
 
@@ -109,6 +110,16 @@ const openPage = async (user) => {
 }
 
 const posts = (fetchMock) => fetchMock.mock.calls.filter(([, options]) => options?.method === 'POST')
+
+it('revalidates a restored slot-change page after an advisor decision', async () => {
+  stubApi(baseRoutes({ 'GET /slot-change-requests/mine': [mine(readySchedule(), [pendingRequest]), mine(readySchedule(), [approvedRequest])] }))
+  const props = { token: 'token', onSessionExpired: vi.fn() }
+  const { rerender } = render(<SlotChangeRequestsPage {...props} />)
+  await screen.findByRole('region', { name: 'CSEN 401 tutorial request, Pending' })
+  rerender(<SlotChangeRequestsPage {...props} active={false} />)
+  rerender(<SlotChangeRequestsPage {...props} active />)
+  expect(await screen.findByText('Moved you to tutorial 2.')).toBeInTheDocument()
+})
 
 describe('Req 40-42: Slot-change requests', () => {
   afterEach(() => vi.unstubAllGlobals())

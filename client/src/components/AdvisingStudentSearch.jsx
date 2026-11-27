@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { request } from '../api/apiClient'
 import { SearchField } from './SearchControls'
 import Button from './ui/Button'
@@ -10,9 +10,11 @@ export default function AdvisingStudentSearch({ token, selected, onSelect, onSes
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const generation = useRef(0)
+  const debounce = useRef(null)
   useEffect(() => () => { generation.current += 1 }, [])
-  const search = async (event) => {
-    event.preventDefault()
+  const search = useCallback(async (event) => {
+    event?.preventDefault()
+    clearTimeout(debounce.current)
     const searchText = query.trim()
     if (searchText.length < 2) { setError('Enter at least two characters of a student ID, name or GUC email.'); return }
     const current = ++generation.current
@@ -25,10 +27,15 @@ export default function AdvisingStudentSearch({ token, selected, onSelect, onSes
       if (e.status === 401) onSessionExpired(e.message)
       else setError(e.message)
     } finally { if (current === generation.current) setBusy(false) }
-  }
+  }, [query, token, onSessionExpired])
+  useEffect(() => {
+    if (disabled || selected || query.trim().length < 2) return undefined
+    debounce.current = setTimeout(() => search(), 300)
+    return () => clearTimeout(debounce.current)
+  }, [search, query, disabled, selected])
   return <section className="draft-student-search" aria-label="Find an advising student">
     <form className="search-toolbar" role="search" onSubmit={search}>
-      <SearchField id="draft-student-search" label="Search advising students" placeholder="Student ID, full name or GUC email" hint="Enter at least 2 characters, e.g. 58-1003. Search, then select the student." value={query} maxLength={120} disabled={disabled}
+      <SearchField id="draft-student-search" label="Search advising students" placeholder="Student ID, full name or GUC email" hint="Enter at least 2 characters, e.g. 58-1003. Results appear as you type; select the student." value={query} maxLength={120} disabled={disabled}
         onChange={(e) => { generation.current += 1; setQuery(e.target.value); setResult(null); setError(''); setBusy(false); onSelect(null) }} />
       <Button type="submit" loading={busy} loadingText="Searching..." disabled={disabled || query.trim().length < 2}>Search</Button>
     </form>
