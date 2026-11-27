@@ -318,19 +318,30 @@ describe('POST /api/courses/import', () => {
       expect(await Course.countDocuments()).toBe(CURRICULUM_ROWS);
     });
 
-    it('then takes the 10 electives, whose prerequisites are all curriculum courses', async () => {
+    it("then takes GUC's 10 electives, whose prerequisites are all curriculum courses", async () => {
       await importOk(CURRICULUM);
 
       const electives = await importOk(ELECTIVES);
 
       expect(electives.newCourses).toHaveLength(10);
       expect(await Course.countDocuments({ type: 'elective' })).toBe(10);
-      const cloud = await Course.findOne({ code: 'CSEN 909' }).populate('prerequisites', 'code');
-      expect(cloud.majors.map(({ major, semester }) => ({ major, semester }))).toEqual([
+      const constraints = await Course.findOne({ code: 'CSEN 906' }).populate('prerequisites', 'code');
+      expect(constraints.name).toBe('Constraint Programming');
+      expect(constraints.majors.map(({ major, semester }) => ({ major, semester }))).toEqual([
         { major: 'CS', semester: 9 },
         { major: 'DMET', semester: 9 },
       ]);
-      expect(cloud.prerequisites.map((p) => p.code)).toEqual(['CSEN 602']);
+      expect(constraints.prerequisites.map((p) => p.code)).toEqual(['CSEN 403']);
+    });
+
+    it('includes the semester-10 Seminar for each major', async () => {
+      await importOk(CURRICULUM);
+
+      const seminars = await Course.find({ name: /^Seminar/ }).sort({ code: 1 });
+      expect(seminars.map(({ code, creditHours, type }) => ({ code, creditHours, type }))).toEqual([
+        { code: 'CSEN 1009', creditHours: 2, type: 'huma' },
+        { code: 'DMET 1004', creditHours: 2, type: 'huma' },
+      ]);
     });
   });
 
