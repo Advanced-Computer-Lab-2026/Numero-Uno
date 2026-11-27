@@ -282,7 +282,15 @@ cd server
 npm test
 ```
 
-Client tests use Vitest and React Testing Library; server tests use Jest and require a local MongoDB test database. Representative coverage includes advising draft slot selection and validation, schedule review/processing, extra-hours decisions, wallet and Stripe payment states, and navigation by user role. For manual API checks, use Postman with `http://localhost:5000/api` and a bearer token from login. Capture at least five passing test results or Postman requests for submission; screenshots are not currently included here.
+Client tests use Vitest and React Testing Library; server tests use Jest and require a local MongoDB test database. Five concrete server integration cases in `server/tests/advisingDraft.integration.test.js` are:
+
+1. `Req62/74 creates and reloads an incomplete draft without preferences; no student/admin edit access`.
+2. `Req70/71 excludes completed, unmet-prerequisite, future-semester and unpublished courses`.
+3. `Req63 requires mandatory courses first and Req79 reports missing mandatory courses`.
+4. `Req76 rejects timetable overlap and reserves the last seat once across two concurrent students`.
+5. `Req87/91 wallet settlement adds courses atomically, then slots, review, processing and reopening use the actual schedule`.
+
+Run them with `npm test -- --runInBand tests/advisingDraft.integration.test.js` from `server/`; a local MongoDB test database must be running. For manual API checks, use Postman with `http://localhost:5000/api` and a bearer token from login. Capture at least five passing test results or Postman requests for submission; screenshots are not currently included here.
 
 ## Contribute
 
