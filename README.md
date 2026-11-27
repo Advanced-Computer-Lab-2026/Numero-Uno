@@ -55,6 +55,35 @@ npm run dev
 
 The seed also provides representative notification and wallet data. Card details must only be entered on Stripe's sandbox checkout; the platform never stores card numbers or CVCs.
 
+After the core seed, run `cd server` then `npm run seed:evaluation` to add the missing evaluation starting cases to the configured database. This additive script uses name-based accounts and preserves existing workflow progress. It uses the application services to validate schedule review/processing, graduation plans, exit-exam decisions, mandatory-removal requests, normal-student assignments and swap submission. It does not reset the core students or existing payments. A failed run can be resumed with the same command.
+
+All accounts below use `SEED_PASSWORD` (default `Password123!`) on creation. Advisor: `nadia.farouk@guc.edu.eg`; Coordinator: `tarek.zaki@guc.edu.eg`. Students use their lower-case dotted names, e.g. `reem.hesham@student.guc.edu.eg`.
+
+| Student / ID | Prepared case |
+| --- | --- |
+| Seif Hamdy / 60-8101 | No advising schedule |
+| Hana Fawzy / 60-8102 | Empty draft |
+| Bassel Nader / 60-8103 | Course selected, groups incomplete |
+| Malak Ashraf / 60-8104 | Complete draft with groups, ready to mark for review live |
+| Adham Fouad / 60-8105 | Ready for student review |
+| Reem Hesham / 60-8106 | Processed schedule for calendar/printing |
+| Fady Sameh, Nada Sherif, Amr Raafat / 60-8201–8203 | Draft, submitted and accepted graduation plans |
+| Salma Wael / 60-8301 | Eligible to submit an exit-exam request live |
+| Marwan Atef, Dina Sherif, Youssef Magdy / 60-8302–8304 | Pending, approved and rejected exit-exam requests |
+| Omar Sameh, Laila Hamdy / 60-8401–8402 | Semester 5, failed CSEN 301 last Winter: two pending mandatory-course removals for live decisions |
+| Ali Shady, Menna Tamer / 60-8501–8502 | Awaiting-payment CSEN 301 requests with EGP 10,000 / EGP 0 wallets |
+| Karim Zeyad, Heba Nader, Mostafa Ashraf / 60-8503–8505 | Three pending extra-hours requests for live approval, rejection and withdrawal |
+| Ramy Hany, Farah Nabil / 60-8601–8602 | Assigned G81/G82 schedules and an open matching swap |
+| Hatem Amr / 60-8603 | Assignment filling the single-seat CSEN 301 lecture group 84 |
+| Nour Fady / 60-8604 | Alternative CSEN 301 group G83 |
+| Mira Yasser / 60-8605 | MATH 301 G85, different courses from the open CSEN 301 swap |
+
+CSEN 301 lecture groups 81 (Tuesday 08:30), 82 (Wednesday 12:00) and 83 (Wednesday 10:15) are alternatives and group 84 (Sunday 13:45) has capacity one. MATH 301 lecture 85 meets at the same time as CSEN 301 lecture 82 (Wednesday 12:00–13:30), so choosing both, for example in Hana Fawzy's empty draft, shows a clash. Every prepared advising student has passed the courses of their earlier semesters, each in the term they took it. Rerunning the script on a database where an earlier version already ran also repairs those cases: it moves lecture groups 81–85 to these times, removes the Advisor from the prepared normal students and rebuilds the prepared students' earlier-term records. Existing course offerings and their earlier groups are retained. Existing extra-hours histories contain the payment scenarios; these new starting cases are prepared data, not evidence of live student payment.
+
+Run `npm run check:evaluation` from `server/` for a read-only inventory and validation of the prepared complete schedules. This reports current database state, which can change after live demonstrations consume the starting cases.
+
+Email delivery uses `GMAIL_USER` and `GMAIL_APP_PASSWORD` in `server/.env`. Without both, development uses Ethereal previews instead of delivery to real inboxes. Calendar demonstration requires signing in to Google with a student who has a processed schedule (for example Reem Hesham); environment variables alone do not establish that connection.
+
 All seeded accounts use the password configured by `SEED_PASSWORD` (default: `Password123!`).
 
 ## Stripe, payments and wallets
