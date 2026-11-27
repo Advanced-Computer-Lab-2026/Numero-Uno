@@ -17,7 +17,7 @@ export const NAV_ITEMS = [
   { page: 'my-schedule', label: 'My schedule', group: 'schedule', roles: ['normal_student', 'advising_student'],
     description: 'Your weekly timetable for the current term.' },
   { page: 'swap-requests', label: 'Swap requests', group: 'schedule', roles: ['normal_student'],
-    description: 'Offer or accept a tutorial or lab group swap with another student.' },
+    description: 'Swap your whole schedule with a student in another group who takes the same courses.' },
   { page: 'slot-change-requests', label: 'Slot-change requests', group: 'schedule', roles: ['advising_student', 'advisor', 'coordinator'],
     description: 'Ask for or review lecture, tutorial and lab slot-change requests.' },
   { page: 'scheduling-preferences', label: 'Scheduling preferences', group: 'schedule', roles: ['advising_student'],
