@@ -126,6 +126,7 @@ function parseFilters(query = {}) {
   }
 
   // Req 125: part of a student ID, a staff member's name or a staff member's GUC email, in any letter case.
+  // The student's name is searched too, since it is the first thing people type.
   if (given(query.search)) {
     if (typeof query.search !== 'string') throw new AppError(400, 'Search text is not valid.');
     const text = query.search.trim();
@@ -134,7 +135,12 @@ function parseFilters(query = {}) {
     }
     if (text) {
       const pattern = new RegExp(escapeRegex(text), 'i');
-      filter.$or = [{ studentId: pattern }, { 'staff.fullName': pattern }, { 'staff.email': pattern }];
+      filter.$or = [
+        { studentId: pattern },
+        { studentName: pattern },
+        { 'staff.fullName': pattern },
+        { 'staff.email': pattern },
+      ];
     }
   }
   return filter;

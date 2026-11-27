@@ -521,6 +521,7 @@ describe("Req 125 search the schedule activity history by student ID or staff me
   it.each([
     ['a whole student ID', '58-1001', ['58-1001 processed']],
     ['part of a student ID', '1002', ['58-1002 reopened', '58-1002 processed']],
+    ["a student's name", 'Ahmed', ['58-1001 processed']],
     ["a staff member's full name", 'Dr. Nadia Farouk', ['58-1001 processed']],
     ["part of a staff member's name", 'tarek', ['58-1002 reopened', '58-1002 processed']],
     ["a staff member's GUC email", 'nadia.farouk@guc.edu.eg', ['58-1001 processed']],
@@ -539,7 +540,6 @@ describe("Req 125 search the schedule activity history by student ID or staff me
   });
 
   it.each([
-    ["the student's name", 'Ahmed'],
     ['the reopening reason', 'lab'],
     ['the action', 'processed'],
     ['text that is nowhere', 'zzz'],
