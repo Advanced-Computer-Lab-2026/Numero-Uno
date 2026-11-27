@@ -16,7 +16,7 @@ it('loads prerequisite removal requests and applies the user search after the in
   render(<MandatoryCourseRemovalRequestsPage token="test" onSessionExpired={vi.fn()} />)
   await screen.findByText('0 requests')
   expect(screen.getByRole('button', { name: 'Apply filters' })).toBeEnabled()
-  await userEvent.type(screen.getByLabelText('Search'), '58-1001')
+  await userEvent.type(screen.getByLabelText('Search requests'), '58-1001')
   await userEvent.click(screen.getByRole('button', { name: 'Apply filters' }))
   await waitFor(() => expect(getMandatoryCourseRemovalRequests).toHaveBeenLastCalledWith('test', expect.objectContaining({ search: '58-1001' })))
 })

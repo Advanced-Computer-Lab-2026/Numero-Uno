@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const AcademicTerm = require('../models/AcademicTerm');
+const CourseOffering = require('../models/CourseOffering');
 const AppError = require('../utils/AppError');
 const {
   SEASONS,
@@ -131,6 +132,18 @@ async function updateTerm(id, body) {
 
   const data = parseTermInput({ ...toDto(term), ...changes });
   await assertNoConflicts(data, term._id);
+  // A course is only offered in its own seasons (Req 22) and advising schedules check the term's season (Req 70), so
+  // changing the season under existing offerings would make every one of them, and the schedules using them, invalid.
+  if (data.season !== term.season) {
+    const offerings = await CourseOffering.countDocuments({ academicTerm: term._id });
+    if (offerings > 0) {
+      throw new AppError(
+        409,
+        `${termLabel(term)} has ${offerings} course offering${offerings === 1 ? '' : 's'}, so its season can't change. ` +
+          `Delete ${offerings === 1 ? 'it' : 'them'} first, or create a new term instead.`,
+      );
+    }
+  }
 
   term.set(data);
   try {

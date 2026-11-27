@@ -16,6 +16,7 @@ const {
   API_STATUS,
   BLOCKING_WORKFLOW_STATUSES,
   assertEditable,
+  deadlinePassed,
   slotDto,
   describeSlot,
 } = require('../utils/advisingScheduleRules');
@@ -330,7 +331,10 @@ async function markReady(draftId, staff) {
 
 // Req 81: a schedule that is ready for review, still valid and not waiting on anything is processed (finalized).
 // Its version goes up by one and the processing is recorded in the schedule activity history (Req 123) in the
-// same transaction. The student can then view and print the final schedule.
+// same transaction. The student can then view and print the final schedule. Processing stays possible after the
+// advising deadline: it changes nothing in the schedule, it only finalizes what the student already reviewed, and
+// without it a schedule still waiting at the deadline could never be finalized. Changing groups and marking ready
+// stay closed after the deadline (assertEditable).
 async function processSchedule(draftId, staff) {
   let loaded;
   await inTransaction(async (session) => {
@@ -341,7 +345,6 @@ async function processSchedule(draftId, staff) {
       throw new AppError(409, "Mark this schedule ready for the student's review before processing it.");
     }
     if (draft.status === DRAFT_STATUS.PROCESSED) throw new AppError(409, 'This schedule is already processed.');
-    if (term?.advisingDeadline && term.advisingDeadline <= new Date()) throw new AppError(409, 'The advising deadline has passed.');
 
     const issues = await blockingIssues(draft, session);
     if (issues.length > 0) throw new AppError(409, `This schedule can't be processed yet. ${issues.join(' ')}`);
@@ -363,6 +366,53 @@ async function processSchedule(draftId, staff) {
   await notifyOfSchedule(loaded.draft, `Your ${termOf(loaded.term)} schedule is processed. You can view and print it in My schedule.`);
 }
 
+// Req 80 & 81: a schedule that is ready for the student's review goes back to Draft, with a reason, so it can be
+// changed again. Without this, a ready schedule that became invalid afterwards (a new result, cancelled extra hours)
+// could be neither processed nor edited, since reopening (Req 82) is only for processed schedules. The student no
+// longer sees it until it is marked ready again (Req 31), and is told why. A pending slot-change request must be
+// decided first: requests are only decided while the schedule is ready (Req 48). Like every other change to the
+// schedule, it is closed once the advising deadline has passed.
+const MAX_REASON_LENGTH = 500;
+
+async function returnToDraft(draftId, staff, reason) {
+  const text = typeof reason === 'string' ? reason.trim() : '';
+  if (!text) throw new AppError(400, 'Give a reason for sending the schedule back to draft.');
+  if (text.length > MAX_REASON_LENGTH) throw new AppError(400, `Keep the reason to ${MAX_REASON_LENGTH} characters or fewer.`);
+
+  let loaded;
+  await inTransaction(async (session) => {
+    loaded = await loadDraft(draftId, session);
+    const { draft, term } = loaded;
+    await lockStudent(draft, session);
+    if (draft.status === DRAFT_STATUS.DRAFT) throw new AppError(409, 'This schedule is already a draft.');
+    if (draft.status === DRAFT_STATUS.PROCESSED) {
+      throw new AppError(409, 'This schedule is processed. Reopen it with a reason instead.');
+    }
+    if (term?.advisingDeadline && term.advisingDeadline <= new Date()) throw deadlinePassed(term);
+    const pendingRequests = await pendingSlotChanges(draft, session);
+    if (pendingRequests) {
+      throw new AppError(409, `${pendingRequests} Approve or reject ${pendingRequests.startsWith('A ') ? 'it' : 'them'} first.`);
+    }
+
+    draft.status = DRAFT_STATUS.DRAFT;
+    draft.history.push({ actor: staff._id, event: 'Returned to draft', note: text });
+    await draft.save({ session });
+    await User.updateOne(
+      { _id: draft.student },
+      { $set: { scheduleStatus: DRAFT_STATUS.DRAFT, blockingStep: 'Advisor review' } },
+      { session },
+    );
+  });
+
+  // No link: My schedule has nothing to show until the schedule is ready again.
+  await notifyStudent(
+    loaded.draft.student,
+    'schedule',
+    `Your ${termOf(loaded.term)} schedule was sent back to your Advisor for changes, so it is hidden until it is ` +
+      "ready for your review again. You'll be notified when it is.",
+  );
+}
+
 module.exports = {
   getCourseSlots,
   setCourseSlot,
@@ -370,5 +420,6 @@ module.exports = {
   setCourseSlotList,
   markReady,
   processSchedule,
+  returnToDraft,
   blockingIssues,
 };

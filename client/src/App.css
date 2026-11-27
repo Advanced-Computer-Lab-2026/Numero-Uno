@@ -109,6 +109,9 @@
   }
   &:disabled {
     opacity: 0.85; /* keeps the "Signing in..." / "Sending..." text readable */
+    cursor: not-allowed;
+  }
+  &[aria-busy='true'] {
     cursor: progress;
   }
 }
@@ -987,6 +990,17 @@
   gap: 8px;
 }
 
+/* The reason asked for when a ready schedule is sent back to draft takes the whole row. */
+.draft-confirm .field {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
+.draft-confirm textarea {
+  min-height: 64px;
+  resize: vertical;
+}
+
 /* Phones: a wide table becomes one block per row, so its actions stay in view instead of off to the side. */
 @media (max-width: 600px) {
   .account-table.stack-on-mobile {
@@ -1724,83 +1738,451 @@
   margin-top: 12px;
 }
 
-/* Home: a short greeting with the role explained, what is waiting for this user, then this role's most-used pages
-   in the menu's sections. Secondary text here is darker than --text, so it stays readable on dim screens. */
+/* Home: a banner (greeting, date, where the term is), figure tiles that sit on its lower edge, then a main column
+   (what is waiting, today's classes) and a side column (coming up, recent pages). Every card shares one radius,
+   border and shadow. Secondary text is darker than --text, so it stays readable on dim screens. */
 .page.page-top.home-page {
   --home-muted: #4b5563;
-  --home-border: #d1d5db;
+  --home-border: #e2e6ee;
+  --home-radius: 16px;
+  --home-shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 2px 8px rgba(16, 24, 40, 0.05);
+  --home-shadow-hover: 0 10px 24px rgba(16, 24, 40, 0.1), 0 2px 6px rgba(16, 24, 40, 0.05);
 
   flex-direction: column;
   align-items: center;
-  gap: 28px;
-  padding: 36px 32px;
+  justify-content: flex-start;
+  gap: 24px;
+  padding: 24px 32px 40px;
+  background: radial-gradient(1100px 420px at 50% -160px, rgba(99, 102, 241, 0.14), transparent 70%);
 
-  > section,
-  > .home-panels {
+  > header,
+  > .home-stats,
+  > .home-layout {
     width: 100%;
     max-width: 1200px;
     box-sizing: border-box;
     text-align: left;
   }
+}
 
-  h2 {
-    margin: 0 0 4px;
-    font-size: 20px;
+/* The banner: a deep indigo-to-violet sky that drifts slowly, a faint dot grid, glowing shapes floating on the right,
+   big white type, and the term as a ring. */
+.home-hero {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px 40px;
+  align-items: center;
+  justify-content: space-between;
+  overflow: hidden;
+  isolation: isolate;
+  padding: 40px 40px;
+  color: #fff;
+  background:
+    radial-gradient(circle at 0% 120%, rgba(129, 140, 248, 0.5), transparent 45%),
+    linear-gradient(115deg, #1e1b4b 0%, #312e81 30%, #4338ca 62%, #7c3aed 100%);
+  background-size: 100% 100%, 180% 180%;
+  border-radius: 20px;
+  box-shadow: 0 20px 44px -12px rgba(55, 48, 163, 0.55);
+  animation: home-sky 18s ease-in-out infinite alternate;
+
+  /* The dot grid, fading in towards the right. */
+  &::before {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    content: '';
+    background-image: radial-gradient(rgba(255, 255, 255, 0.16) 1px, transparent 1.5px);
+    background-size: 18px 18px;
+    mask-image: linear-gradient(90deg, transparent 30%, #000 100%);
+  }
+
+  /* Room underneath for the figure tiles, which overlap the banner's lower edge. */
+  &.has-stats {
+    padding-bottom: 84px;
   }
 }
 
-.home-hero {
+@keyframes home-sky {
+  from { background-position: 0 0, 0% 50%; }
+  to { background-position: 0 0, 100% 50%; }
+}
+
+/* Floating shapes: an amber glow, a pink glow and a thin ring, drifting gently behind the term. */
+.home-hero-art {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+
+  span {
+    position: absolute;
+    border-radius: 50%;
+    animation: home-float 9s ease-in-out infinite alternate;
+  }
+  span:nth-child(1) {
+    top: -90px;
+    right: 6%;
+    width: 280px;
+    height: 280px;
+    background: radial-gradient(circle, rgba(251, 191, 36, 0.55), rgba(251, 191, 36, 0) 65%);
+  }
+  span:nth-child(2) {
+    right: 28%;
+    bottom: -120px;
+    width: 260px;
+    height: 260px;
+    background: radial-gradient(circle, rgba(236, 72, 153, 0.45), rgba(236, 72, 153, 0) 65%);
+    animation-duration: 11s;
+    animation-delay: -4s;
+  }
+  span:nth-child(3) {
+    top: 18%;
+    right: -60px;
+    width: 220px;
+    height: 220px;
+    border: 2px solid rgba(255, 255, 255, 0.16);
+    box-shadow: inset 0 0 0 26px rgba(255, 255, 255, 0.03);
+    animation-duration: 13s;
+  }
+}
+
+@keyframes home-float {
+  from { transform: translate(0, 0) scale(1); }
+  to { transform: translate(-18px, 14px) scale(1.06); }
+}
+
+.home-greeting {
+  min-width: 0;
+
   h1 {
-    margin: 0 0 12px;
-    font-size: 32px;
-    line-height: 1.2;
-    letter-spacing: -0.4px;
+    margin: 0;
+    font-size: 38px;
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: -0.03em;
+    color: #fff;
+    text-shadow: 0 2px 18px rgba(15, 10, 60, 0.35);
   }
 }
 
 .home-date {
-  margin: 0 0 6px;
-  font-size: 15px;
-  font-weight: 500;
-  color: var(--accent);
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: #c7d2fe;
 }
 
-.home-role {
+.home-hero-sub {
   display: flex;
   flex-wrap: wrap;
   gap: 8px 12px;
   align-items: center;
-  margin: 0;
-  font-size: 16px;
-  color: var(--home-muted);
+  margin: 14px 0 0;
+  font-size: 15px;
+  font-weight: 500;
+  color: #e0e7ff;
+}
 
-  .badge {
-    font-size: 13px;
+.home-role-chip {
+  padding: 4px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #1e1b4b;
+  background: linear-gradient(90deg, #fde68a, #fbbf24);
+  border-radius: 999px;
+  box-shadow: 0 4px 12px -2px rgba(251, 191, 36, 0.5);
+}
+
+/* The term: a frosted card with a ring (how far through the term) beside the term's name and week. */
+.home-term {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  padding: 14px 22px 14px 14px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 18px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15);
+  backdrop-filter: blur(8px);
+}
+
+.home-term-ring {
+  position: relative;
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+
+  svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    transform: rotate(-90deg);
   }
 }
 
-/* Today's classes (students) and "Needs your attention", side by side on wide screens. */
-.home-panels {
+.home-term-ring-track {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.18);
+  stroke-width: 7;
+}
+
+.home-term-ring-fill {
+  fill: none;
+  stroke: #fbbf24;
+  stroke-linecap: round;
+  stroke-width: 7;
+  filter: drop-shadow(0 0 6px rgba(251, 191, 36, 0.6));
+  animation: home-ring 1.2s cubic-bezier(0.2, 0.7, 0.2, 1) 0.3s both;
+}
+
+@keyframes home-ring {
+  from { stroke-dashoffset: var(--ring-length); }
+}
+
+.home-term-ring-value {
+  position: relative;
+  font-size: 16px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+
+  .nav-icon {
+    width: 26px;
+    height: 26px;
+    color: #fde68a;
+  }
+}
+
+.home-term-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.home-term-label {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #c7d2fe;
+}
+
+.home-term-phase {
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: #fff;
+}
+
+/* Blocks rise into place one after another when Home opens. */
+.home-rise {
+  animation: home-rise 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: calc(var(--rise, 0) * 80ms);
+}
+
+@keyframes home-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+/* The hero keeps its drifting sky; it rises once as well. */
+.home-hero.home-rise {
+  animation: home-rise 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both, home-sky 18s ease-in-out 0.55s infinite alternate;
+}
+
+/* The figures: equal tiles in a row, lifted onto the banner's lower edge (two per row on a phone). */
+.home-stats {
+  position: relative;
+  z-index: 1;
+  padding: 0 20px;
+
+  .home-hero.has-stats + & {
+    margin-top: -88px;
+  }
+
+  ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr));
+    gap: 14px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: flex;
+  }
+}
+
+.home-stat {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    'icon label'
+    'value value'
+    'detail detail';
+  gap: 6px 10px;
+  align-items: center;
+  width: 100%;
+  min-height: 124px;
+  padding: 18px 20px;
+  font: inherit;
+  text-align: left;
+  background:
+    radial-gradient(circle at 100% 0%, var(--sec-tint, var(--accent-bg)), transparent 55%),
+    var(--bg);
+  border: 1px solid var(--home-border);
+  border-radius: 16px;
+  box-shadow: 0 10px 28px -10px rgba(30, 27, 75, 0.28), 0 2px 6px rgba(16, 24, 40, 0.05);
+  cursor: pointer;
+  transition: box-shadow 0.18s, transform 0.18s, border-color 0.18s;
+
+  &:hover {
+    border-color: var(--sec-soft, var(--accent-border));
+    box-shadow: 0 18px 36px -12px rgba(30, 27, 75, 0.35), 0 2px 6px rgba(16, 24, 40, 0.05);
+    transform: translateY(-3px);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--sec, var(--accent));
+    outline-offset: 2px;
+  }
+}
+
+.home-stat-icon {
+  display: inline-flex;
+  grid-area: icon;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  color: #fff;
+  background: linear-gradient(135deg, var(--sec, var(--accent)), var(--sec-strong, var(--accent)));
+  border-radius: 11px;
+  box-shadow: 0 6px 14px -4px var(--sec, var(--accent));
+
+  .nav-icon {
+    width: 19px;
+    height: 19px;
+  }
+}
+
+.home-stat-label {
+  grid-area: label;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--home-muted);
+}
+
+.home-stat-value {
+  grid-area: value;
+  margin-top: 6px;
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-h);
+}
+
+.home-stat-detail {
+  grid-area: detail;
+  font-size: 12px;
+  color: var(--home-muted);
+}
+
+/* Placeholders while Home loads: soft grey blocks with a slow shimmer, the shape of what will appear. */
+.home-skeleton {
+  display: block;
+  background: linear-gradient(90deg, #eef1f6 0%, #f7f8fb 50%, #eef1f6 100%);
+  background-size: 200% 100%;
+  border-radius: 10px;
+  animation: home-shimmer 1.4s ease-in-out infinite;
+}
+
+.home-stat.home-skeleton {
+  border-color: transparent;
+  cursor: default;
+}
+
+@keyframes home-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+
+/* Main column (what needs doing, today's classes) and a narrower side column (coming up, recent pages). Each column
+   stacks its own panels, so a short panel never leaves a gap beside a tall one. */
+.home-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 20px;
+  gap: 24px;
   align-items: start;
 
-  &.has-today {
-    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  &.has-aside {
+    grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
   }
+}
+
+.home-main,
+.home-aside {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+}
+
+.home-aside.is-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  align-items: start;
 }
 
 .home-panel {
-  padding: 18px 22px;
+  padding: 20px 22px;
   background: var(--bg);
   border: 1px solid var(--home-border);
-  border-radius: 14px;
+  border-radius: var(--home-radius);
+  box-shadow: var(--home-shadow);
 
   h2 {
-    margin: 0 0 12px;
-    font-size: 18px;
+    margin: 0 0 14px;
+    font-size: 17px;
+    letter-spacing: -0.01em;
   }
+}
+
+.home-panel-title {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.home-panel-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  color: var(--accent, #4338ca);
+  background: var(--accent-bg, #eef2ff);
+  border-radius: 9px;
+
+  .nav-icon {
+    width: 16px;
+    height: 16px;
+  }
+
 }
 
 .home-panel-head {
@@ -1808,22 +2190,23 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-
-  h2 {
-    margin-bottom: 12px;
-  }
 }
 
 .home-panel-link {
+  margin-top: 12px;
   padding: 0;
   font: inherit;
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 600;
+  text-align: left;
   color: var(--accent);
   background: none;
   border: 0;
   cursor: pointer;
 
+  .home-panel-head & {
+    margin-top: 0;
+  }
   &:hover {
     text-decoration: underline;
   }
@@ -1838,58 +2221,85 @@
   color: var(--home-muted);
 }
 
-/* Nothing waiting: one slim line instead of a tall empty box. */
-.home-attention.is-clear {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  align-items: center;
-  padding: 12px 18px;
-  background: #f0fdf4;
-  border-color: #bbf7d0;
-
-  h2 {
-    margin: 0;
-    font-size: 15px;
-  }
-  .home-panel-note {
-    color: #166534;
-  }
-}
-
-.home-clear-mark {
-  margin-right: 8px;
-  font-weight: 700;
-}
-
-.home-today-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+/* Today's classes as a timeline: time, a dot on a rail, and a card tinted by the kind of class. Past classes fade,
+   the one under way is ringed and marked "Now", and the next one is marked "Next". */
+.home-timeline {
   margin: 0;
   padding: 0;
   list-style: none;
+}
 
-  li {
-    display: flex;
-    gap: 14px;
-    align-items: baseline;
-    padding-left: 12px;
-    border-left: 3px solid var(--accent-border);
+.home-class {
+  position: relative;
+  display: grid;
+  grid-template-columns: 96px 18px minmax(0, 1fr);
+  gap: 0 10px;
+  align-items: center;
+  padding-bottom: 10px;
+
+  &:last-child {
+    padding-bottom: 0;
+  }
+
+  /* The rail between dots. */
+  &:not(:last-child)::before {
+    position: absolute;
+    top: 50%;
+    bottom: -50%;
+    left: calc(96px + 10px + 8px);
+    width: 2px;
+    content: '';
+    background: var(--home-border);
+  }
+
+  &.is-past {
+    opacity: 0.55;
   }
 }
 
 .home-today-time {
-  flex-shrink: 0;
-  min-width: 92px;
+  font-size: 14px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--text-h);
 }
 
+.home-class-dot {
+  position: relative;
+  z-index: 1;
+  width: 12px;
+  height: 12px;
+  margin-left: 1px;
+  background: var(--bg);
+  border: 3px solid var(--sec);
+  border-radius: 50%;
+
+  .is-now & {
+    background: var(--sec);
+    box-shadow: 0 0 0 4px var(--sec-soft);
+  }
+}
+
+.home-class-card {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  background: var(--sec-tint);
+  border: 1px solid var(--sec-soft);
+  border-left: 4px solid var(--sec);
+  border-radius: 10px;
+
+  .is-now & {
+    box-shadow: 0 4px 14px rgba(16, 24, 40, 0.08);
+  }
+}
+
 .home-today-course {
   display: flex;
   flex-direction: column;
+  gap: 2px;
   min-width: 0;
   color: var(--text-h);
 }
@@ -1908,9 +2318,9 @@
   list-style: none;
 }
 
-.home-attention-item {
+.home-row {
   display: flex;
-  gap: 14px;
+  gap: 12px;
   align-items: center;
   width: 100%;
   height: 100%;
@@ -2005,102 +2415,232 @@
   background: var(--bg);
   border: 1px solid var(--home-border);
   border-radius: 12px;
-  box-shadow: var(--shadow);
   cursor: pointer;
-  transition: border-color 0.15s, box-shadow 0.15s;
+  transition: background-color 0.15s, border-color 0.15s, box-shadow 0.15s, transform 0.15s;
 
   &:hover {
-    border-color: var(--accent-border);
-    box-shadow: 0 4px 12px rgba(16, 24, 40, 0.08);
+    background: var(--sec-tint, var(--accent-bg));
   }
-  &:hover .home-shortcut-arrow {
-    color: var(--accent);
-    transform: translateX(2px);
+  &:hover .home-row-arrow {
+    color: var(--sec, var(--accent));
+    transform: translateX(3px);
   }
   &:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--sec, var(--accent));
     outline-offset: 2px;
   }
 }
 
-.home-shortcut-icon {
+.home-row-icon {
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
-  color: var(--accent);
-  background: var(--accent-bg);
+  width: 36px;
+  height: 36px;
+  color: var(--sec, var(--accent));
+  background: var(--sec-tint, var(--accent-bg));
   border-radius: 10px;
 
   .nav-icon {
-    width: 20px;
-    height: 20px;
+    width: 18px;
+    height: 18px;
   }
 }
 
-.home-shortcut-text {
+.home-row-text {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
   min-width: 0;
-}
-
-.home-shortcut-title {
-  font-weight: 600;
-  color: var(--text-h);
-}
-
-.home-shortcut-description {
-  font-size: 14px;
-  line-height: 1.45;
-}
-
-/* A live figure on a card (wallet balance, requests waiting); amber when it is waiting on this user. */
-.home-shortcut-status {
-  align-self: flex-start;
-  margin-top: 4px;
-  padding: 2px 10px;
   font-size: 13px;
-  font-weight: 500;
-  color: #1e40af;
-  background: #dbeafe;
-  border-radius: 999px;
 
-  &.is-action {
-    color: #92400e;
-    background: #fef3c7;
+  strong {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-h);
   }
 }
 
-.home-shortcut-arrow {
+.home-row-arrow {
   flex-shrink: 0;
-  align-self: center;
   color: var(--home-muted);
   transition: transform 0.15s, color 0.15s;
 }
 
+/* A dated item: a small calendar leaf (month band over the day), then "In 5 days" above what it is. */
+.home-date-chip {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column-reverse;
+  align-items: stretch;
+  width: 46px;
+  overflow: hidden;
+  line-height: 1;
+  text-align: center;
+  background: var(--bg);
+  border: 1px solid var(--sec-soft, var(--accent-border));
+  border-radius: 9px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.06);
+}
+
+.home-date-chip-day {
+  padding: 6px 0 7px;
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-h);
+}
+
+.home-date-chip-month {
+  padding: 3px 0;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #fff;
+  background: var(--sec, var(--accent));
+}
+
+.home-when {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--sec-strong, var(--accent));
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .home-shortcut,
-  .home-shortcut-arrow {
+  .home-row,
+  .home-row-arrow,
+  .home-stat {
     transition: none;
+  }
+  .home-row:hover .home-row-arrow,
+  .home-stat:hover {
+    transform: none;
+  }
+  .home-skeleton,
+  .home-rise,
+  .home-hero,
+  .home-hero.home-rise,
+  .home-hero-art span,
+  .home-term-ring-fill {
+    animation: none;
+  }
+}
+
+/* Below the sidebar breakpoint: one column, in the same order (waiting, today, coming up, recent). */
+@media (max-width: 899.98px) {
+  .home-layout.has-aside {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
 @media (max-width: 600px) {
   .page.page-top.home-page {
-    gap: 22px;
-    padding: 24px 16px;
+    gap: 16px;
+    padding: 16px 14px 28px;
   }
 
-  .home-hero h1 {
-    font-size: 26px;
+  .home-hero {
+    gap: 18px;
+    padding: 26px 20px;
+    border-radius: 18px;
+
+    &.has-stats {
+      padding-bottom: 72px;
+    }
+  }
+
+  .home-greeting h1 {
+    font-size: 27px;
+  }
+
+  .home-hero-sub {
+    font-size: 14px;
+  }
+
+  .home-term {
+    flex: 1;
+    min-width: 0;
+    padding: 10px 16px 10px 10px;
+  }
+
+  .home-term-ring {
+    width: 58px;
+    height: 58px;
+  }
+
+  .home-term-ring-value {
+    font-size: 14px;
+  }
+
+  .home-term-phase {
+    font-size: 16px;
+  }
+
+  .home-stats {
+    padding: 0 10px;
+
+    .home-hero.has-stats + & {
+      margin-top: -64px;
+    }
+
+    ul {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+  }
+
+  .home-stat {
+    min-height: 0;
+    padding: 12px;
+  }
+
+  .home-stat-value {
+    font-size: 21px;
   }
 
   .home-panel {
     padding: 16px;
+  }
+
+  /* Phones: the time sits above each card, so the card keeps the full width. */
+  .home-class {
+    grid-template-areas:
+      'dot time'
+      '. card';
+    grid-template-columns: 14px minmax(0, 1fr);
+    gap: 4px 10px;
+    padding-bottom: 14px;
+
+    &:not(:last-child)::before {
+      top: 10px;
+      bottom: -4px;
+      left: 6px;
+    }
+  }
+
+  .home-today-time {
+    grid-area: time;
+    font-size: 13px;
+  }
+
+  .home-class-dot {
+    grid-area: dot;
+    width: 10px;
+    height: 10px;
+    margin-left: 0;
+  }
+
+  .home-class-card {
+    grid-area: card;
+  }
+
+  .home-steps {
+    flex-direction: column;
   }
 }
 
@@ -3088,5 +3628,43 @@ kbd {
   .palette-section,
   .palette-footer {
     display: none;
+  }
+}
+
+/* ---- Phones: one bar, not two. Closed, the sidebar shrinks to its Menu button, laid over the left end of the top bar
+   (which leaves room for it); opened, it becomes a full-screen menu over the page. ------------------------------- */
+@media (max-width: 899.98px) {
+  /* Above the sticky top bar (z-index 30), which it sits on. */
+  .app-header:not(.is-menu-open) {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 31;
+    height: 64px;
+    padding: 0 0 0 12px;
+    background: transparent;
+
+    .app-header-title {
+      display: none;
+    }
+    /* Icon only: the word "Menu" stays in the button for screen readers but takes no room. */
+    .app-menu-toggle {
+      gap: 0;
+      padding: 7px;
+      font-size: 0;
+      color: var(--text-h);
+      background: var(--bg);
+      border-color: var(--border);
+    }
+  }
+  .app-header.is-menu-open {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    align-content: flex-start;
+    overflow-y: auto;
+  }
+  .app-topbar {
+    padding-left: 64px;
   }
 }

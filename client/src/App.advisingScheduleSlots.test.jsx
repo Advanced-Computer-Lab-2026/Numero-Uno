@@ -21,6 +21,7 @@ const draft = {
   creditHours: { selected: 4, allowed: 34, extra: 0, remaining: 30 },
   term: { id: 't1', label: 'Winter 2026/2027', season: 'Winter', academicYear: '2026/2027' },
   preferences: null,
+  issues: ['CSEN 401 requires one tutorial slot.'],
   entries: [
     {
       offering: { id: 'o1', course: { id: 'c401', code: 'CSEN 401', name: 'Computer Programming Lab', creditHours: 4, prerequisites: [] }, remainingSlots: 80, slotTypes: ['lecture', 'tutorial'] },
@@ -129,6 +130,7 @@ describe("Req 75: view a draft course's lecture, tutorial and lab groups", () =>
 const tutorial1 = courseSlots.types[1].slots[0]
 const draftWithTutorial = {
   ...draft,
+  issues: [],
   entries: [{ ...draft.entries[0], slots: { lecture: lecture1, tutorial: { ...tutorial1, assignedStudentCount: 4, remainingCapacity: 21 }, lab: null } }],
 }
 // After tutorial group 1 is chosen: it is the chosen one, and group 2 is free (no clash) to change to.
@@ -175,6 +177,9 @@ describe("Req 76 & 77: choose and change a draft course's groups", () => {
     expect(choose).toHaveBeenCalledWith(expect.stringMatching(/\/advising-schedule-drafts\/d1\/courses\/o1\/slots\/tutorial$/), { slotId: 't1' })
     expect(within(screen.getByRole('row', { name: /^CSEN 401/ })).getByText('Tutorial 1 · Mon 10:15-11:45 · C7.01')).toBeInTheDocument()
     expect(await within(panel).findByRole('button', { name: 'Change to Tutorial 2' })).toBeInTheDocument()
+    // Req 79 & 80: the validation list and Mark ready follow the change, without reloading the page.
+    expect(within(screen.getByRole('region', { name: 'Validation issues' })).getByText('No validation issues. The schedule can be marked ready for student review.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Mark ready for student review' })).toBeEnabled()
   })
 
   it("shows the server's refusal, for example when someone else took the last seat", async () => {

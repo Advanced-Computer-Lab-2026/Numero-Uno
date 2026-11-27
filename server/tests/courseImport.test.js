@@ -495,3 +495,56 @@ describe('POST /api/courses/import', () => {
     });
   });
 });
+
+// Req 128 uses the same rule as editing one course (Req 20): an update row may not take a course away from an offering
+// or an advising schedule that uses it, and a file in another spreadsheet format is explained in one sentence.
+describe('POST /api/courses/import: courses that offerings and advising schedules use', () => {
+  const { makeScene } = require('./helpers/advisingScheduleScene');
+  let scene;
+  let token;
+
+  beforeEach(async () => {
+    scene = await makeScene();
+    token = signToken(scene.admin);
+  });
+
+  it('reports a row that removes an offered season or makes a scheduled student ineligible, and imports nothing', async () => {
+    const res = await postImport(token, {
+      csv: csvOf(
+        'CSEN 401,Computer Programming Lab,4,core,CS,4,Spring,',
+        'CSEN 403,Concepts of Programming Languages,4,core,CS,5,Winter,',
+        'CSEN 990,New Course,4,elective,CS,9,Winter,',
+      ),
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.report.imported).toBe(false);
+    expect(res.body.data.report.errors).toEqual([
+      { row: 2, code: 'CSEN 401', message: "CSEN 401 is offered in Winter 2026/2027, so Winter can't be removed from its offering seasons. Delete that offering first." },
+      { row: 3, code: 'CSEN 403', message: 'CSEN 403 is in the advising schedule of Ahmed Hassan, who would no longer be eligible for it. Keep its majors, semesters and prerequisites, or remove it from that schedule first.' },
+    ]);
+    expect(await Course.countDocuments({ code: 'CSEN 990' })).toBe(0);
+    expect((await Course.findById(scene.csen401._id)).seasons).toEqual(['Winter']);
+  });
+
+  it('still updates offered courses when nothing that uses them breaks', async () => {
+    const res = await postImport(token, { csv: csvOf('CSEN 401,Computer Programming Lab II,4,core,CS,4,Winter;Spring,') });
+
+    expect(res.body.data.report).toMatchObject({ imported: true, updatedCourses: ['CSEN 401'], errors: [] });
+    expect((await Course.findById(scene.csen401._id)).name).toBe('Computer Programming Lab II');
+  });
+
+  it.each([
+    ['semicolons', ';'],
+    ['tabs', '\t'],
+  ])('explains a file whose columns are separated by %s in one message', async (name, separator) => {
+    const csv = [HEADER, 'CSEN 990,New Course,4,elective,CS,9,Winter,'].map((line) => line.split(',').join(separator)).join('\n');
+
+    const res = await postImport(token, { csv });
+
+    expect(res.body.data.report.errors).toEqual([
+      { row: 1, code: null, message: `The columns are separated by ${name}, not commas. Save the file as "CSV UTF-8 (Comma delimited)" and choose it again.` },
+    ]);
+    expect(res.body.data.report.imported).toBe(false);
+  });
+});

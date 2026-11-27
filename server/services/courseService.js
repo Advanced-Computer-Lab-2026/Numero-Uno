@@ -6,6 +6,7 @@ const ExtraHoursRequest = require('../models/ExtraHoursRequest');
 const MandatoryCourseRemovalRequest = require('../models/MandatoryCourseRemovalRequest');
 const ExitExamRequest = require('../models/ExitExamRequest');
 const SlotChangeRequest = require('../models/SlotChangeRequest');
+const AdvisingDraft = require('../models/AdvisingDraft');
 const AppError = require('../utils/AppError');
 const { SEASONS, termLabel } = require('../utils/termRules');
 const {
@@ -162,6 +163,87 @@ async function assertNoPrerequisiteCycle(courseId, data) {
   }
 }
 
+// Advising schedules that can still change or be processed (Req 75-81). A processed schedule is history.
+const UNPROCESSED = ['Draft', 'Ready for Student Review'];
+
+// Whether `student` may take a course with these majors and prerequisites, by the rule the advising draft uses
+// (Req 70): one of its majors is the student's at or before their current semester, and every prerequisite is done.
+const availableTo = (student, { majors, prerequisites }, completed) =>
+  majors.some((entry) => entry.major === student.major && entry.semester <= student.currentSemester) &&
+  prerequisites.every((id) => completed.has(String(id)));
+
+// "Ahmed Hassan", "Ahmed Hassan and Mariam Khaled", "Ahmed Hassan, Mariam Khaled, Youssef Nabil and 2 more"
+const namesInWords = (names) =>
+  names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : listInWords(names);
+
+// Req 20 & 128: an update may not take a course away from where it is already used in a term that hasn't ended:
+//   - an offering season can't be removed while the course is offered in a term of that season (Req 22 only offers a
+//     course in its own seasons, and an advising schedule would then see the course as not offered);
+//   - its majors, semesters and prerequisites can't change so that a student whose unprocessed advising schedule has
+//     the course is no longer eligible for it (the schedule could then never be marked ready or processed).
+// `changes` is [{ id, code, before, after }], before/after holding { seasons, majors, prerequisites }. Returns a Map of
+// course id to the sentences that explain each problem; empty when nothing breaks.
+async function scheduleConflicts(changes, now = new Date()) {
+  const problems = new Map();
+  if (changes.length === 0) return problems;
+  const ids = changes.map((change) => change.id);
+  const notEnded = (term) => term && term.termEnd >= now;
+  const [offerings, drafts] = await Promise.all([
+    CourseOffering.find({ course: { $in: ids } })
+      .select('course academicTerm')
+      .populate('academicTerm', 'season academicYear termStart termEnd'),
+    AdvisingDraft.find({ 'courses.course': { $in: ids }, status: { $in: UNPROCESSED } })
+      .select('student academicTerm courses.course')
+      .populate('student', 'fullName major currentSemester')
+      .populate('academicTerm', 'termEnd'),
+  ]);
+  const activeDrafts = drafts.filter((draft) => draft.student && notEnded(draft.academicTerm));
+  const studentIds = [...new Set(activeDrafts.map((draft) => String(draft.student._id)))];
+  const records = studentIds.length
+    ? await StudentCourseRecord.find({ student: { $in: studentIds }, status: 'completed' }).select('student course').lean()
+    : [];
+  const completedOf = new Map(studentIds.map((id) => [id, new Set()]));
+  for (const record of records) completedOf.get(String(record.student))?.add(String(record.course));
+
+  for (const { id, code, before, after } of changes) {
+    const sentences = [];
+    const removed = before.seasons.filter((season) => !after.seasons.includes(season));
+    const terms = offerings
+      .filter((offering) => String(offering.course) === id && notEnded(offering.academicTerm))
+      .map((offering) => offering.academicTerm)
+      .filter((term) => removed.includes(term.season))
+      .sort((a, b) => a.termStart - b.termStart);
+    if (terms.length > 0) {
+      const seasons = [...new Set(terms.map((term) => term.season))];
+      sentences.push(
+        `${code} is offered in ${listInWords(terms.map(termLabel))}, so ${listInWords(seasons)} can't be removed from its ` +
+          `offering seasons. Delete ${terms.length === 1 ? 'that offering' : 'those offerings'} first.`,
+      );
+    }
+    const seen = new Set();
+    const students = activeDrafts
+      .filter((draft) => draft.courses.some((entry) => String(entry.course) === id))
+      .map((draft) => draft.student)
+      .filter((student) => {
+        const key = String(student._id);
+        if (seen.has(key)) return false;
+        seen.add(key);
+        const completed = completedOf.get(key);
+        return availableTo(student, before, completed) && !availableTo(student, after, completed);
+      });
+    if (students.length > 0) {
+      const one = students.length === 1;
+      sentences.push(
+        `${code} is in the advising ${one ? 'schedule' : 'schedules'} of ${namesInWords(students.map((s) => s.fullName))}, ` +
+          `who would no longer be eligible for it. Keep its majors, semesters and prerequisites, or remove it from ` +
+          `${one ? 'that schedule' : 'those schedules'} first.`,
+      );
+    }
+    if (sentences.length > 0) problems.set(id, sentences);
+  }
+  return problems;
+}
+
 // A stored course in the shape parseCourseInput reads, so an update can merge its changes into it.
 const toInput = (course) => ({
   code: course.code,
@@ -212,6 +294,8 @@ async function updateCourse(id, body) {
   await assertPrerequisitesExist(data.prerequisites);
   await assertNoPrerequisiteCycle(course.id, data);
   await assertCodeAvailable(data.code, course._id);
+  const conflicts = await scheduleConflicts([{ id: course.id, code: data.code, before: toInput(course), after: data }]);
+  if (conflicts.size > 0) throw new AppError(409, conflicts.get(course.id).join(' '));
 
   course.set(data);
   try {
@@ -298,4 +382,4 @@ async function listCourses() {
   return courses.map(toDto);
 }
 
-module.exports = { parseCourseInput, createCourse, updateCourse, deleteCourse, listCourses };
+module.exports = { parseCourseInput, createCourse, updateCourse, deleteCourse, listCourses, scheduleConflicts };

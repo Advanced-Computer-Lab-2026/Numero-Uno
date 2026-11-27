@@ -112,10 +112,6 @@ function ExitExamRequestsPage({ token, onSessionExpired }) {
         <h1 ref={headingRef} tabIndex={-1}>
           Exit-exam requests
         </h1>
-        <p className="subtitle">
-          Advisors ask for an exit exam when a student&apos;s single remaining failed course cannot be repeated before
-          graduation. Approve or reject each pending request with a note.
-        </p>
 
         <div className="advising-filters">
           <SelectField

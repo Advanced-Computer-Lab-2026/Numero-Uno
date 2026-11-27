@@ -28,4 +28,6 @@ router.delete('/:id/courses/:offeringId/slots/:type', workflow.removeSlot);
 router.post('/:id/ready', workflow.markReady);
 // Req 81: process (finalize) a schedule that is ready for review.
 router.post('/:id/process', workflow.processSchedule);
+// Req 80 & 81: send a schedule that is ready for review back to Draft, with a reason ({ reason }).
+router.post('/:id/return-to-draft', workflow.returnToDraft);
 module.exports = router;

@@ -205,7 +205,6 @@ function StaffSlotChangeRequestsPage({ user, token, onSessionExpired }) {
   }
 
   const filtersActive = Object.values(filters).some((value) => value.trim())
-  const isCoordinator = user?.role === 'coordinator'
 
   const statusOptions = (options?.statuses ?? ['Pending', 'Approved', 'Rejected', 'Withdrawn']).map((value) => ({
     value,
@@ -226,11 +225,6 @@ function StaffSlotChangeRequestsPage({ user, token, onSessionExpired }) {
         <h1 ref={headingRef} tabIndex={-1}>
           Slot-change requests
         </h1>
-        <p className="subtitle">
-          {isCoordinator
-            ? 'All advising-student slot-change requests across Advisors.'
-            : 'Slot-change requests from your assigned advising students.'}
-        </p>
 
         {selectedId ? (
           <section aria-label="Slot-change request details">

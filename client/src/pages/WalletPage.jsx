@@ -49,7 +49,6 @@ function WalletPage({ token, onSessionExpired }) {
         <h1 ref={headingRef} tabIndex={-1}>
           My wallet
         </h1>
-        <p className="subtitle">Refunds are credited to your wallet; wallet payments are debited from it.</p>
 
         {state.status === 'loading' && (
           <div role="status">

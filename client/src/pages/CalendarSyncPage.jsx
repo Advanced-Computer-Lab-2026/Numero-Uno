@@ -96,10 +96,6 @@ function CalendarSyncPage({ token, onSessionExpired, returnStatus, navigate = (u
         <h1 ref={headingRef} tabIndex={-1}>
           Calendar sync
         </h1>
-        <p className="subtitle">
-          Add your processed weekly schedule to Google Calendar. You sign in on Google's own page; this site never asks
-          for your Google password.
-        </p>
 
         {notice && <Alert tone={notice.tone}>{notice.message}</Alert>}
         {state.status === 'loading' && <p>Loading your calendar connection...</p>}

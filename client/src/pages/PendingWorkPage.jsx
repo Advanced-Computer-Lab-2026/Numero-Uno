@@ -92,10 +92,6 @@ function PendingWorkPage({ token, onSessionExpired }) {
             <h1 ref={headingRef} tabIndex={-1}>
               Pending work
             </h1>
-            <p className="subtitle">
-              Where every student is in their scheduling workflow, what is holding them up and which requests are
-              waiting for someone. Statuses come from the actions already taken, so they can't be edited here.
-            </p>
           </div>
           {state.status === 'loaded' && (
             <Button variant="secondary" size="sm" onClick={reload}>

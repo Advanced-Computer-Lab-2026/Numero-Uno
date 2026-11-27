@@ -78,11 +78,7 @@ function TermsPage({ token, onSessionExpired }) {
           <h1 ref={headingRef} tabIndex={-1}>
             {isNew ? 'New academic term' : 'Edit academic term'}
           </h1>
-          <p className="subtitle">
-            {isNew
-              ? "Set the term's dates and its advising and swap deadlines."
-              : `Change ${form.label}'s dates and deadlines.`}
-          </p>
+          {!isNew && <p className="subtitle">{form.label}</p>}
           <TermForm
             token={token}
             term={isNew ? undefined : form}
@@ -106,7 +102,6 @@ function TermsPage({ token, onSessionExpired }) {
             New term
           </Button>
         </div>
-        <p className="subtitle">Each term&apos;s dates and the deadlines that close advising and schedule swaps.</p>
 
         {notice && (
           <Alert tone="success" ref={noticeRef}>

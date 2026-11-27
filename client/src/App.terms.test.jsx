@@ -350,7 +350,7 @@ describe('editing an academic term (Req 17)', () => {
     await openEditForm(mockFetch(listResponse([winter])), [winter], winter)
 
     expect(screen.getByRole('heading', { name: 'Edit academic term' })).toHaveFocus()
-    expect(screen.getByText("Change Winter 2026/2027's dates and deadlines.")).toBeInTheDocument()
+    expect(screen.getByText('Winter 2026/2027', { selector: '.subtitle' })).toBeInTheDocument()
     expect(screen.getByLabelText('Season')).toHaveValue('Winter')
     expect(screen.getByLabelText('Academic year')).toHaveValue('2026/2027')
     expect(screen.getByLabelText('Term start')).toHaveValue('2026-09-20')

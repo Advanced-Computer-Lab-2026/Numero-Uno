@@ -49,7 +49,7 @@ describe('editing a course (Req 20)', () => {
     await openEditForm(mockFetch(listResponse(catalogue)), graphics)
 
     expect(screen.getByRole('heading', { name: 'Edit course' })).toHaveFocus()
-    expect(screen.getByText('Change DMET 502 Computer Graphics.')).toBeInTheDocument()
+    expect(screen.getByText('DMET 502 Computer Graphics', { selector: '.subtitle' })).toBeInTheDocument()
     expect(screen.getByLabelText('Course code')).toHaveValue('DMET 502')
     expect(screen.getByLabelText('Course name')).toHaveValue('Computer Graphics')
     expect(screen.getByLabelText('Credit hours')).toHaveValue(6)

@@ -108,7 +108,6 @@ export default function ExtraHoursFinancePage({ token, onSessionExpired }) {
 
   return <main className="page page-top extra-hours-page"><Card wide className="extra-hours-card">
     <h1>Extra-hours financial records</h1>
-    <p className="subtitle">Payments and deferred charges for approved extra-hours requests.</p>
 
     {selectedId ? <RecordDetails detail={detail} notice={notice} reason={reason} setReason={setReason}
       onBack={back} onRetry={() => { setDetail({ status: 'loading' }); setDetailVersion((n) => n + 1) }} onReverse={reverse} />

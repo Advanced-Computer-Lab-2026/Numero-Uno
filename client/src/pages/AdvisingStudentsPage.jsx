@@ -134,11 +134,6 @@ function AdvisingStudentsPage({ user, token, onSessionExpired }) {
       <Card wide>
         <h1 ref={headingRef} tabIndex={-1}>Advising students</h1>
 
-        <p className="subtitle">
-          All advising students, including those assigned to other Advisors.
-          Choose yourself in the Advisor filter to see only your assigned students.
-        </p>
-
         <form className="search-toolbar" role="search" onSubmit={submitSearch}>
           <SearchField
             id="student-search"

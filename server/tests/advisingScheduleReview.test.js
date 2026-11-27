@@ -37,6 +37,103 @@ async function completeDraft(scene, user = scene.coordinator) {
   }
 }
 
+describe('Req 80 & 81: send a ready schedule back to draft', () => {
+  const readyScene = async () => {
+    const scene = await makeScene();
+    await completeDraft(scene);
+    expect((await as(scene.coordinator).post(`${base(scene.draft)}/ready`)).status).toBe(200);
+    return scene;
+  };
+  const sendBack = (scene, body, user = scene.advisor) => as(user).post(`${base(scene.draft)}/return-to-draft`, body);
+
+  it('makes it a draft again: hidden from the student, editable, recorded with the reason, and the student is told', async () => {
+    const scene = await readyScene();
+
+    const res = await sendBack(scene, { reason: '  A new exam result changed his courses.  ' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.draft).toMatchObject({ status: 'draft', statusLabel: 'Draft' });
+    const saved = await AdvisingDraft.findById(scene.draft._id);
+    expect(saved.history.at(-1)).toMatchObject({ event: 'Returned to draft', note: 'A new exam result changed his courses.' });
+    expect(String(saved.history.at(-1).actor)).toBe(scene.advisor.id);
+    expect(await User.findById(scene.student._id)).toMatchObject({ scheduleStatus: 'Draft', blockingStep: 'Advisor review' });
+    expect((await as(scene.student).get('/api/schedule-templates/weekly')).body.data.status).toBe('No schedule yet');
+    const [notification] = await Notification.find({ recipient: scene.student._id }).sort({ createdAt: -1 });
+    expect(notification).toMatchObject({ type: 'schedule', link: null });
+    expect(notification.message).toBe(
+      "Your Winter 2026/2027 schedule was sent back to your Advisor for changes, so it is hidden until it is ready for your review again. You'll be notified when it is.",
+    );
+    const edit = await as(scene.advisor).delete(`${base(scene.draft)}/courses/${scene.languages.id}/slots/lab`);
+    expect(edit.status).toBe(200);
+    expect(await ScheduleActivity.countDocuments()).toBe(0);
+  });
+
+  it('needs a reason of at most 500 characters', async () => {
+    const scene = await readyScene();
+
+    expect((await sendBack(scene, {})).body.error).toBe('Give a reason for sending the schedule back to draft.');
+    expect((await sendBack(scene, { reason: '   ' })).status).toBe(400);
+    expect((await sendBack(scene, { reason: 'x'.repeat(501) })).body.error).toBe('Keep the reason to 500 characters or fewer.');
+    expect((await AdvisingDraft.findById(scene.draft._id)).status).toBe('Ready for Student Review');
+  });
+
+  it('refuses a draft, a processed schedule, a pending slot-change request and the time after the deadline', async () => {
+    const scene = await readyScene();
+    const SlotChangeRequest = require('../models/SlotChangeRequest');
+    const AcademicTerm = require('../models/AcademicTerm');
+    const tutorial = scene.slotOf(scene.programming, 'tutorial', 1);
+    const request = await SlotChangeRequest.create({
+      student: scene.student._id, draft: scene.draft._id, academicTerm: scene.term._id, course: scene.csen401._id,
+      offering: scene.programming._id, componentType: 'tutorial',
+      currentSlot: { slotId: tutorial._id, groupNumber: 1, day: tutorial.day, startTime: tutorial.startTime, endTime: tutorial.endTime, room: tutorial.room },
+    });
+    expect((await sendBack(scene, { reason: 'x' })).body.error).toBe(
+      'A slot-change request from the student is still pending. Approve or reject it first.',
+    );
+    await SlotChangeRequest.updateOne({ _id: request._id }, { $set: { status: 'Rejected' } });
+
+    await AcademicTerm.updateOne({ _id: scene.term._id }, { $set: { advisingDeadline: new Date(Date.now() - 60_000) } });
+    expect((await sendBack(scene, { reason: 'x' })).body.error).toBe('The advising deadline for Winter 2026/2027 has passed.');
+    await AcademicTerm.updateOne({ _id: scene.term._id }, { $set: { advisingDeadline: new Date('2027-01-15T23:59:00Z') } });
+
+    expect((await as(scene.coordinator).post(`${base(scene.draft)}/process`)).status).toBe(200);
+    expect((await sendBack(scene, { reason: 'x' })).body.error).toBe('This schedule is processed. Reopen it with a reason instead.');
+    await AdvisingDraft.updateOne({ _id: scene.draft._id }, { $set: { status: 'Draft' } });
+    expect((await sendBack(scene, { reason: 'x' })).body.error).toBe('This schedule is already a draft.');
+  });
+
+  it('is only for Advisors and Coordinators', async () => {
+    const scene = await readyScene();
+
+    expect((await sendBack(scene, { reason: 'x' }, scene.student)).status).toBe(403);
+    expect((await sendBack(scene, { reason: 'x' }, scene.admin)).status).toBe(403);
+    expect((await AdvisingDraft.findById(scene.draft._id)).status).toBe('Ready for Student Review');
+  });
+});
+
+describe("Req 79 & 80: the draft page gets the schedule's validation issues", () => {
+  it('sends the issues and each course type with the draft, and the issues follow every change', async () => {
+    const scene = await makeScene();
+
+    const before = (await as(scene.coordinator).get(base(scene.draft))).body.data.draft;
+    expect(before.issues).toEqual([
+      'CSEN 401 requires one lecture slot.',
+      'CSEN 401 requires one tutorial slot.',
+      'CSEN 403 requires one lecture slot.',
+      'CSEN 403 requires one lab slot.',
+    ]);
+    expect(before.entries.map((entry) => entry.offering.course.type)).toEqual(['core', 'core']);
+
+    const res = await as(scene.coordinator).put(`${base(scene.draft)}/courses/${scene.programming.id}/slots/tutorial`, {
+      slotId: scene.slotOf(scene.programming, 'tutorial', 1).id,
+    });
+    expect(res.body.data.draft.issues).not.toContain('CSEN 401 requires one tutorial slot.');
+
+    await completeDraft(scene);
+    expect((await as(scene.coordinator).get(base(scene.draft))).body.data.draft.issues).toEqual([]);
+  });
+});
+
 describe("Req 80: mark a complete schedule ready for the student's review", () => {
   it('refuses an incomplete schedule and names every missing group', async () => {
     const { coordinator, draft } = await makeScene();
@@ -213,6 +310,20 @@ describe('Req 81: process a valid schedule', () => {
     });
 
     expect((await as(coordinator).post(`${base(draft)}/process`)).status).toBe(200);
+  });
+
+  it('processes a ready schedule after the advising deadline, while marking ready stays closed', async () => {
+    const scene = await readyScene();
+    const AcademicTerm = require('../models/AcademicTerm');
+    await AcademicTerm.updateOne({ _id: scene.term._id }, { $set: { advisingDeadline: new Date(Date.now() - 60_000) } });
+
+    expect((await as(scene.coordinator).post(`${base(scene.draft)}/process`)).status).toBe(200);
+
+    // Marking ready is still closed: put the same schedule back to Draft and try.
+    await AdvisingDraft.updateOne({ _id: scene.draft._id }, { $set: { status: 'Draft' } });
+    const ready = await as(scene.coordinator).post(`${base(scene.draft)}/ready`);
+    expect(ready.status).toBe(409);
+    expect(ready.body.error).toBe('The advising deadline for Winter 2026/2027 has passed.');
   });
 
   it('refuses when the schedule stopped being valid since it was marked ready', async () => {

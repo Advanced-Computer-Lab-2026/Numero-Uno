@@ -35,7 +35,6 @@ function MyGraduationPlanPage({ token, onSessionExpired }) {
         <h1 ref={headingRef} tabIndex={-1}>
           My graduation plan
         </h1>
-        <p className="subtitle">How your remaining courses are planned over the coming Winter, Spring and Summer terms.</p>
 
         {state.status === 'loading' && <p>Loading your graduation plan...</p>}
         {state.status === 'loaded' && !state.plan && (

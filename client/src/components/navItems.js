@@ -90,16 +90,3 @@ export const pageLabel = (page) => NAV_ITEMS.find((entry) => entry.page === page
 // The sidebar section a page belongs to ('schedule', 'academics', ...). Each section has its own colour (App.css,
 // [data-section]), carried by its sidebar links, the breadcrumb, the page's header and its Home cards.
 export const pageSection = (page) => NAV_ITEMS.find((entry) => entry.page === page)?.group ?? 'start'
-
-// The pages each role is most likely to want first, shown as cards on Home.
-const HOME_SHORTCUTS = {
-  normal_student: ['my-schedule', 'swap-requests', 'calendar-sync', 'notifications'],
-  advising_student: ['my-schedule', 'slot-change-requests', 'scheduling-preferences', 'my-graduation-plan', 'transcript', 'extra-hours', 'wallet'],
-  advisor: ['advising-students', 'advising-schedule-draft', 'advising-drafts', 'extra-hours', 'graduation-plans', 'academic-records'],
-  coordinator: ['advising-schedule-draft', 'advising-drafts', 'graduation-plans', 'academic-records', 'pending-work', 'mandatory-course-removals', 'extra-hours', 'extra-hours-finance'],
-  administrator: ['terms', 'courses', 'course-offerings', 'account-management', 'students', 'extra-hours-finance'],
-}
-
-export const homeShortcuts = (role) => (HOME_SHORTCUTS[role] ?? ['notifications', 'profile'])
-  .filter((page) => canOpenPage(page, role))
-  .map((page) => NAV_ITEMS.find((entry) => entry.page === page))

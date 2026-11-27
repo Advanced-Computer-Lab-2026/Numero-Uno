@@ -71,7 +71,6 @@ export default function AdvisingDraftsPage({ user, token, onSessionExpired, onNa
   const availableCourses = draft?.eligibleCourses.filter((c) => !draft.courses.some((s) => s.id === c.id)) || []
   return <main ref={mainRef} className="page page-top extra-hours-page"><Card wide className="extra-hours-card">
     <h1>Extra hours &amp; reopening</h1>
-    <p className="subtitle">Find a student’s schedule to {user.role === 'advisor' ? 'request extra hours or reopen a processed schedule' : 'review its extra hours or reopen a processed schedule'}.</p>
     {error && <div className="draft-action-error" role="alert" tabIndex={-1}>
       <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m10.3 3.9-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3.1l-8-14a2 2 0 0 0-3.4 0Z" /><path d="M12 9v4m0 4h.01" /></svg>
       <div><strong>Action blocked</strong><p>{error}</p></div>

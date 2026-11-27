@@ -12,6 +12,7 @@ const CourseOffering = require('../models/CourseOffering');
 const ScheduleTemplate = require('../models/ScheduleTemplate');
 const ScheduleAssignment = require('../models/ScheduleAssignment');
 const CalendarConnection = require('../models/CalendarConnection');
+const AdvisingDraft = require('../models/AdvisingDraft');
 const { ROLES } = require('../constants/roles');
 const { signToken } = require('../services/tokenService');
 const { buildScheduleEvents, firstOccurrence } = require('../utils/calendarEvents');
@@ -267,6 +268,51 @@ describe('Req 116 synchronizing the processed schedule', () => {
     });
     await connectAs(noSchedule);
     expect((await as(noSchedule).post('/api/calendar/sync')).body.error).toBe('You have no processed schedule to synchronize yet.');
+  });
+
+  it('synchronizes an Advising Student\'s processed advising schedule, never one still in review', async () => {
+    const instructor = await User.create({ fullName: 'Dr. Ali Instructor', email: 'ali@guc.edu.eg', password: PASSWORD, role: ROLES.ADVISOR });
+    const student = await User.create({
+      fullName: 'Ada Advising', email: 'ada@student.guc.edu.eg', password: PASSWORD, role: ROLES.ADVISING_STUDENT, studentId: '58-2002', major: 'CS',
+    });
+    const term = await AcademicTerm.create({
+      season: 'Spring', academicYear: '2026/2027', termStart: day('2027-02-07'), teachingStart: day('2027-02-13'),
+      teachingEnd: day('2027-05-27'), termEnd: day('2027-06-30'), advisingDeadline: day('2027-02-13'), swapDeadline: day('2027-02-13'),
+    });
+    const course = await Course.create({
+      code: 'CSEN 401', name: 'Computer Programming Lab', creditHours: 4, type: 'core', majors: [{ major: 'CS', semester: 4 }], seasons: ['Spring'],
+    });
+    const offering = await CourseOffering.create({
+      course: course._id, academicTerm: term._id, instructors: [instructor._id], eligibleGroups: [{ major: 'CS', semester: 4 }], published: true,
+      slots: [
+        { type: 'lecture', groupNumber: 1, day: 'Monday', startTime: '08:15', endTime: '09:45', room: 'H14', maxCapacity: 100 },
+        { type: 'lecture', groupNumber: 2, day: 'Wednesday', startTime: '08:15', endTime: '09:45', room: 'H15', maxCapacity: 100 },
+        { type: 'lab', groupNumber: 4, day: 'Thursday', startTime: '11:45', endTime: '13:15', room: 'C6.104', maxCapacity: 20 },
+      ],
+    });
+    const draft = await AdvisingDraft.create({
+      student: student._id, academicTerm: term._id, status: 'Ready for Student Review',
+      courses: [{ course: course._id, offering: offering._id, slots: [offering.slots[1]._id, offering.slots[2]._id] }],
+    });
+    await connectAs(student);
+
+    mockGoogle();
+    expect((await as(student).post('/api/calendar/sync')).body.error).toBe('You have no processed schedule to synchronize yet.');
+
+    draft.status = 'Processed';
+    await draft.save();
+    const { calls } = mockGoogle();
+    const res = await as(student).post('/api/calendar/sync');
+    expect(res.status).toBe(200);
+    expect(res.body.data.eventCount).toBe(2);
+    const inserts = calls.filter((call) => call.method === 'POST' && call.url.includes('/events'));
+    expect(inserts.map((call) => call.body.summary)).toEqual([
+      'CSEN 401 Computer Programming Lab (Lecture)',
+      'CSEN 401 Computer Programming Lab (Lab)',
+    ]);
+    expect(inserts[0].body.location).toBe('H15');
+    expect(inserts[0].body.start).toEqual({ dateTime: '2027-02-17T08:15:00', timeZone: 'Africa/Cairo' });
+    expect(inserts[1].body.description).toMatch(/Lab group 4\nRoom: C6\.104\nInstructor: Dr\. Ali Instructor/);
   });
 
   it('asks to reconnect when Google no longer accepts the refresh token', async () => {

@@ -100,7 +100,6 @@ function AdvisorManagementPage({ token, onSessionExpired }) {
     <main className="page page-top">
       <Card wide>
         <h1 ref={headingRef} tabIndex={-1}>Advisor management</h1>
-        <p className="subtitle">Look up an advisor by GUC email, then manage their advising-system membership.</p>
         {notice && <Alert tone={typeof notice === 'string' ? 'success' : 'error'} ref={noticeRef}>{typeof notice === 'string' ? notice : notice.error}</Alert>}
         <form className="form advisor-lookup-form" onSubmit={find}>
           <div className="field">

@@ -38,4 +38,11 @@ const processSchedule = async (req, res) => {
   return ok(res, await updatedDraft(req, id));
 };
 
-module.exports = { courseSlots, setSlot, removeSlot, markReady, processSchedule };
+// Req 80 & 81: send a ready schedule back to Draft, with a reason ({ reason })
+const returnToDraft = async (req, res) => {
+  const id = await canonicalId(req);
+  await service.returnToDraft(id, req.user, req.body?.reason);
+  return ok(res, await updatedDraft(req, id));
+};
+
+module.exports = { courseSlots, setSlot, removeSlot, markReady, processSchedule, returnToDraft };
