@@ -2,6 +2,33 @@
 
 A MERN-based University Scheduling System developed as part of the ACL course project.
 
+## Motivation
+
+Advising schedules, course groups, extra-hours approvals, academic records, and student requests were handled across separate tools and paper workflows. This system gives students, Advisors, Coordinators, and Administrators one place to complete and track those tasks, while keeping schedule changes and financial actions auditable.
+
+## Build Status
+
+Latest local verification on the current project revision:
+
+- Client: `npm test -- --run` — 482 tests passed across 47 files.
+- Client production build: `npm run build` — passed. Vite reports that the main JavaScript bundle is larger than 500 kB; code splitting is a future optimization.
+- Server integration tests require a local MongoDB test database (`mongodb://127.0.0.1:27017/numero-uno-test`). They were not run in the previous verification because no local MongoDB service was running.
+- The GitHub Actions workflow may be blocked when the repository owner's Actions billing or budget limit is reached; this is an account configuration issue, not a test result.
+
+This is an active course project, not a claim of a defect-free system. The current known limitations are the large client bundle, optional third-party service configuration (Google Calendar, email, Stripe sandbox), and the local MongoDB requirement for database-backed server tests.
+
+## Code Style
+
+- Client code uses JavaScript ES modules, React functional components, and hooks. React components use `PascalCase`; functions and variables use `camelCase`.
+- Server code uses CommonJS modules. Services and helpers use `camelCase`; Mongoose model files use descriptive `PascalCase` names.
+- Keep route definitions thin: authenticate and authorize at the route, validate and coordinate application logic in services, and return the shared JSON response envelope.
+- Prefer small functions, explicit role/status checks, named constants for repeated values, and tests for user-visible behavior and edge cases.
+- Use two spaces for indentation, single quotes in JavaScript, and semicolons in server JavaScript to match the surrounding files.
+
+## Screenshots
+
+Add at least five current screenshots of the running system here before the course submission. The repository currently contains no application screenshots, so this rubric item is still outstanding. Suggested captures: sign-in, student home, advising schedule draft, Coordinator pending work, and student wallet/payment history. Use seeded demo accounts and avoid real student or payment data.
+
 ## Technologies
 
 - Frontend: React + Vite
@@ -12,7 +39,61 @@ A MERN-based University Scheduling System developed as part of the ACL course pr
 - Password Hashing: bcrypt
 - API Testing: Postman
 
+## Features
+
+- Role-based accounts for students, Advisors, Coordinators, and Administrators, with JWT authentication.
+- Course catalogue, academic terms, published offerings, weekly schedule templates, and student assignments.
+- Advising schedule drafts with mandatory retakes, course and group selection, clash/capacity validation, student review, processing, reopening, and activity history.
+- Extra-hours requests, Coordinator decisions, wallet settlement, Stripe sandbox Checkout, receipts, deferred charges, refunds, and financial records.
+- Academic records and transcripts, graduation plans, exit-exam requests, mandatory-course removal requests, scheduling preferences, notifications, and calendar sync.
+- Normal-student schedule swaps, advising-student slot-change requests, and the Coordinator pending-work dashboard.
+
+## Code Examples
+
+Create or open an advising schedule draft:
+
+```js
+export const createAdvisingScheduleDraft = (token, studentId, academicTermId) =>
+  request('/advising-schedule-drafts', { method: 'POST', token, body: { studentId, academicTermId } })
+```
+
+Add an eligible course to a draft:
+
+```js
+export const addDraftCourse = (token, id, offeringId) =>
+  request(`/advising-schedule-drafts/${encodeURIComponent(id)}/courses`, {
+    method: 'POST', token, body: { offeringId },
+  })
+```
+
+Choose a lecture, tutorial, or lab slot:
+
+```js
+export const chooseDraftCourseSlot = (token, id, offeringId, type, slotId) =>
+  request(`/advising-schedule-drafts/${encodeURIComponent(id)}/courses/${encodeURIComponent(offeringId)}/slots/${encodeURIComponent(type)}`, {
+    method: 'PUT', token, body: { slotId },
+  })
+```
+
+Submit an Advisor's extra-hours request:
+
+```js
+export const submitDraftExtraHours = (token, id, body) =>
+  request(`/advising-drafts/${encodeURIComponent(id)}/extra-hours`, { method: 'POST', token, body })
+```
+
+Mark a complete draft ready for student review:
+
+```js
+export const markDraftReadyForReview = (token, id) =>
+  request(`/advising-schedule-drafts/${encodeURIComponent(id)}/ready`, { method: 'POST', token, body: {} })
+```
+
 ---
+## Installation
+
+The project needs Node.js and npm, a MongoDB database, and (for the full optional integrations) Google OAuth, Gmail SMTP, and Stripe test credentials. The client runs on Vite; the server uses Express and Mongoose.
+
 ## Local setup and evaluation data
 
 Create `server/.env` from [`server/.env.example`](server/.env.example). Keep real database credentials, JWT secrets, Stripe keys and Google secrets only in `server/.env`; never commit that file.
@@ -171,3 +252,50 @@ Numero-Uno-main/
 │
 ├── README.md
 └── .gitignore
+
+## API References
+
+The server mounts its JSON API under `/api`. Most endpoints require a bearer token; role permissions and request bodies are validated by the server.
+
+| Method | Route | Purpose |
+| --- | --- | --- |
+| `POST` | `/api/auth/login` | Sign in and receive an access token |
+| `POST` | `/api/advising-schedule-drafts` | Create a student's advising schedule draft |
+| `PUT` | `/api/advising-schedule-drafts/:id/courses/:offeringId/slots/:type` | Select a lecture, tutorial, or lab slot |
+| `POST` | `/api/advising-schedule-drafts/:id/ready` | Submit a complete draft for student review |
+| `POST` | `/api/advising-schedule-drafts/:id/process` | Process a reviewed schedule |
+| `POST` | `/api/advising-drafts/:id/extra-hours` | Submit an extra-hours request |
+| `POST` | `/api/extra-hours/:id/decision` | Record a Coordinator decision |
+| `GET` | `/api/schedule-activity` | Read schedule activity available to the signed-in user |
+
+## Tests
+
+Run the automated suites from their respective folders:
+
+```bash
+cd client
+npm test -- --run
+```
+
+```bash
+cd server
+npm test
+```
+
+Client tests use Vitest and React Testing Library; server tests use Jest and require a local MongoDB test database. Representative coverage includes advising draft slot selection and validation, schedule review/processing, extra-hours decisions, wallet and Stripe payment states, and navigation by user role. For manual API checks, use Postman with `http://localhost:5000/api` and a bearer token from login. Capture at least five passing test results or Postman requests for submission; screenshots are not currently included here.
+
+## Contribute
+
+Contributions from the project team are welcome. Create a feature branch, install dependencies in `client/` and `server/`, configure `server/.env` from `.env.example`, and run the relevant tests before opening a pull request. Keep secrets and real student/payment data out of commits. Include a description, verification steps, and screenshots for UI changes. The project remains in development; report bugs with steps to reproduce and expected versus actual behavior.
+
+## Credits
+
+- German University in Cairo course materials and MET curriculum: [GUC](https://www.guc.edu.eg/).
+- [React](https://react.dev/), [Vite](https://vite.dev/), [Node.js](https://nodejs.org/), [Express](https://expressjs.com/), [MongoDB](https://www.mongodb.com/docs/), and [Mongoose](https://mongoosejs.com/docs/).
+- [Vitest](https://vitest.dev/), [Jest](https://jestjs.io/), [React Testing Library](https://testing-library.com/docs/react-testing-library/intro/), and [Postman](https://learning.postman.com/).
+- [Stripe API documentation](https://docs.stripe.com/) and [Google Calendar API documentation](https://developers.google.com/calendar/api/guides/overview).
+- Add any external tutorials or videos used by the team here; none were identified in the repository.
+
+## License
+
+The server package declares ISC, and the repository has no root `LICENSE` file. The course rubric requests Apache License 2.0 when Stripe is used; see the [Apache License 2.0 text](https://www.apache.org/licenses/LICENSE-2.0). Confirm the team's intended project-wide license before redistribution; this README does not relicense third-party code.
