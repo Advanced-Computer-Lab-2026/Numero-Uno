@@ -1,4 +1,7 @@
 // Add missing evaluation starting cases. Never reset existing accounts, workflows or payments.
+// A rerun also repairs what an earlier version of this script wrote: lecture groups 81-85 move to real periods that
+// don't overlap, the prepared normal students lose the Advisor only advising students have, and the prepared advising
+// students' records in earlier terms are rebuilt semester by semester.
 require('dotenv').config({ quiet: true });
 const mongoose = require('mongoose');
 const User = require('../models/User');
@@ -26,25 +29,131 @@ const extras = require('../services/extraHoursService');
 const ExtraRequest = require('../models/ExtraHoursRequest');
 const { UniversityInstallment } = require('../models/ExtraHoursSettlement');
 const { nextPlanTerms } = require('../utils/graduationPlanRules');
+const termService = require('../services/termService');
+const offerings = require('../services/courseofferingService');
 
 async function account(number, name, advisor, role = 'advising_student', semester = 3) {
   const studentId = `60-${number}`;
   let user = await User.findOne({ studentId });
   const email = `${name.toLowerCase().replace(/ /g, '.')}@student.guc.edu.eg`;
+  const advising = role === 'advising_student';
   if (!user) user = await User.create({ studentId, fullName: name, email, role,
-    password: process.env.SEED_PASSWORD || 'Password123!', advisor: advisor._id,
+    password: process.env.SEED_PASSWORD || 'Password123!', ...(advising && { advisor: advisor._id }),
     faculty: 'MET', major: 'CS', gpa: 2.1, academicStanding: 'Good Standing',
     currentSemester: semester, studyGroup: 'G81', enrollmentStatus: 'Enrolled', isActive: true });
   if (user.email !== email || user.role !== role) throw new Error(`Account collision: ${studentId}`);
+  // Repair an account an earlier version made: only advising students have an Advisor, at the prepared semester.
+  const fix = {};
+  if (!advising && user.advisor) fix.$unset = { advisor: '' };
+  if (user.currentSemester !== semester) fix.$set = { currentSemester: semester };
+  if (Object.keys(fix).length) {
+    await User.updateOne({ _id: user._id }, fix);
+    user = await User.findById(user._id);
+  }
   console.log(`${studentId}: ${name} (${email})`);
   return user;
 }
 
-async function passed(student, courses, past) {
-  const existing = new Set((await Record.find({ student: student._id }).select('course')).map(r => String(r.course)));
-  const missing = courses.filter(c => !existing.has(c.id));
-  if (missing.length) await Record.insertMany(missing.map(course => ({ student: student._id,
-    course: course._id, academicTerm: past._id, status: 'completed', grade: 'B', examSession: 'regular' })));
+// The ten terms before Winter 2026/2027, newest first, with the dates scripts/seedTranscriptHistory.js uses.
+const pastTerm = (season, year) => ({ season, academicYear: `${year}/${year + 1}`, ...(season === 'Winter'
+  ? { termStart: `${year}-09-20`, teachingStart: `${year}-09-27`, teachingEnd: `${year + 1}-01-10`, termEnd: `${year + 1}-01-31`,
+    advisingDeadline: `${year}-09-25T21:59:00.000Z`, swapDeadline: `${year}-10-08T21:59:00.000Z` }
+  : { termStart: `${year + 1}-02-10`, teachingStart: `${year + 1}-02-17`, teachingEnd: `${year + 1}-06-05`, termEnd: `${year + 1}-06-20`,
+    advisingDeadline: `${year + 1}-02-15T21:59:00.000Z`, swapDeadline: `${year + 1}-02-28T21:59:00.000Z` }) });
+const PAST_TERMS = [2025, 2025, 2024, 2024, 2023, 2023, 2022, 2022, 2021, 2021]
+  .map((year, i) => pastTerm(i % 2 ? 'Winter' : 'Spring', year));
+
+async function pastTerms(admin) {
+  const terms = [];
+  for (const input of PAST_TERMS) {
+    const key = { season: input.season, academicYear: input.academicYear };
+    if (!await Term.exists(key)) {
+      try { await termService.createTerm(input, admin); } catch (error) { console.log(`${key.season} ${key.academicYear} not created: ${error.message}`); }
+    }
+    terms.push(await Term.findOne(key));
+  }
+  return terms;
+}
+
+// A student's earlier-semester courses, each passed in the term they took it (`terms[n - 1]` is n terms back), plus
+// `failed` failed in its own semester. Courses that need a failed course are left for later. An even semester in Winter
+// is off-cycle, so its earlier semesters shift one term back to stay in their seasons; a semester-10 student has also
+// passed the rest of semester 10 and `electives` electives.
+const GRADES = ['A', 'B+', 'A-', 'B', 'C+', 'B-'];
+const csSemester = (course) => course.majors.find(m => m.major === 'CS')?.semester;
+function history(student, catalogue, terms, { skip = [], failed = [], electives = 0 } = {}) {
+  const now = student.currentSemester;
+  const last = now >= 10 ? 10 : now - 1;
+  const left = new Set([...skip, ...failed].map(c => c.id));
+  const blocked = (c) => c.prerequisites.some(p => failed.some(f => f.id === String(p)));
+  const core = catalogue.filter(c => c.type !== 'elective' && csSemester(c) <= last && !left.has(c.id) && !blocked(c));
+  const chosen = catalogue.filter(c => c.type === 'elective' && csSemester(c) <= last)
+    .sort((a, b) => a.code.localeCompare(b.code)).slice(0, electives);
+  const termOf = (c) => terms[Math.max(1, now - csSemester(c) + (now % 2 === 0 ? 1 : 0)) - 1];
+  return [
+    ...[...core, ...chosen].map((c, i) => ({ course: c, term: termOf(c), status: 'completed', grade: GRADES[i % GRADES.length] })),
+    ...failed.map(c => ({ course: c, term: termOf(c), status: 'failed', grade: 'F' })),
+  ].filter(r => r.term);
+}
+
+// Makes the student's records in those earlier terms exactly `wanted`; records of other terms are never touched.
+async function rebuild(student, terms, wanted) {
+  const key = (course, term, status) => `${course}|${term}|${status}`;
+  const want = new Map(wanted.map(w => [key(w.course.id, w.term.id, w.status), w]));
+  const existing = await Record.find({ student: student._id, academicTerm: { $in: terms.filter(Boolean).map(t => t._id) } });
+  const stale = existing.filter(r => !want.has(key(String(r.course), String(r.academicTerm), r.status)));
+  if (stale.length) await Record.deleteMany({ _id: { $in: stale.map(r => r._id) } });
+  const kept = new Set(existing.map(r => key(String(r.course), String(r.academicTerm), r.status)));
+  const missing = [...want].filter(([k]) => !kept.has(k)).map(([, w]) => ({ student: student._id, course: w.course._id,
+    academicTerm: w.term._id, status: w.status, grade: w.grade, examSession: 'regular' }));
+  if (missing.length) await Record.insertMany(missing);
+}
+
+// Extra lecture groups at the university's 90-minute periods, never overlapping another group of the same course.
+// CSEN 301 groups 81-83 are alternatives and 84 has one seat; MATH 301 group 85 meets at the same time as CSEN 301
+// group 82, so choosing both shows a clash. [group, day, period, room, seats]
+const PERIODS = { 1: ['08:30', '10:00'], 2: ['10:15', '11:45'], 3: ['12:00', '13:30'], 4: ['13:45', '15:15'] };
+const GROUPS = {
+  'CSEN 301': [[81, 'Tuesday', 1, 'H15', 30], [82, 'Wednesday', 3, 'H17', 30], [83, 'Wednesday', 2, 'H18', 30], [84, 'Sunday', 4, 'H19', 1]],
+  'MATH 301': [[85, 'Wednesday', 3, 'H20', 30]],
+};
+
+async function offeringFor(course, term, admin, advisor) {
+  let offering = await Offering.findOne({ course: course._id, academicTerm: term._id });
+  if (offering && !offering.published) throw new Error(`Publish ${course.code} before preparing cases.`);
+  if (!offering) {
+    offering = await offerings.createCourseOffering({ course: course.id, academicTerm: term.id, instructors: [advisor.id],
+      eligibleGroups: [{ major: 'CS', semester: 3 }] }, admin);
+    await offerings.setPublication({ academicTerm: term.id, offering: offering.id, published: true });
+  }
+  return Offering.findById(offering._id);
+}
+
+// Adds each group through the offering service (its clash and room checks), or moves one an earlier version wrote.
+// Moving keeps the group's id, so the schedules and seats that use it stay as they are. A move that clashes with a
+// group not moved yet is retried after the others.
+async function placeGroup(offeringId, [groupNumber, day, period, room, maxCapacity]) {
+  const [startTime, endTime] = PERIODS[period];
+  const offering = await Offering.findById(offeringId);
+  const slot = offering.slots.find(s => s.type === 'lecture' && s.groupNumber === groupNumber);
+  if (!slot) await offerings.addSlot(offering.id, { type: 'lecture', groupNumber, day, startTime, endTime, room, maxCapacity });
+  else if (slot.day !== day || slot.startTime !== startTime || slot.endTime !== endTime || slot.room !== room) {
+    await offerings.updateSlot(offering.id, slot.id, { day, startTime, endTime, room, maxCapacity: Math.max(maxCapacity, slot.assignedStudentCount) });
+  }
+}
+
+async function ensureGroups(offering, specs) {
+  let pending = specs;
+  while (pending.length) {
+    const deferred = [];
+    let lastError;
+    for (const spec of pending) {
+      try { await placeGroup(offering._id, spec); } catch (error) { deferred.push(spec); lastError = error; }
+    }
+    if (deferred.length === pending.length) throw new Error(`Lecture group ${deferred[0][0]}: ${lastError.message}`);
+    pending = deferred;
+  }
+  return Offering.findById(offering._id);
 }
 
 async function main() {
@@ -52,48 +161,26 @@ async function main() {
   await mongoose.connect(process.env.MONGO_URI, { serverSelectionTimeoutMS: 10000 });
   const advisor = await User.findOne({ email: 'nadia.farouk@guc.edu.eg' });
   const coordinator = await User.findOne({ role: 'coordinator', isActive: true });
+  const admin = await User.findOne({ role: 'administrator', isActive: true });
   const term = await Term.findOne({ season: 'Winter', academicYear: '2026/2027' });
-  const past = await Term.findOne({ season: 'Spring', academicYear: '2025/2026' });
-  if (!advisor || !coordinator || !term || !past) throw new Error('Run the core seed first.');
+  if (!advisor || !coordinator || !admin || !term) throw new Error('Run the core seed first.');
   if (term.advisingDeadline <= new Date() || term.swapDeadline <= new Date()) throw new Error('Current term deadlines must allow live demonstrations.');
+  const terms = await pastTerms(admin);
   const all = await Course.find({ 'majors.major': 'CS' });
   const course = all.find(c => c.code === 'CSEN 301');
   const lastCourse = all.find(c => c.code === 'CSEN 1001');
-  if (!course || !lastCourse) throw new Error('Missing curriculum courses.');
-  let offering = await Offering.findOne({ course: course._id, academicTerm: term._id });
-  if (!offering) offering = new Offering({ course: course._id, academicTerm: term._id,
-    eligibleGroups: [{ major: 'CS', semester: 3 }], instructors: [advisor._id], published: true });
-  if (!offering.published) throw new Error('Publish CSEN 301 before preparing cases.');
-  // Reserved group numbers avoid changing the existing timetable. Actual assignment fills group 84.
-  const slotSpecs = [
-    [81, 'Monday', '08:00', '09:00', 30], [82, 'Tuesday', '08:00', '09:00', 30],
-    [83, 'Monday', '08:30', '09:30', 30], [84, 'Thursday', '08:00', '09:00', 1],
-  ];
-  for (const [groupNumber, day, startTime, endTime, maxCapacity] of slotSpecs) {
-    if (!offering.slots.some(s => s.type === 'lecture' && s.groupNumber === groupNumber)) {
-      offering.slots.push({ type: 'lecture', groupNumber, day, startTime, endTime,
-        room: `H${groupNumber}`, maxCapacity });
-    }
-  }
-  await offering.save();
   const otherCourse = all.find(c => c.code === 'MATH 301');
-  if (!otherCourse) throw new Error('MATH 301 is required for non-matching/conflicting cases.');
-  let otherOffering = await Offering.findOne({ course: otherCourse._id, academicTerm: term._id });
-  if (!otherOffering) otherOffering = new Offering({ course: otherCourse._id, academicTerm: term._id,
-    eligibleGroups: [{ major: 'CS', semester: 3 }], published: true, instructors: [advisor._id] });
-  if (!otherOffering.slots.some(s => s.type === 'lecture' && s.groupNumber === 85)) {
-    otherOffering.slots.push({ type: 'lecture', groupNumber: 85, day: 'Monday', startTime: '08:30',
-      endTime: '09:30', room: 'H85', maxCapacity: 30 });
-    await otherOffering.save();
-  }
-  const prerequisites = all.filter(c => course.prerequisites.some(id => String(id) === c.id));
+  if (!course || !lastCourse || !otherCourse) throw new Error('Missing curriculum courses (CSEN 301, CSEN 1001, MATH 301).');
+  // Reserved group numbers avoid changing the existing timetable. Actual assignment fills group 84.
+  const offering = await ensureGroups(await offeringFor(course, term, admin, advisor), GROUPS['CSEN 301']);
+  const otherOffering = await ensureGroups(await offeringFor(otherCourse, term, admin, advisor), GROUPS['MATH 301']);
   const students = [];
   for (const [i, name, state] of [[8101, 'Seif Hamdy', 'none'], [8102, 'Hana Fawzy', 'empty'],
     [8103, 'Bassel Nader', 'incomplete'], [8104, 'Malak Ashraf', 'complete'],
     [8105, 'Adham Fouad', 'ready'], [8106, 'Reem Hesham', 'processed']]) {
     const user = await account(i, name, advisor);
     students.push(user);
-    await passed(user, prerequisites, past);
+    await rebuild(user, terms, history(user, all, terms));
     if (state === 'none') continue;
     let draft = await Draft.findOne({ student: user._id, academicTerm: term._id });
     if (!draft) {
@@ -115,7 +202,7 @@ async function main() {
   // Three complete plans differing only in workflow stage; checked by the application services.
   for (const [number, name, stage] of [[8201, 'Fady Sameh', 'draft'], [8202, 'Nada Sherif', 'submitted'], [8203, 'Amr Raafat', 'accepted']]) {
     const user = await account(number, name, advisor, 'advising_student', 10);
-    await passed(user, all.filter(c => c.id !== lastCourse.id), past);
+    await rebuild(user, terms, history(user, all, terms, { skip: [lastCourse], electives: 2 }));
     let plan = await Plan.findOne({ student: user._id });
     if (!plan) {
       const terms = nextPlanTerms().map(t => ({ ...t, courses: t.season === 'Spring' ? [lastCourse.id] : [] }));
@@ -128,9 +215,7 @@ async function main() {
   for (const [number, name, state] of [[8301, 'Salma Wael', 'eligible'], [8302, 'Marwan Atef', 'pending'],
     [8303, 'Dina Sherif', 'approved'], [8304, 'Youssef Magdy', 'rejected']]) {
     const user = await account(number, name, advisor, 'advising_student', 10);
-    await passed(user, all.filter(c => c.id !== lastCourse.id), past);
-    if (!await Record.exists({ student: user._id, course: lastCourse._id })) await Record.create({
-      student: user._id, course: lastCourse._id, academicTerm: past._id, status: 'failed', grade: 'F', examSession: 'regular' });
+    await rebuild(user, terms, history(user, all, terms, { failed: [lastCourse], electives: 2 }));
     if (state !== 'eligible' && !await Exit.exists({ student: user._id })) {
       const request = await exits.createRequest(user.id, { courseId: lastCourse.id,
         reason: 'Single remaining failed course; requesting an exit exam to complete graduation requirements.' }, advisor);
@@ -138,10 +223,10 @@ async function main() {
         note: state === 'approved' ? 'Eligibility reviewed and confirmed.' : 'Please use the next available course offering.' }, coordinator);
     }
   }
+  // Semester-5 students who failed CSEN 301 in semester 3 (last Winter), so it is a mandatory course for them.
   for (const [number, name] of [[8401, 'Omar Sameh'], [8402, 'Laila Hamdy']]) {
-    const user = await account(number, name, advisor);
-    if (!await Record.exists({ student: user._id, course: course._id })) await Record.create({ student: user._id,
-      course: course._id, academicTerm: past._id, status: 'failed', grade: 'F', examSession: 'regular' });
+    const user = await account(number, name, advisor, 'advising_student', 5);
+    await rebuild(user, terms, history(user, all, terms, { failed: [course] }));
     if (!await Removal.exists({ student: user._id })) await removals.create({ studentId: user.id,
       courseId: course.id, reason: 'Regular exam failed; student is entitled to the first makeup.', grounds: 'first_makeup' }, advisor);
   }
@@ -155,7 +240,7 @@ async function main() {
           reference: { kind: 'payment', id: 'EVALUATION-OPENING-CREDIT' }, description: 'Evaluation opening credit; sandbox funds.' }], { session });
       });
     }
-    await passed(user, prerequisites, past);
+    await rebuild(user, terms, history(user, all, terms));
     await UniversityInstallment.updateOne({ reference: `EVAL-NEXT-${number}` }, { $setOnInsert: {
       student: user._id, reference: `EVAL-NEXT-${number}`, dueDate: new Date('2027-01-15T10:00:00Z'), paid: false,
     } }, { upsert: true });

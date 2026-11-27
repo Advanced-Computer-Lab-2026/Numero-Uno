@@ -70,7 +70,7 @@ All accounts below use `SEED_PASSWORD` (default `Password123!`) on creation. Adv
 | Fady Sameh, Nada Sherif, Amr Raafat / 60-8201–8203 | Draft, submitted and accepted graduation plans |
 | Salma Wael / 60-8301 | Eligible to submit an exit-exam request live |
 | Marwan Atef, Dina Sherif, Youssef Magdy / 60-8302–8304 | Pending, approved and rejected exit-exam requests |
-| Omar Sameh, Laila Hamdy / 60-8401–8402 | Two pending mandatory-course removals for live decisions |
+| Omar Sameh, Laila Hamdy / 60-8401–8402 | Semester 5, failed CSEN 301 last Winter: two pending mandatory-course removals for live decisions |
 | Ali Shady, Menna Tamer / 60-8501–8502 | Awaiting-payment CSEN 301 requests with EGP 10,000 / EGP 0 wallets |
 | Karim Zeyad, Heba Nader, Mostafa Ashraf / 60-8503–8505 | Three pending extra-hours requests for live approval, rejection and withdrawal |
 | Ramy Hany, Farah Nabil / 60-8601–8602 | Assigned G81/G82 schedules and an open matching swap |
@@ -78,7 +78,7 @@ All accounts below use `SEED_PASSWORD` (default `Password123!`) on creation. Adv
 | Nour Fady / 60-8604 | Alternative CSEN 301 group G83 |
 | Mira Yasser / 60-8605 | MATH 301 G85, different courses from the open CSEN 301 swap |
 
-CSEN 301 lecture groups 81/82 are alternatives and group 84 has capacity one. MATH 301 lecture 85 overlaps CSEN 301 lecture 81, allowing a clash to be demonstrated when building a schedule. Existing course offerings and their earlier groups are retained. Existing extra-hours histories contain the payment scenarios; these new starting cases are prepared data, not evidence of live student payment.
+CSEN 301 lecture groups 81 (Tuesday 08:30), 82 (Wednesday 12:00) and 83 (Wednesday 10:15) are alternatives and group 84 (Sunday 13:45) has capacity one. MATH 301 lecture 85 meets at the same time as CSEN 301 lecture 82 (Wednesday 12:00–13:30), so choosing both, for example in Hana Fawzy's empty draft, shows a clash. Every prepared advising student has passed the courses of their earlier semesters, each in the term they took it. Rerunning the script on a database where an earlier version already ran also repairs those cases: it moves lecture groups 81–85 to these times, removes the Advisor from the prepared normal students and rebuilds the prepared students' earlier-term records. Existing course offerings and their earlier groups are retained. Existing extra-hours histories contain the payment scenarios; these new starting cases are prepared data, not evidence of live student payment.
 
 Run `npm run check:evaluation` from `server/` for a read-only inventory and validation of the prepared complete schedules. This reports current database state, which can change after live demonstrations consume the starting cases.
 
