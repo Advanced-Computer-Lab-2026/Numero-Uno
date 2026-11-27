@@ -27,7 +27,17 @@ This is an active course project, not a claim of a defect-free system. The curre
 
 ## Screenshots
 
-Add at least five current screenshots of the running system here before the course submission. The repository currently contains no application screenshots, so this rubric item is still outstanding. Suggested captures: sign-in, student home, advising schedule draft, Coordinator pending work, and student wallet/payment history. Use seeded demo accounts and avoid real student or payment data.
+These screenshots show the running application with seeded demonstration data:
+
+| Screen | Preview |
+| --- | --- |
+| Coordinator home | ![Coordinator home](docs/screenshots/coordinator-home.png) |
+| Coordinator pending work | ![Pending work dashboard](docs/screenshots/coordinator-pending-work.png) |
+| Extra-hours requests | ![Extra-hours requests](docs/screenshots/extra-hours-requests.png) |
+| Financial records (empty state) | ![Financial records empty state](docs/screenshots/financial-records-empty.png) |
+| Academic records | ![Student academic record](docs/screenshots/academic-records.png) |
+
+The financial-records screenshot intentionally shows the empty state; use the payment seed instructions below to populate that screen for a populated example.
 
 ## Technologies
 
