@@ -353,3 +353,17 @@ it.each(['Awaiting Payment Choice', 'Paid', 'Deferred to Next Installment', 'Fai
   expect(events[2]).toHaveTextContent(settlementStatus)
   expect(events.every(el => el.querySelector('time')?.getAttribute('datetime'))).toBe(true)
 })
+
+it('Req96 only offers withdrawal to the requesting Advisor while pending and updates history on success', async () => {
+  const withdrawn = { ...row, decision: 'Withdrawn', history: [...row.history, { at: '2026-11-10T10:00:00Z', event: 'Withdrawn' }] }
+  const f = await open(advisorUser, row, [response({ request: withdrawn }), listing(withdrawn)])
+  await userEvent.click(screen.getByRole('button', { name: 'Withdraw request' }))
+  expect(await screen.findByText('Request withdrawn before Coordinator approval.')).toBeInTheDocument()
+  expect(f.mock.calls[1][0]).toMatch(/withdraw$/)
+  expect(screen.queryByRole('button', { name: 'Withdraw request' })).not.toBeInTheDocument()
+  expect(screen.getAllByRole('listitem').filter(el => el.closest('.extra-hours-history')).at(-1)).toHaveTextContent('Withdrawn')
+})
+it.each([studentUser, coordinator])('Req96 hides withdrawal for non-Advisor role $role', async actor => {
+  await open(actor, row)
+  expect(screen.queryByRole('button', { name: 'Withdraw request' })).not.toBeInTheDocument()
+})
