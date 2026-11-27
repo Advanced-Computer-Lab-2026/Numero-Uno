@@ -101,12 +101,12 @@ async function run() {
     { type: 'lecture', groupNumber: 1, day: 'Saturday', startTime: '08:30', endTime: '10:00', room: `${prefix}-L`, maxCapacity: 40, assignedStudentCount: 0 },
     { type: 'tutorial', groupNumber: 1, day: 'Monday', startTime: '10:15', endTime: '11:45', room: `${prefix}-T`, maxCapacity: 40, assignedStudentCount: 0 },
   ];
-  async function upsertOffering(course, prefix) {
+  async function upsertOffering(course, prefix, eligibleSemester = 4) {
     return CourseOffering.findOneAndUpdate(
       { course: course._id, academicTerm: term._id },
       { $set: {
         course: course._id, academicTerm: term._id, instructors: [coordinator._id],
-        eligibleGroups: [{ major: 'CS', semester: 4 }], published: true,
+        eligibleGroups: [{ major: 'CS', semester: eligibleSemester }], published: true,
         slots: makeSlots(prefix), createdBy: coordinator._id,
       } },
       { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true },
@@ -114,7 +114,9 @@ async function run() {
   }
   await upsertOffering(eligible, 'ACL-DEMO-ELIGIBLE');
   await upsertOffering(blocked, 'ACL-DEMO-BLOCKED');
-  await upsertOffering(mandatory, 'ACL-DEMO-MANDATORY');
+  // Keep the retake offering in its original semester while the demo student is in semester 4.
+  // This reproduces the lower-semester mandatory-retake case that must remain addable.
+  await upsertOffering(mandatory, 'ACL-DEMO-MANDATORY', 3);
   for (const course of capacityCourses) await upsertOffering(course, `ACL-DEMO-${course.code.replace('ACL-DEMO ', '')}`);
 
   await StudentCourseRecord.findOneAndUpdate(
@@ -150,14 +152,22 @@ async function run() {
     { $set: { entries: [] } },
   );
   await AdvisingDraft.updateOne(
-    { student: student._id, academicTerm: term._id, status: 'Draft' },
-    { $set: { courses: [] }, $push: { history: { actor: coordinator._id, event: 'Demo draft reset', note: 'Reset by the local advising draft demo seed.' } } },
+    { student: student._id, academicTerm: term._id },
+    {
+      $set: { status: 'Draft', courses: [] },
+      $unset: { bachelorProject: 1 },
+      $push: { history: { actor: coordinator._id, event: 'Demo draft reset', note: 'Reset by the local advising draft demo seed.' } },
+    },
   );
+  await User.updateOne({ _id: student._id, role: 'advising_student' }, {
+    $set: { scheduleStatus: 'Draft', blockingStep: 'Advisor review' },
+  });
 
   console.log('Advising draft demo data is ready.');
   console.log(`Student: ${student.fullName} (${student.email}), password: ${PASSWORD}`);
   console.log(`Term: ${term.season} ${term.academicYear}`);
   console.log('Expected mandatory offering: ACL-DEMO 303 (failed retake). Expected eligible offering: ACL-DEMO 401.');
+  console.log('Retake case: Draft Demo Student is in semester 4; ACL-DEMO 303 is offered to semester 3.');
   console.log('Credit-limit sequence: add ACL-DEMO 401 and 403–408 (4 hours each), then ACL-DEMO 409 (2 hours) to reach 34 total with the mandatory course. ACL-DEMO 410 (4 hours) is the over-limit case.');
   console.log('Expected filtered offerings: ACL-DEMO 402 (uncompleted prerequisite), ACL-DEMO 501 (semester 5).');
   console.log('Log in as an Advisor or Coordinator to open Advising schedule draft.');

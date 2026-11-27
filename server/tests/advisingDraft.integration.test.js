@@ -242,6 +242,32 @@ it('Req63 requires mandatory courses first and Req79 reports missing mandatory c
   expect((await post(s.advisor, `${base}/${s.draft.id}/add-course`, { course: s.courses[0].id })).status).toBe(200);
   expect((await post(s.advisor, `${base}/${s.draft.id}/remove-course`, { course: s.courses[0].id })).status).toBe(409);
 });
+it.each(['failed', 'unattended'])('allows a %s lower-semester course to be retaken from any published offering in the term', async (status) => {
+  const s = await scene();
+  const course = s.courses[0];
+  const offering = s.offerings[0];
+  await User.updateOne({ _id: s.student._id }, { $set: { currentSemester: 3 } });
+  await Course.updateOne({ _id: course._id }, { $set: { majors: [{ major: 'CS', semester: 1 }] } });
+  await Offering.updateOne({ _id: offering._id }, { $set: { eligibleGroups: [{ major: 'CS', semester: 1 }] } });
+  const earlierTerm = await Term.create({
+    season: 'Winter', academicYear: '2029/2030', termStart: '2029-09-01', termEnd: '2030-01-31',
+    teachingStart: '2029-09-05', teachingEnd: '2030-01-20', advisingDeadline: '2029-09-25', swapDeadline: '2029-10-15',
+  });
+  await require('../models/StudentCourseRecord').create({ student: s.student._id, course: course._id, academicTerm: earlierTerm._id, status });
+
+  const mandatory = await get(s.advisor, `/api/advising-schedule-drafts/${s.draft.id}/mandatory-courses`);
+  expect(mandatory.status).toBe(200);
+  expect(mandatory.body.data.courses.map((entry) => entry.id)).toContain(offering.id);
+
+  const added = await post(s.advisor, `/api/advising-schedule-drafts/${s.draft.id}/mandatory-courses`, { offeringId: offering.id });
+  expect(added.status).toBe(200);
+  expect(added.body.data.draft.entries.map((entry) => entry.offering.course.code)).toContain(course.code);
+  expect(added.body.data.draft.issues).not.toEqual(expect.arrayContaining([expect.stringMatching(/not academically eligible/i)]));
+
+  expect((await post(s.advisor, `${base}/${s.draft.id}/slots`, { course: course.id, slots: [offering.slots[0].id] })).status).toBe(200);
+  expect((await post(s.advisor, `${base}/${s.draft.id}/ready`)).status).toBe(200);
+  expect((await post(s.coordinator, `${base}/${s.draft.id}/process`)).status).toBe(200);
+}, 30000);
 it('Req79 reports every category of blocking issue without throwing on an unknown credit allowance', async () => {
   const s = await scene();
   await require('../models/StudentCourseRecord').create({ student: s.student._id, course: s.courses[0]._id, academicTerm: s.term._id, status: 'failed' });
