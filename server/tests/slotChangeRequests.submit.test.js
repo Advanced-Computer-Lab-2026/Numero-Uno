@@ -295,10 +295,8 @@ describe('Req 81: a schedule with a pending slot-change request cannot be proces
 
     const blocked = await as(coordinator).post(`${draftPath(draft)}/process`);
     expect(blocked.status).toBe(409);
-    expect(blocked.body.error).toBe(
-      'This schedule can\'t be processed yet. The student\'s schedule status is "Change Request Pending". Resolve that first. ' +
-        'A slot-change request from the student is still pending.',
-    );
+    // The pending request is named once, not also as the "Change Request Pending" status it set.
+    expect(blocked.body.error).toBe("This schedule can't be processed yet. A slot-change request from the student is still pending.");
 
     await User.updateOne({ _id: student._id }, { $set: { scheduleStatus: 'Ready for Student Review' } });
     const stillBlocked = await as(coordinator).post(`${draftPath(draft)}/process`);
