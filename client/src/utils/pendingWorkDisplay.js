@@ -1,3 +1,4 @@
+import { formatDate } from './formatDate'
 // Req 122: how the pending-work dashboard groups, filters and colours what the server sends.
 
 export const GROUP_BY = [
@@ -80,5 +81,4 @@ export function summarize(students) {
   return { students: students.length, blocked, requests, onCoordinator }
 }
 
-export const formatDay = (value) =>
-  value ? new Date(value).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '—'
+export const formatDay = (value) => formatDate(value) || '—'

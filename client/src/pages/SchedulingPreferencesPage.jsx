@@ -4,6 +4,7 @@ import Alert from '../components/ui/Alert'
 import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
 import { PREFERENCE_TYPES as TYPES, kindOf } from '../utils/preferenceTypes'
+import { formatDateTime } from '../utils/formatDate'
 
 const DAYS = ['Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday']
 
@@ -25,8 +26,7 @@ const toPayload = (rows) =>
     return { type, groupNumber: Number(groupNumber) }
   })
 
-const formatDateTime = (value) =>
-  value ? new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '—'
+const formatWhen = (value) => formatDateTime(value) || '—'
 
 // Req 57: an Advising Student submits or updates ranked scheduling preferences before the advising deadline.
 function SchedulingPreferencesPage({ token, onSessionExpired }) {
@@ -115,11 +115,11 @@ function SchedulingPreferencesPage({ token, onSessionExpired }) {
               </div>
               <div>
                 <dt>Advising deadline</dt>
-                <dd>{formatDateTime(term.advisingDeadline)}</dd>
+                <dd>{formatWhen(term.advisingDeadline)}</dd>
               </div>
               <div>
                 <dt>Last updated</dt>
-                <dd>{state.updatedAt ? formatDateTime(state.updatedAt) : 'Not submitted yet'}</dd>
+                <dd>{state.updatedAt ? formatWhen(state.updatedAt) : 'Not submitted yet'}</dd>
               </div>
             </dl>
 

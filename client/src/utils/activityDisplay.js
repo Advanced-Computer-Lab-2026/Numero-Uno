@@ -1,3 +1,4 @@
+import { formatDate, formatTime } from './formatDate'
 // How the schedule activity history (Req 123) words its actions and dates.
 
 // Processed is a finished state (green); a reopened schedule goes back to Draft (amber).
@@ -9,12 +10,6 @@ const ACTIONS = {
 export const activityAction = (action) => ACTIONS[action] ?? { label: action, tone: 'neutral' }
 
 // The table shows the day and the time on separate lines.
-export const formatActivityDay = (isoString) => {
-  const date = new Date(isoString)
-  return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(undefined, { dateStyle: 'medium' })
-}
+export const formatActivityDay = (isoString) => formatDate(isoString)
 
-export const formatActivityTime = (isoString) => {
-  const date = new Date(isoString)
-  return Number.isNaN(date.getTime()) ? '' : date.toLocaleTimeString(undefined, { timeStyle: 'short' })
-}
+export const formatActivityTime = (isoString) => formatTime(isoString)

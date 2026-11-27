@@ -1,3 +1,4 @@
+import { formatDate, formatDateTime, formatTime } from './formatDate'
 // How the wallet page (Req 89) words amounts, transaction types and what each transaction relates to.
 
 export const formatMoney = (amount, currency = 'EGP') => {
@@ -21,19 +22,9 @@ const REFERENCE_LABELS = {
 export const referenceLabel = (reference) =>
   reference ? `${REFERENCE_LABELS[reference.kind] ?? reference.kind} ${reference.id}` : '—'
 
-export const formatTransactionDate = (isoString) => {
-  const date = new Date(isoString)
-  if (Number.isNaN(date.getTime())) return ''
-  return date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-}
+export const formatTransactionDate = (isoString) => formatDateTime(isoString)
 
 // The table shows the day and the time on separate lines.
-export const formatTransactionDay = (isoString) => {
-  const date = new Date(isoString)
-  return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(undefined, { dateStyle: 'medium' })
-}
+export const formatTransactionDay = (isoString) => formatDate(isoString)
 
-export const formatTransactionTime = (isoString) => {
-  const date = new Date(isoString)
-  return Number.isNaN(date.getTime()) ? '' : date.toLocaleTimeString(undefined, { timeStyle: 'short' })
-}
+export const formatTransactionTime = (isoString) => formatTime(isoString)

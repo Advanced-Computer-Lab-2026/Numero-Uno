@@ -1,9 +1,6 @@
+import { formatDateTime } from './formatDate'
 // How the notifications page words a notification's timestamp.
-export const formatNotificationTime = (isoString) => {
-  const date = new Date(isoString)
-  if (Number.isNaN(date.getTime())) return ''
-  return date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-}
+export const formatNotificationTime = (isoString) => formatDateTime(isoString)
 
 // Req 117, 119, 120 & 121: the pages a notification can open. The server stores the page's key in `link`. Each entry has the
 // label of that page's sidebar link and the roles whose sidebar has it. App renders nothing for a page the role
