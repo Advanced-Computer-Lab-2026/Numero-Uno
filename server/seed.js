@@ -247,6 +247,7 @@ const skip = (what, err) => skipped.push(`${what}: ${err.message}`);
 
 // The current term. Its advising deadline must still be ahead when the schedules are demonstrated; if it has
 // passed, move it on the Terms page (Req 17). Spring 2026/2027 is left out so a term can be created live (Req 16).
+// Deadlines are 23:59 in Cairo (21:59 UTC), the same as the other terms.
 const CURRENT_TERM = {
   season: 'Winter',
   academicYear: '2026/2027',
@@ -254,8 +255,8 @@ const CURRENT_TERM = {
   termEnd: '2027-01-31',
   teachingStart: '2026-10-05',
   teachingEnd: '2027-01-20',
-  advisingDeadline: '2027-01-15T23:59:00.000Z',
-  swapDeadline: '2027-01-15T23:59:00.000Z',
+  advisingDeadline: '2027-01-15T21:59:00.000Z',
+  swapDeadline: '2027-01-15T21:59:00.000Z',
 };
 
 // Earlier terms, in which the demo students passed their earlier semesters (the same dates as
