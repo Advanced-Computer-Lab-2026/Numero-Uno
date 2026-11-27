@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react'
 import { getStudentPreferences } from '../api/schedulingPreferenceApi'
 import Alert from './ui/Alert'
 import { describePreference, labelOf } from '../utils/preferenceTypes'
+import { formatDateTime } from '../utils/formatDate'
 
-const formatDateTime = (value) =>
-  value ? new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '—'
+const formatWhen = (value) => formatDateTime(value) || '—'
 
 // Req 58: an advising student's latest scheduling preferences, ranked, with their last update time. Shown to
 // Advisors and Coordinators on the academic records page, and meant to sit beside the draft-schedule builder
@@ -47,7 +47,7 @@ function StudentPreferences({ token, studentId, onSessionExpired }) {
   return (
     <>
       <p className="field-hint">
-        {term.label} · last updated {formatDateTime(preferences.updatedAt)}. Satisfy these when feasible without
+        {term.label} · last updated {formatWhen(preferences.updatedAt)}. Satisfy these when feasible without
         breaking any academic or scheduling rule.
       </p>
 

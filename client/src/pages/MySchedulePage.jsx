@@ -4,70 +4,15 @@ import Alert from '../components/ui/Alert'
 import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
 import Skeleton from '../components/ui/Skeleton'
+import WeekCalendar from '../components/WeekCalendar'
 import { SLOT_TYPES, slotText } from '../utils/templateRules'
 
-const DAYS = ['Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday']
 const TYPE_LABELS = { lecture: 'Lecture', tutorial: 'Tutorial', lab: 'Lab' }
 
 // An Advising Student's schedule (Req 80, 81) belongs to no study group, so its summary has no group part.
 const scheduleSummary = (week) => [week.term, week.group && groupText(week.group), week.status].filter(Boolean).join(' · ')
 
 const groupText = (group) => `${group.major} · Semester ${group.semester} · Group ${group.studyGroup}`
-
-// Req 31 & 49: the week, day by day; a day without classes is shown as a day off.
-export function WeekTable({ slots }) {
-  return (
-    <div className="account-table-wrap">
-      <table className="course-table schedule-week">
-        <thead>
-          <tr>
-            <th>Day</th>
-            <th>Time</th>
-            <th>Course</th>
-            <th>Type</th>
-            <th>Room</th>
-          </tr>
-        </thead>
-        <tbody>
-          {DAYS.map((day) => {
-            const daySlots = slots.filter((slot) => slot.day === day)
-            if (daySlots.length === 0) {
-              return (
-                <tr key={day} className="schedule-day-off">
-                  <th scope="row" data-label="Day">
-                    {day}
-                  </th>
-                  <td colSpan={4} data-label="Classes">
-                    Day off
-                  </td>
-                </tr>
-              )
-            }
-            return daySlots.map((slot, index) => (
-              <tr key={`${day}-${slot.courseCode}-${slot.type}`}>
-                {index === 0 && (
-                  <th scope="row" rowSpan={daySlots.length} data-label="Day">
-                    {day}
-                  </th>
-                )}
-                <td data-label="Time">
-                  {slot.startTime}-{slot.endTime}
-                </td>
-                <td data-label="Course">
-                  {slot.courseCode} {slot.courseName}
-                </td>
-                <td data-label="Type">
-                  {TYPE_LABELS[slot.type]} {slot.groupNumber}
-                </td>
-                <td data-label="Room">{slot.room}</td>
-              </tr>
-            ))
-          })}
-        </tbody>
-      </table>
-    </div>
-  )
-}
 
 // Req 33: the lecture, tutorial and lab group of one registered course.
 function CourseSlots({ course, onClose }) {
@@ -182,7 +127,7 @@ function MySchedulePage({ user, token, onSessionExpired }) {
             {week.bachelorProject && <p><strong>Bachelor Project:</strong> {week.bachelorProject.season}</p>}
 
             <h2 className="section-heading">Weekly schedule</h2>
-            <WeekTable slots={week.schedule.slots} />
+            <WeekCalendar slots={week.schedule.slots} />
 
             <h2 className="section-heading">Registered courses</h2>
             <p>

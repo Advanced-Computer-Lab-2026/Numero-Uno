@@ -33,7 +33,10 @@ it('greets the user with their role and does not repeat the sidebar as page card
 
   expect(screen.getByRole('heading', { level: 1, name: 'Welcome, Cara Coordinator' })).toBeInTheDocument()
   expect(screen.getByText(/^Good (morning|afternoon|evening) · /)).toBeInTheDocument()
-  expect(screen.getByText('Coordinator', { selector: '.home-role-chip' })).toBeInTheDocument()
+  expect(screen.getByText('Coordinator', { selector: '.home-role' })).toBeInTheDocument()
+  // The header band has one stripe per sidebar section the user has, in sidebar order.
+  expect([...document.querySelectorAll('.home-band > span')].map((stripe) => stripe.dataset.section))
+    .toEqual(['schedule', 'academics', 'advising', 'payments', 'admin'])
   expect(screen.queryByRole('region', { name: 'Start here' })).not.toBeInTheDocument()
   expect(screen.queryByRole('region', { name: 'Waiting for you' })).not.toBeInTheDocument()
 })

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { getWeeklySchedule } from '../api/scheduleTemplateApi'
-import { WeekTable } from '../pages/MySchedulePage'
+import WeekCalendar from './WeekCalendar'
 import Alert from './ui/Alert'
 import Button from './ui/Button'
 
@@ -53,7 +53,7 @@ function StudentWeeklySchedule({ token, studentId, onSessionExpired }) {
           <p className="subtitle">
             {[data.week.term, data.week.group && groupText(data.week.group), data.week.status].filter(Boolean).join(' · ')}
           </p>
-          <WeekTable slots={data.week.schedule.slots} />
+          <WeekCalendar slots={data.week.schedule.slots} />
         </>
       )}
     </section>

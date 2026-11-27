@@ -124,7 +124,8 @@ describe('Req 35-39: Swap requests', () => {
 
       const current = await screen.findByRole('region', { name: 'Your current group' })
       expect(within(current).getByRole('heading', { name: 'Your current group: CS · Semester 3 · Group G2' })).toBeInTheDocument()
-      expect(within(current).getByRole('row', { name: /Monday 12:00-13:30 CSEN 301 .* Tutorial 2 C7.02/ })).toBeInTheDocument()
+      expect(within(within(current).getByRole('group', { name: 'Monday' })).getByText('Tutorial 2 · C7.02').closest('li'))
+        .toHaveTextContent(/^12:00–13:30CSEN 301/)
       expect(within(current).queryByRole('textbox')).not.toBeInTheDocument()
       expect(within(current).queryByRole('checkbox')).not.toBeInTheDocument()
 

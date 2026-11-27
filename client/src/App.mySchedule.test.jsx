@@ -71,7 +71,7 @@ const openMySchedule = async (user) => {
 describe('Req 31-34, 49: My schedule', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  it('shows the week day by day with course, time and room, and the days off', async () => {
+  it('shows the week as a calendar with each class at its time, with course, kind and room, and the days off', async () => {
     const user = userEvent.setup()
     stubApi({
       '/schedule-templates/weekly': () => response(week),
@@ -83,10 +83,13 @@ describe('Req 31-34, 49: My schedule', () => {
     await openMySchedule(user)
 
     expect(await screen.findByText('Winter 2026/2027 · CS · Semester 3 · Group G1 · Processed')).toBeInTheDocument()
-    const table = screen.getAllByRole('table')[0]
-    expect(within(table).getByRole('row', { name: /Sunday 08:30-10:00 CSEN 301 Data Structures and Algorithms Lecture 1 H13/ })).toBeInTheDocument()
-    expect(within(table).getByRole('row', { name: /Monday 10:15-11:45 CSEN 301 .* Tutorial 1 C7.01/ })).toBeInTheDocument()
-    expect(within(table).getByRole('row', { name: 'Thursday Day off' })).toBeInTheDocument()
+    const day = (name) => within(screen.getByRole('group', { name }))
+    const sunday = day('Sunday').getByText('Lecture 1 · H13').closest('li')
+    expect(sunday).toHaveTextContent('08:30–10:00CSEN 301 Data Structures and AlgorithmsLecture 1 · H13')
+    expect(day('Monday').getByText('Tutorial 1 · C7.01').closest('li')).toHaveTextContent(/^10:15–11:45CSEN 301/)
+    expect(day('Thursday').getByText('Day off')).toBeInTheDocument()
+    // Placed on the calendar: 08:30 is two rows (of 15 minutes) after 08:00, and a 90-minute class spans six rows.
+    expect(sunday.style.gridRow).toBe('3 / 9')
     expect(screen.getByRole('button', { name: 'Print or save as PDF' })).toBeInTheDocument()
   })
 

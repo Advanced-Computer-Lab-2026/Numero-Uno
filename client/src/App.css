@@ -1689,11 +1689,7 @@
   max-width: 1000px;
 }
 
-/* Req 31-34, 49: My schedule. */
-.schedule-day-off td {
-  font-style: italic;
-}
-
+/* Req 31-34, 49: My schedule (the weekly calendar itself is in components/WeekCalendar.css). */
 .schedule-course-slots {
   margin-top: 20px;
   padding: 16px;
@@ -1753,7 +1749,6 @@
   justify-content: flex-start;
   gap: 24px;
   padding: 24px 32px 40px;
-  background: radial-gradient(1100px 420px at 50% -160px, rgba(99, 102, 241, 0.14), transparent 70%);
 
   > header,
   > .home-stats,
@@ -1765,92 +1760,34 @@
   }
 }
 
-/* The banner: a deep indigo-to-violet sky that drifts slowly, a faint dot grid, glowing shapes floating on the right,
-   big white type, and the term as a ring. */
+/* The header: the same card every page starts with (white, a colour band on top, the section name above the
+   title), and the term on the right. Home's band has one flat stripe per section the user has, as wide as its
+   share of their pages, so Home reads as the place where all of their sections meet. */
 .home-hero {
   position: relative;
   display: flex;
   flex-wrap: wrap;
-  gap: 24px 40px;
+  gap: 20px 32px;
   align-items: center;
   justify-content: space-between;
-  overflow: hidden;
-  isolation: isolate;
-  padding: 40px 40px;
-  color: #fff;
-  background:
-    radial-gradient(circle at 0% 120%, rgba(129, 140, 248, 0.5), transparent 45%),
-    linear-gradient(115deg, #1e1b4b 0%, #312e81 30%, #4338ca 62%, #7c3aed 100%);
-  background-size: 100% 100%, 180% 180%;
-  border-radius: 20px;
-  box-shadow: 0 20px 44px -12px rgba(55, 48, 163, 0.55);
-  animation: home-sky 18s ease-in-out infinite alternate;
-
-  /* The dot grid, fading in towards the right. */
-  &::before {
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-    content: '';
-    background-image: radial-gradient(rgba(255, 255, 255, 0.16) 1px, transparent 1.5px);
-    background-size: 18px 18px;
-    mask-image: linear-gradient(90deg, transparent 30%, #000 100%);
-  }
-
-  /* Room underneath for the figure tiles, which overlap the banner's lower edge. */
-  &.has-stats {
-    padding-bottom: 84px;
-  }
+  overflow: clip;
+  padding: 36px 28px 24px;
+  background: var(--bg);
+  border: 1px solid var(--home-border);
+  border-radius: var(--home-radius);
+  box-shadow: var(--home-shadow);
 }
 
-@keyframes home-sky {
-  from { background-position: 0 0, 0% 50%; }
-  to { background-position: 0 0, 100% 50%; }
-}
-
-/* Floating shapes: an amber glow, a pink glow and a thin ring, drifting gently behind the term. */
-.home-hero-art {
+.home-band {
   position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
+  inset: 0 0 auto;
+  display: flex;
+  height: 4px;
 
-  span {
-    position: absolute;
-    border-radius: 50%;
-    animation: home-float 9s ease-in-out infinite alternate;
+  > span {
+    flex-basis: 0;
+    background: var(--sec);
   }
-  span:nth-child(1) {
-    top: -90px;
-    right: 6%;
-    width: 280px;
-    height: 280px;
-    background: radial-gradient(circle, rgba(251, 191, 36, 0.55), rgba(251, 191, 36, 0) 65%);
-  }
-  span:nth-child(2) {
-    right: 28%;
-    bottom: -120px;
-    width: 260px;
-    height: 260px;
-    background: radial-gradient(circle, rgba(236, 72, 153, 0.45), rgba(236, 72, 153, 0) 65%);
-    animation-duration: 11s;
-    animation-delay: -4s;
-  }
-  span:nth-child(3) {
-    top: 18%;
-    right: -60px;
-    width: 220px;
-    height: 220px;
-    border: 2px solid rgba(255, 255, 255, 0.16);
-    box-shadow: inset 0 0 0 26px rgba(255, 255, 255, 0.03);
-    animation-duration: 13s;
-  }
-}
-
-@keyframes home-float {
-  from { transform: translate(0, 0) scale(1); }
-  to { transform: translate(-18px, 14px) scale(1.06); }
 }
 
 .home-greeting {
@@ -1858,57 +1795,39 @@
 
   h1 {
     margin: 0;
-    font-size: 38px;
-    font-weight: 800;
-    line-height: 1.1;
-    letter-spacing: -0.03em;
-    color: #fff;
-    text-shadow: 0 2px 18px rgba(15, 10, 60, 0.35);
+    font-size: 26px;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+    color: var(--text-h);
   }
 }
 
-.home-date {
-  margin: 0 0 10px;
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  color: #c7d2fe;
-}
-
-.home-hero-sub {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  align-items: center;
-  margin: 14px 0 0;
-  font-size: 15px;
-  font-weight: 500;
-  color: #e0e7ff;
-}
-
-.home-role-chip {
-  padding: 4px 12px;
-  font-size: 12px;
+/* "HOME · COORDINATOR": the section label other pages show above their title, with the user's role. */
+.home-eyebrow {
+  margin: 0 0 6px;
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: #1e1b4b;
-  background: linear-gradient(90deg, #fde68a, #fbbf24);
-  border-radius: 999px;
-  box-shadow: 0 4px 12px -2px rgba(251, 191, 36, 0.5);
+  color: var(--sec);
 }
 
-/* The term: a frosted card with a ring (how far through the term) beside the term's name and week. */
+.home-role {
+  color: var(--home-muted);
+}
+
+.home-date {
+  margin: 6px 0 0;
+  font-size: 14px;
+  color: var(--home-muted);
+}
+
+/* The term: a ring (how far through the term) beside the term's name and teaching week. */
 .home-term {
   display: flex;
-  gap: 16px;
+  gap: 14px;
   align-items: center;
-  padding: 14px 22px 14px 14px;
-  background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  border-radius: 18px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15);
-  backdrop-filter: blur(8px);
 }
 
 .home-term-ring {
@@ -1916,8 +1835,8 @@
   display: grid;
   flex-shrink: 0;
   place-items: center;
-  width: 72px;
-  height: 72px;
+  width: 64px;
+  height: 64px;
 
   svg {
     position: absolute;
@@ -1930,17 +1849,16 @@
 
 .home-term-ring-track {
   fill: none;
-  stroke: rgba(255, 255, 255, 0.18);
+  stroke: var(--sec-tint, #eef2ff);
   stroke-width: 7;
 }
 
 .home-term-ring-fill {
   fill: none;
-  stroke: #fbbf24;
+  stroke: var(--sec, #4338ca);
   stroke-linecap: round;
   stroke-width: 7;
-  filter: drop-shadow(0 0 6px rgba(251, 191, 36, 0.6));
-  animation: home-ring 1.2s cubic-bezier(0.2, 0.7, 0.2, 1) 0.3s both;
+  animation: home-ring 1s cubic-bezier(0.2, 0.7, 0.2, 1) 0.2s both;
 }
 
 @keyframes home-ring {
@@ -1949,37 +1867,36 @@
 
 .home-term-ring-value {
   position: relative;
-  font-size: 16px;
-  font-weight: 800;
+  font-size: 14px;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
-  color: #fff;
+  color: var(--sec-strong, #3730a3);
 
   .nav-icon {
-    width: 26px;
-    height: 26px;
-    color: #fde68a;
+    width: 22px;
+    height: 22px;
+    color: var(--sec, #4338ca);
   }
 }
 
 .home-term-text {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
 }
 
 .home-term-label {
   font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
+  font-weight: 600;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: #c7d2fe;
+  color: var(--home-muted);
 }
 
 .home-term-phase {
-  font-size: 19px;
-  font-weight: 800;
-  letter-spacing: -0.01em;
-  color: #fff;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text-h);
 }
 
 /* Blocks rise into place one after another when Home opens. */
@@ -1995,21 +1912,8 @@
   }
 }
 
-/* The hero keeps its drifting sky; it rises once as well. */
-.home-hero.home-rise {
-  animation: home-rise 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both, home-sky 18s ease-in-out 0.55s infinite alternate;
-}
-
-/* The figures: equal tiles in a row, lifted onto the banner's lower edge (two per row on a phone). */
+/* The figures: equal tiles in a row (two per row on a phone), each with its section's colour band on top. */
 .home-stats {
-  position: relative;
-  z-index: 1;
-  padding: 0 20px;
-
-  .home-hero.has-stats + & {
-    margin-top: -88px;
-  }
-
   ul {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr));
@@ -2034,23 +1938,23 @@
   gap: 6px 10px;
   align-items: center;
   width: 100%;
-  min-height: 124px;
-  padding: 18px 20px;
+  min-height: 112px;
+  padding: 16px 18px;
   font: inherit;
   text-align: left;
-  background:
-    radial-gradient(circle at 100% 0%, var(--sec-tint, var(--accent-bg)), transparent 55%),
-    var(--bg);
+  background: var(--bg);
   border: 1px solid var(--home-border);
-  border-radius: 16px;
-  box-shadow: 0 10px 28px -10px rgba(30, 27, 75, 0.28), 0 2px 6px rgba(16, 24, 40, 0.05);
+  border-top: 3px solid var(--sec, var(--accent));
+  border-radius: 12px;
+  box-shadow: var(--home-shadow);
   cursor: pointer;
   transition: box-shadow 0.18s, transform 0.18s, border-color 0.18s;
 
   &:hover {
     border-color: var(--sec-soft, var(--accent-border));
-    box-shadow: 0 18px 36px -12px rgba(30, 27, 75, 0.35), 0 2px 6px rgba(16, 24, 40, 0.05);
-    transform: translateY(-3px);
+    border-top-color: var(--sec, var(--accent));
+    box-shadow: var(--home-shadow-hover);
+    transform: translateY(-2px);
   }
   &:focus-visible {
     outline: 2px solid var(--sec, var(--accent));
@@ -2063,16 +1967,15 @@
   grid-area: icon;
   align-items: center;
   justify-content: center;
-  width: 38px;
-  height: 38px;
-  color: #fff;
-  background: linear-gradient(135deg, var(--sec, var(--accent)), var(--sec-strong, var(--accent)));
-  border-radius: 11px;
-  box-shadow: 0 6px 14px -4px var(--sec, var(--accent));
+  width: 34px;
+  height: 34px;
+  color: var(--sec, var(--accent));
+  background: var(--sec-tint, var(--accent-bg));
+  border-radius: 9px;
 
   .nav-icon {
-    width: 19px;
-    height: 19px;
+    width: 18px;
+    height: 18px;
   }
 }
 
@@ -2086,9 +1989,9 @@
 
 .home-stat-value {
   grid-area: value;
-  margin-top: 6px;
-  font-size: 30px;
-  font-weight: 800;
+  margin-top: 4px;
+  font-size: 28px;
+  font-weight: 700;
   line-height: 1.15;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
@@ -2309,10 +2212,80 @@
   color: var(--home-muted);
 }
 
-.home-attention-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
-  gap: 12px;
+.home-class-badge {
+  flex-shrink: 0;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #fff;
+  background: var(--sec);
+  border-radius: 999px;
+
+  &.is-next {
+    color: var(--sec-strong);
+    background: var(--bg);
+    border: 1px solid var(--sec-soft);
+  }
+}
+
+/* An advising student's schedule before it is published: three steps, the current one highlighted. */
+.home-steps {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+  counter-reset: none;
+
+  li {
+    display: flex;
+    flex: 1;
+    gap: 8px;
+    align-items: center;
+    padding: 10px 12px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--home-muted);
+    background: #f6f7fa;
+    border: 1px solid var(--home-border);
+    border-radius: 10px;
+  }
+
+  li.is-current {
+    font-weight: 600;
+    color: var(--accent-strong, #3730a3);
+    background: var(--accent-bg, #eef2ff);
+    border-color: var(--accent-border, #c7d2fe);
+  }
+}
+
+.home-step-mark {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--home-muted);
+  background: var(--bg);
+  border: 1px solid var(--home-border);
+  border-radius: 50%;
+
+  .is-current & {
+    color: #fff;
+    background: var(--accent, #4338ca);
+    border-color: transparent;
+  }
+}
+
+/* Rows that open a page: waiting items, dates and recent pages all share this shape. */
+.home-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -2323,97 +2296,12 @@
   gap: 12px;
   align-items: center;
   width: 100%;
-  height: 100%;
-  min-height: 88px;
-  box-sizing: border-box;
-  padding: 12px 16px;
+  padding: 10px 12px;
   font: inherit;
   text-align: left;
   color: var(--home-muted);
-  background: #fffbeb;
-  border: 1px solid #fcd34d;
-  border-left-width: 4px;
-  border-radius: 10px;
-  cursor: pointer;
-
-  &:hover {
-    border-color: #f59e0b;
-  }
-  &:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
-  strong {
-    color: var(--text-h);
-  }
-  .home-shortcut-icon {
-    color: #b45309;
-    background: #fef3c7;
-  }
-}
-
-.home-attention-list > li { display: flex; min-width: 0; margin: 0; }
-
-.home-attention-text {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-  font-size: 14px;
-}
-
-/* "Start here": one column per menu section, so the cards sit where the same links sit in the sidebar. */
-.home-shortcuts-hint {
-  margin: 0 0 16px;
-  color: var(--home-muted);
-}
-
-/* Sections share row tracks (subgrid): each spans its label row plus one row per card (--rows), so cards side
-   by side line up and are the same height. Browsers without subgrid just stack each section's cards. */
-.home-shortcut-groups {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 12px 20px;
-  align-items: stretch;
-}
-
-.home-shortcut-group {
-  display: grid;
-  grid-row: span var(--rows);
-  grid-template-rows: subgrid;
-  gap: 12px;
-}
-
-.home-group-label {
-  align-self: end;
-  margin: 0;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--home-muted);
-}
-
-.home-shortcut-list {
-  display: contents;
-
-  li {
-    display: flex;
-    list-style: none;
-  }
-}
-
-.home-shortcut {
-  display: flex;
-  align-items: flex-start;
-  gap: 14px;
-  width: 100%;
-  padding: 16px 18px;
-  font: inherit;
-  color: var(--home-muted);
-  text-align: left;
-  background: var(--bg);
-  border: 1px solid var(--home-border);
+  background: none;
+  border: 1px solid transparent;
   border-radius: 12px;
   cursor: pointer;
   transition: background-color 0.15s, border-color 0.15s, box-shadow 0.15s, transform 0.15s;
@@ -2523,9 +2411,6 @@
   }
   .home-skeleton,
   .home-rise,
-  .home-hero,
-  .home-hero.home-rise,
-  .home-hero-art span,
   .home-term-ring-fill {
     animation: none;
   }
@@ -2545,36 +2430,17 @@
   }
 
   .home-hero {
-    gap: 18px;
-    padding: 26px 20px;
-    border-radius: 18px;
-
-    &.has-stats {
-      padding-bottom: 72px;
-    }
+    gap: 16px;
+    padding: 30px 18px 18px;
   }
 
   .home-greeting h1 {
-    font-size: 27px;
-  }
-
-  .home-hero-sub {
-    font-size: 14px;
-  }
-
-  .home-term {
-    flex: 1;
-    min-width: 0;
-    padding: 10px 16px 10px 10px;
+    font-size: 22px;
   }
 
   .home-term-ring {
-    width: 58px;
-    height: 58px;
-  }
-
-  .home-term-ring-value {
-    font-size: 14px;
+    width: 54px;
+    height: 54px;
   }
 
   .home-term-phase {
@@ -2582,12 +2448,6 @@
   }
 
   .home-stats {
-    padding: 0 10px;
-
-    .home-hero.has-stats + & {
-      margin-top: -64px;
-    }
-
     ul {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 10px;
@@ -2600,7 +2460,7 @@
   }
 
   .home-stat-value {
-    font-size: 21px;
+    font-size: 22px;
   }
 
   .home-panel {

@@ -115,7 +115,7 @@ Run `npm run seed:payments` from `server/` (after `npm run seed` and `npm run se
 | Hossam Wael / 60-8707 | Deferred, installment unpaid | Req 102: cancel the deferred charge live |
 | Rana Mostafa / 60-8708 | Deferred, then cancelled by the Coordinator | Req 98-100: a Cancelled record |
 
-Students sign in with their lower-case dotted names (for example `omar.fathy@student.guc.edu.eg`) and the seed password. The Coordinator (`tarek.zaki@guc.edu.eg`) and the Administrator (`mona.ibrahim@guc.edu.eg`) see every record on Extra-hours payments, where searching `60-87` lists just these cases (Req 98-101) and Export CSV downloads the filtered list (Req 127). A live retry opens a new Stripe sandbox checkout only when the server has `STRIPE_TEST_SECRET_KEY`; without it the retry closes the old attempt and says the new checkout could not be opened.
+Students sign in with their lower-case dotted names (for example `omar.fathy@student.guc.edu.eg`) and the seed password. The Coordinator (`tarek.zaki@guc.edu.eg`) and the Administrator (`mona.ibrahim@guc.edu.eg`) see every record on Financial records (under Extra hours & payments), where searching `60-87` lists just these cases (Req 98-101) and Export CSV downloads the filtered list (Req 127). A live retry opens a new Stripe sandbox checkout only when the server has `STRIPE_TEST_SECRET_KEY`; without it the retry closes the old attempt and says the new checkout could not be opened.
 
 ---
 ## Project Structure

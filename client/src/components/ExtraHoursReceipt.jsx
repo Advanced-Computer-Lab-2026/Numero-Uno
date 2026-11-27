@@ -3,13 +3,14 @@ import { getExtraHoursReceipt, downloadExtraHoursReceiptPdf } from '../api/extra
 import Alert from './ui/Alert'
 import Badge from './ui/Badge'
 import Button from './ui/Button'
+import { formatDate } from '../utils/formatDate'
 
 // Req 94: the Advising Student's paid receipt or deferred-payment confirmation for one extra-hours
 // request, with a PDF download. A deferral has its own title, status and "not a payment receipt"
 // notice. It never shows a payment method or transaction reference, so it cannot read as a paid receipt.
 
 const money = (n) => `EGP ${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2 })}`
-const day = (value) => (value ? new Date(value).toLocaleDateString(undefined, { dateStyle: 'medium' }) : '—')
+const day = (value) => formatDate(value) || '—'
 const STATUS_TONE = { Paid: 'success', Outstanding: 'warning', Refunded: 'neutral', Cancelled: 'neutral' }
 const STATUS_LABEL = { Outstanding: 'Outstanding · not paid' }
 

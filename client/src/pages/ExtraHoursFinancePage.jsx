@@ -8,7 +8,7 @@ import Card from '../components/ui/Card'
 import FormField from '../components/ui/FormField'
 import SelectField from '../components/ui/SelectField'
 import './ExtraHoursPage.css'
-import { formatDateTime } from '../utils/formatDate'
+import { formatDate, formatDateTime } from '../utils/formatDate'
 
 // Req 98-102 (Coordinator and Administrator): extra-hours financial records.
 //   Req 98  the list: student, request, amount, settlement option, reference, date and status
@@ -18,7 +18,7 @@ import { formatDateTime } from '../utils/formatDate'
 //   Req 102 refund a paid charge to the wallet, or cancel an unpaid deferred charge, with a reason
 
 const money = (n) => `EGP ${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2 })}`
-const day = (value) => (value ? new Date(value).toLocaleDateString(undefined, { dateStyle: 'medium' }) : '—')
+const day = (value) => formatDate(value) || '—'
 const when = (value) => formatDateTime(value)
 const STATUS_TONE = { Paid: 'success', Outstanding: 'warning', Refunded: 'neutral', Cancelled: 'neutral' }
 const NO_FILTERS = { search: '', settlementOption: '', status: '', from: '', to: '' }
@@ -107,7 +107,7 @@ export default function ExtraHoursFinancePage({ token, onSessionExpired }) {
   }
 
   return <main className="page page-top extra-hours-page"><Card wide className="extra-hours-card">
-    <h1>Extra-hours financial records</h1>
+    <h1>Financial records</h1>
 
     {selectedId ? <RecordDetails detail={detail} notice={notice} reason={reason} setReason={setReason}
       onBack={back} onRetry={() => { setDetail({ status: 'loading' }); setDetailVersion((n) => n + 1) }} onReverse={reverse} />
@@ -171,7 +171,7 @@ export default function ExtraHoursFinancePage({ token, onSessionExpired }) {
 function RecordDetails({ detail, notice, reason, setReason, onBack, onRetry, onReverse }) {
   const r = detail.record
   return <>
-    <Button variant="link" data-back-label="Extra-hours payments" data-current-label="Payment details" onClick={onBack}>Back to results</Button>
+    <Button variant="link" data-back-label="Financial records" data-current-label="Record details" onClick={onBack}>Back to results</Button>
     {notice && <Alert tone="success">{notice}</Alert>}
     {detail.status === 'loading' && <p role="status">Loading the financial record...</p>}
     {detail.status === 'error' && <><Alert tone="error">{detail.message}</Alert><Button onClick={onRetry}>Try again</Button></>}

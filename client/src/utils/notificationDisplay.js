@@ -1,9 +1,6 @@
+import { formatDateTime } from './formatDate'
 // How the notifications page words a notification's timestamp.
-export const formatNotificationTime = (isoString) => {
-  const date = new Date(isoString)
-  if (Number.isNaN(date.getTime())) return ''
-  return date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-}
+export const formatNotificationTime = (isoString) => formatDateTime(isoString)
 
 // Req 117, 119, 120 & 121: the pages a notification can open. The server stores the page's key in `link`. Each entry has the
 // label of that page's sidebar link and the roles whose sidebar has it. App renders nothing for a page the role
@@ -21,7 +18,7 @@ const LINKED_PAGES = {
   'graduation-plans': { label: 'Graduation plans', roles: ['advisor', 'coordinator'] },
   'exit-exam-requests': { label: 'Exit-exam requests', roles: ['coordinator'] },
   'mandatory-course-removals': { label: 'Mandatory-course removals', roles: ['coordinator'] },
-  'extra-hours-finance': { label: 'Extra-hours payments', roles: ['coordinator', 'administrator'] },
+  'extra-hours-finance': { label: 'Financial records', roles: ['coordinator', 'administrator'] },
 }
 
 // { page, label } for a notification's link when the signed-in role can open it, otherwise null (no link, an
