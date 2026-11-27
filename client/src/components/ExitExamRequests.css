@@ -1,0 +1,69 @@
+/* Req 108: the exit-exam section in an advising student's details. Theme tokens only. */
+.exit-exam-heading { display: flex; align-items: center; gap: 10px; margin: 28px 0 12px; }
+.exit-exam-heading .section-heading { margin: 0; }
+
+.exit-exam-form { max-width: 720px; }
+
+/* The course, kept together in one card */
+.exit-exam-course {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--sec, var(--accent));
+  border-radius: 0 var(--radius, 12px) var(--radius, 12px) 0;
+  background: var(--page-bg, #f3f5f9);
+}
+.exit-exam-course-main { display: grid; gap: 2px; min-width: 0; }
+.exit-exam-course-label { color: var(--text); font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.exit-exam-course-code { color: var(--text-h); font-size: 18px; line-height: 1.3; }
+.exit-exam-course-name { color: var(--text-h); font-size: 14px; overflow-wrap: anywhere; }
+.exit-exam-course-hours {
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text-h);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* The reason */
+.exit-exam-form .exit-exam-field { margin-top: 0; }
+.exit-exam-field label { font-weight: 600; }
+.exit-exam-question { margin: 2px 0 8px; color: var(--text); font-size: 14px; }
+.exit-exam-field textarea { resize: vertical; min-height: 96px; }
+.exit-exam-count { margin: 6px 0 0; color: var(--text); font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 540px) {
+  .exit-exam-course { flex-direction: column; align-items: flex-start; }
+}
+
+/* Requests made so far: one card each, newest first */
+.exit-exam-requests { margin-top: 20px; max-width: 720px; }
+.exit-exam-requests-title { margin: 0 0 10px; color: var(--text-h); font-size: 15px; font-weight: 700; }
+.exit-exam-request-list { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.exit-exam-request {
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--border);
+  border-radius: 0 var(--radius, 12px) var(--radius, 12px) 0;
+  background: var(--bg);
+}
+.exit-exam-request.is-pending { border-left-color: var(--warning); }
+.exit-exam-request.is-approved { border-left-color: var(--success); }
+.exit-exam-request.is-rejected { border-left-color: #dc2626; }
+.exit-exam-request-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.exit-exam-request-course { display: grid; gap: 2px; min-width: 0; }
+.exit-exam-request-course strong { color: var(--text-h); font-size: 16px; }
+.exit-exam-request-course span { color: var(--text-h); font-size: 14px; overflow-wrap: anywhere; }
+.exit-exam-request-meta { margin: 6px 0 0; color: var(--text); font-size: 13px; }
+.exit-exam-request-body { display: grid; gap: 10px; margin: 12px 0 0; padding-top: 12px; border-top: 1px solid var(--border); }
+.exit-exam-request-body dt { color: var(--text); font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.exit-exam-request-body dd { margin: 2px 0 0; color: var(--text-h); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.exit-exam-request-by { display: block; margin-top: 2px; color: var(--text); font-size: 13px; }
+.exit-exam-request-waiting { color: var(--text) !important; font-style: italic; }

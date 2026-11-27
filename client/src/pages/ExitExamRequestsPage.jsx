@@ -6,6 +6,9 @@ import Button from '../components/ui/Button'
 import EmptyState from '../components/ui/EmptyState'
 import Card from '../components/ui/Card'
 import SelectField from '../components/ui/SelectField'
+import Modal from '../components/ui/Modal'
+import '../components/ExitExamRequests.css'
+import './ExitExamRequestsPage.css'
 import { EXIT_EXAM_STATUS, exitExamStatus } from '../utils/exitExamStatus'
 import { formatDateTime } from '../utils/formatDate'
 
@@ -15,6 +18,9 @@ const STATUS_OPTIONS = Object.entries(EXIT_EXAM_STATUS).map(([value, { label }])
 const formatTime = (value) => (value ? formatDateTime(value) : '—')
 const studentText = (student) => `${student.fullName ?? '—'} (${student.studentId ?? 'no ID'})`
 const courseText = (course) => (course ? `${course.code} – ${course.name}` : '—')
+// "Salma Wael" -> "SW", for the review popup's avatar.
+const initials = (name = '') =>
+  String(name).split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0].toUpperCase()).join('')
 
 // Req 109: a Coordinator sees every exit-exam request (pending ones first) and approves or rejects a pending one
 // with a response note. Approval lets the course be covered by an exit exam in the student's graduation plan;
@@ -28,7 +34,6 @@ function ExitExamRequestsPage({ token, onSessionExpired }) {
   const [submit, setSubmit] = useState({ status: 'idle' })
   const [done, setDone] = useState(null)
   const headingRef = useRef(null)
-  const reviewRef = useRef(null)
   const messageRef = useRef(null)
 
   useEffect(() => {
@@ -52,10 +57,6 @@ function ExitExamRequestsPage({ token, onSessionExpired }) {
   }, [token, status, attempt, onSessionExpired])
 
   useEffect(() => {
-    if (selected) reviewRef.current?.focus()
-  }, [selected])
-
-  useEffect(() => {
     if (done || submit.status === 'error') messageRef.current?.focus()
   }, [done, submit.status])
 
@@ -77,9 +78,9 @@ function ExitExamRequestsPage({ token, onSessionExpired }) {
     setDone(null)
   }
 
+  // The popup puts focus back on the Review button that opened it.
   const close = () => {
     setSelected(null)
-    headingRef.current?.focus()
   }
 
   const send = async (decision) => {
@@ -193,7 +194,8 @@ function ExitExamRequestsPage({ token, onSessionExpired }) {
                           </>
                         ) : (
                           <Button
-                            variant="link"
+                            variant="secondary"
+                            size="sm"
                             onClick={() => open(request)}
                             aria-label={`Review the exit-exam request for ${request.student.fullName}`}
                           >
@@ -211,66 +213,80 @@ function ExitExamRequestsPage({ token, onSessionExpired }) {
       </Card>
 
       {selected && (
-        <Card wide>
-          <h2 ref={reviewRef} tabIndex={-1}>
-            Review exit-exam request
-          </h2>
-
-          <dl className="advising-details">
-            {[
-              ['Student', studentText(selected.student)],
-              ['Course', courseText(selected.course)],
-              ['Credit hours', selected.course?.creditHours],
-              ['Requested by', selected.requestedBy ? `${selected.requestedBy.fullName} (${selected.requestedBy.email})` : null],
-              ['Requested', formatTime(selected.createdAt)],
-              ["Advisor's reason", selected.reason],
-            ].map(([label, value]) => (
-              <div key={label}>
-                <dt>{label}</dt>
-                <dd>{value ?? '—'}</dd>
+        <Modal
+          eyebrow="Review exit-exam request"
+          title={selected.student?.fullName ?? 'Student'}
+          avatar={initials(selected.student?.fullName)}
+          subtitle={selected.student?.studentId ? <span>{selected.student.studentId}</span> : null}
+          aside={<Badge tone={exitExamStatus(selected.status).tone}>{exitExamStatus(selected.status).label}</Badge>}
+          closeLabel="Close review"
+          onClose={() => {
+            if (submit.status !== 'saving') close()
+          }}
+        >
+          <div className="exit-review">
+            <div className="exit-exam-course">
+              <div className="exit-exam-course-main">
+                <span className="exit-exam-course-label">Course for the exit exam</span>
+                <strong className="exit-exam-course-code">{selected.course?.code ?? '—'}</strong>
+                <span className="exit-exam-course-name">{selected.course?.name}</span>
               </div>
-            ))}
-          </dl>
-
-          <form className="form" onSubmit={(event) => event.preventDefault()} noValidate>
-            <div className="field">
-              <label htmlFor="exit-exam-note">Response note</label>
-              <textarea
-                id="exit-exam-note"
-                className="input"
-                rows={3}
-                maxLength={NOTE_MAX}
-                value={note}
-                aria-describedby="exit-exam-note-hint"
-                aria-invalid={submit.status === 'error'}
-                onChange={(event) => setNote(event.target.value)}
-              />
-              <p className="field-hint" id="exit-exam-note-hint">
-                Shown to the Advisor and the student. Approval lets the course be covered by an exit exam in the
-                graduation plan; after a rejection the Advisor must place it in a valid term. {note.length}/{NOTE_MAX}{' '}
-                characters
-              </p>
+              {selected.course?.creditHours != null && (
+                <span className="exit-exam-course-hours">{selected.course.creditHours} credit hours</span>
+              )}
             </div>
 
-            {submit.status === 'error' && (
-              <Alert tone="error" ref={messageRef}>
-                {submit.message}
-              </Alert>
-            )}
+            <p className="exit-review-meta">
+              Requested {formatTime(selected.createdAt)} by {selected.requestedBy?.fullName ?? '—'}
+              {selected.requestedBy?.email && <span> · {selected.requestedBy.email}</span>}
+            </p>
 
-            <div className="form-actions">
-              <Button onClick={() => send('approve')} disabled={submit.status === 'saving'}>
-                {submit.status === 'saving' && submit.decision === 'approve' ? 'Approving…' : 'Approve'}
-              </Button>
-              <Button variant="secondary" onClick={() => send('reject')} disabled={submit.status === 'saving'}>
-                {submit.status === 'saving' && submit.decision === 'reject' ? 'Rejecting…' : 'Reject'}
-              </Button>
-              <Button variant="link" onClick={close} disabled={submit.status === 'saving'}>
-                Cancel
-              </Button>
-            </div>
-          </form>
-        </Card>
+            <figure className="exit-review-reason">
+              <figcaption>Advisor&apos;s reason</figcaption>
+              <blockquote>{selected.reason}</blockquote>
+            </figure>
+
+            <form className="form exit-review-form" onSubmit={(event) => event.preventDefault()} noValidate>
+              <div className="field exit-exam-field">
+                <label htmlFor="exit-exam-note">Response note</label>
+                <p className="exit-exam-question" id="exit-exam-note-hint">
+                  The Advisor and the student will see this note.
+                </p>
+                <textarea
+                  id="exit-exam-note"
+                  className="input"
+                  rows={3}
+                  maxLength={NOTE_MAX}
+                  value={note}
+                  aria-describedby="exit-exam-note-hint exit-exam-note-count"
+                  aria-invalid={submit.status === 'error'}
+                  onChange={(event) => setNote(event.target.value)}
+                />
+                <p className="exit-exam-count" id="exit-exam-note-count">
+                  {note.length} / {NOTE_MAX}
+                </p>
+              </div>
+
+              {submit.status === 'error' && (
+                <Alert tone="error" ref={messageRef}>
+                  {submit.message}
+                </Alert>
+              )}
+
+              <div className="exit-review-actions">
+                <Button variant="link" onClick={close} disabled={submit.status === 'saving'}>
+                  Cancel
+                </Button>
+                <Button variant="destructive" onClick={() => send('reject')} disabled={submit.status === 'saving'}>
+                  {submit.status === 'saving' && submit.decision === 'reject' ? 'Rejecting…' : 'Reject'}
+                </Button>
+                <Button onClick={() => send('approve')} disabled={submit.status === 'saving'}>
+                  {submit.status === 'saving' && submit.decision === 'approve' ? 'Approving…' : 'Approve'}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </Modal>
       )}
     </main>
   )

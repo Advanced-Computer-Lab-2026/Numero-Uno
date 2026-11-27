@@ -1,0 +1,42 @@
+/* Req 109: the Coordinator's review popup. Course card and field styles come from components/ExitExamRequests.css. */
+.exit-review { display: grid; gap: 16px; }
+
+.exit-review-meta { margin: -4px 0 0; color: var(--text); font-size: 13px; }
+
+.exit-review-reason { margin: 0; }
+.exit-review-reason figcaption {
+  margin-bottom: 6px;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+.exit-review-reason blockquote {
+  margin: 0;
+  padding: 10px 14px;
+  border-left: 3px solid var(--border);
+  border-radius: 0 var(--radius-sm, 8px) var(--radius-sm, 8px) 0;
+  background: var(--page-bg, #f3f5f9);
+  color: var(--text-h);
+  font-size: 15px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.exit-review-form { gap: 16px; }
+
+.exit-review-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.exit-review-actions .button-link { margin-right: auto; }
+
+@media (max-width: 540px) {
+  .exit-review-actions .button:not(.button-link) { flex: 1 1 auto; }
+}
