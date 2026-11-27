@@ -1,5 +1,10 @@
+
 import { useEffect, useState } from 'react'
-import { getAcademicHistory, getMandatoryCourses, getTranscriptStudents } from '../api/advisingStudentApi'
+import {
+  getAcademicHistory,
+  getMandatoryCourses,
+  getTranscriptStudents,
+} from '../api/advisingStudentApi'
 import { createMandatoryCourseRemovalRequest } from '../api/mandatoryCourseRemovalApi'
 import { initials } from '../utils/initials'
 import AcademicHistory from '../components/AcademicHistory'
@@ -12,20 +17,36 @@ import SelectField from '../components/ui/SelectField'
 import { SearchField } from '../components/SearchControls'
 import './AcademicRecordsPage.css'
 
-const show = (value) => (value === null || value === undefined || value === '' ? '—' : value)
+const show = (value) =>
+  value === null || value === undefined || value === '' ? '—' : value
 
-const formatTerm = (term) => (term ? `${term.season} ${term.academicYear}` : '—')
+const formatTerm = (term) =>
+  term ? `${term.season} ${term.academicYear}` : '—'
 
-const capitalize = (text) => (text ? text.charAt(0).toUpperCase() + text.slice(1) : '—')
+const capitalize = (text) =>
+  text ? text.charAt(0).toUpperCase() + text.slice(1) : '—'
 
-const SESSION_LABELS = { regular: 'Regular', 'first-makeup': 'First makeup', 'second-makeup': 'Second makeup' }
+const SESSION_LABELS = {
+  regular: 'Regular',
+  'first-makeup': 'First makeup',
+  'second-makeup': 'Second makeup',
+}
 
 const prerequisiteCodes = (course) =>
-  course.prerequisites?.length ? course.prerequisites.map((item) => item.code).join(', ') : 'None'
+  course.prerequisites?.length
+    ? course.prerequisites.map((item) => item.code).join(', ')
+    : 'None'
 
 // Req 61: failed and unattended courses the student must take again.
 function MandatoryCandidates({ courses }) {
-  if (!courses.length) return <p>No courses currently require mandatory inclusion. Approved removals are taken into account.</p>
+  if (!courses.length) {
+    return (
+      <p>
+        No courses currently require mandatory inclusion. Approved removals
+        are taken into account.
+      </p>
+    )
+  }
 
   return (
     <div className="account-table-wrap">
@@ -42,6 +63,7 @@ function MandatoryCandidates({ courses }) {
             <th>Offering seasons</th>
           </tr>
         </thead>
+
         <tbody>
           {courses.map((course) => (
             <tr key={course.id}>
@@ -50,18 +72,26 @@ function MandatoryCandidates({ courses }) {
               <td>{show(course.creditHours)}</td>
               <td>{show(course.semester)}</td>
               <td>
-                <span className={`status-badge status-${course.reason}`}>{capitalize(course.reason)}</span>
+                <span className={`status-badge status-${course.reason}`}>
+                  {capitalize(course.reason)}
+                </span>
               </td>
               <td>
                 {formatTerm(course.lastResult.term)}
                 <br />
                 <small>
                   {SESSION_LABELS[course.lastResult.examSession]}
-                  {course.lastResult.grade ? ` · ${course.lastResult.grade}` : ''}
+                  {course.lastResult.grade
+                    ? ` · ${course.lastResult.grade}`
+                    : ''}
                 </small>
               </td>
               <td>{prerequisiteCodes(course)}</td>
-              <td>{course.seasons?.length ? course.seasons.join(', ') : '—'}</td>
+              <td>
+                {course.seasons?.length
+                  ? course.seasons.join(', ')
+                  : '—'}
+              </td>
             </tr>
           ))}
         </tbody>
@@ -70,9 +100,7 @@ function MandatoryCandidates({ courses }) {
   )
 }
 
-// Req 54, 58 and 61: an advising student's academic history, plus (for Advisors and Coordinators) the failed
-// and unattended courses that are mandatory-course candidates and the student's scheduling preferences. Advising Students see only their own.
-// The standing chip's colour: probation red, a warning amber, good standing green.
+// Req 54, 58 and 61: academic records and mandatory-course candidates.
 const standingTone = (standing) => {
   if (/probation/i.test(standing)) return 'bad'
   if (/warning/i.test(standing)) return 'warn'
@@ -85,36 +113,65 @@ function AcademicRecordsPage({ user, token, onSessionExpired }) {
   const isStaff = ['advisor', 'coordinator'].includes(user?.role)
 
   const [search, setSearch] = useState('')
-  const [submittedSearch, setSubmittedSearch] = useState({ query: '', attempt: 0 })
+  const [submittedSearch, setSubmittedSearch] = useState({
+    query: '',
+    attempt: 0,
+  })
+
   const [students, setStudents] = useState([])
   const [studentsLoading, setStudentsLoading] = useState(false)
   const [searchError, setSearchError] = useState('')
-  const [selectedId, setSelectedId] = useState(isAdvisingStudent ? user.id : '')
-  // { status: 'loading' } | { status: 'loaded', student, candidates } | { status: 'error', message }
+  const [selectedId, setSelectedId] = useState(
+    isAdvisingStudent ? user.id : ''
+  )
+
   const [record, setRecord] = useState(null)
+
+  // Req64 removal-request form state.
   const [removalCourse, setRemovalCourse] = useState(null)
   const [removalReason, setRemovalReason] = useState('')
+  const [removalGround, setRemovalGround] = useState('')
+  const [relatedRemovalCourse, setRelatedRemovalCourse] = useState('')
   const [removalNotice, setRemovalNotice] = useState('')
+  const [removalSubmitting, setRemovalSubmitting] = useState(false)
+
+  // Reset the removal form whenever the selected student changes.
+  const resetRemovalForm = () => {
+    setRemovalCourse(null)
+    setRemovalReason('')
+    setRemovalGround('')
+    setRelatedRemovalCourse('')
+    setRemovalNotice('')
+    setRemovalSubmitting(false)
+  }
 
   // Advisors and Coordinators choose the student.
   useEffect(() => {
     if (!isStaff || submittedSearch.attempt === 0) return
+
     let cancelled = false
 
     getTranscriptStudents(token, submittedSearch.query)
       .then((data) => {
         if (cancelled) return
+
         const matches = data.students ?? []
         setStudents(matches)
+
         if (matches.length === 1) {
           setSelectedId(matches[0].id)
           setRecord({ status: 'loading' })
+          resetRemovalForm()
         }
       })
       .catch((err) => {
         if (cancelled) return
-        if (err.status === 401) onSessionExpired?.(err.message)
-        else setSearchError(err.message)
+
+        if (err.status === 401) {
+          onSessionExpired?.(err.message)
+        } else {
+          setSearchError(err.message)
+        }
       })
       .finally(() => {
         if (!cancelled) setStudentsLoading(false)
@@ -125,22 +182,38 @@ function AcademicRecordsPage({ user, token, onSessionExpired }) {
     }
   }, [token, isStaff, submittedSearch, onSessionExpired])
 
-  // Load the selected student's history and, for staff, their mandatory-course candidates.
+  // Load the selected student's history and mandatory-course candidates.
   useEffect(() => {
     if (!selectedId) return
+
     let cancelled = false
 
     Promise.all([
       getAcademicHistory(token, selectedId),
-      isStaff ? getMandatoryCourses(token, selectedId) : Promise.resolve({ courses: [] }),
+      isStaff
+        ? getMandatoryCourses(token, selectedId)
+        : Promise.resolve({ courses: [] }),
     ])
       .then(([history, mandatory]) => {
-        if (!cancelled) setRecord({ status: 'loaded', student: history.student, candidates: mandatory.courses })
+        if (!cancelled) {
+          setRecord({
+            status: 'loaded',
+            student: history.student,
+            candidates: mandatory.courses,
+          })
+        }
       })
       .catch((err) => {
         if (cancelled) return
-        if (err.status === 401) onSessionExpired?.(err.message)
-        else setRecord({ status: 'error', message: err.message })
+
+        if (err.status === 401) {
+          onSessionExpired?.(err.message)
+        } else {
+          setRecord({
+            status: 'error',
+            message: err.message,
+          })
+        }
       })
 
     return () => {
@@ -150,31 +223,91 @@ function AcademicRecordsPage({ user, token, onSessionExpired }) {
 
   const selectStudent = (id) => {
     if (id === selectedId) return
+
     setSelectedId(id)
     setRecord(id ? { status: 'loading' } : null)
-    setRemovalCourse(null); setRemovalReason(''); setRemovalNotice('')
+    resetRemovalForm()
   }
 
   const submitSearch = (event) => {
     event.preventDefault()
+
     setStudentsLoading(true)
-    setStudents([]); setSearchError(''); setSelectedId(''); setRecord(null)
-    setRemovalCourse(null); setRemovalReason(''); setRemovalNotice('')
-    // A repeated query is still a new search. Reusing the string alone leaves loading true without rerunning the effect.
-    setSubmittedSearch((previous) => ({ query: search.trim(), attempt: previous.attempt + 1 }))
+    setStudents([])
+    setSearchError('')
+    setSelectedId('')
+    setRecord(null)
+    resetRemovalForm()
+
+    // A repeated query is still a new search.
+    setSubmittedSearch((previous) => ({
+      query: search.trim(),
+      attempt: previous.attempt + 1,
+    }))
   }
 
   const student = record?.status === 'loaded' ? record.student : null
-  const canRequestRemoval = user?.role === 'advisor' && student?.advisor?.id === user.id
+
+  const canRequestRemoval =
+    user?.role === 'advisor' &&
+    student?.advisor?.id === user.id
+
+  // Req64: submit a mandatory-course removal request.
   const submitRemoval = async (event) => {
     event.preventDefault()
+
+    if (!student || !removalCourse || !removalGround) {
+      setRemovalNotice('Please complete all required fields.')
+      return
+    }
+
+    if (!removalReason.trim()) {
+      setRemovalNotice('Please provide an explanation.')
+      return
+    }
+
+    if (
+      removalGround === 'deferral_pairs' &&
+      (!relatedRemovalCourse ||
+        relatedRemovalCourse === removalCourse)
+    ) {
+      setRemovalNotice(
+        'Please select another mandatory course involved in the restricted pair.'
+      )
+      return
+    }
+
+    setRemovalSubmitting(true)
+    setRemovalNotice('')
+
     try {
-      await createMandatoryCourseRemovalRequest(token, { studentId: student.id, courseId: removalCourse, reason: removalReason })
-      setRemovalNotice('Mandatory-course removal request submitted to the Coordinator.')
-      setRemovalCourse(null); setRemovalReason('')
+      await createMandatoryCourseRemovalRequest(token, {
+        studentId: student.id,
+        courseId: removalCourse,
+        reason: removalReason.trim(),
+        grounds: removalGround,
+        relatedCourseId:
+          removalGround === 'deferral_pairs'
+            ? relatedRemovalCourse
+            : undefined,
+      })
+
+      setRemovalNotice(
+        'Mandatory-course removal request submitted to the Coordinator.'
+      )
+
+      setRemovalCourse(null)
+      setRemovalReason('')
+      setRemovalGround('')
+      setRelatedRemovalCourse('')
     } catch (err) {
-      if (err.status === 401) onSessionExpired?.(err.message)
-      else setRemovalNotice(err.message)
+      if (err.status === 401) {
+        onSessionExpired?.(err.message)
+      } else {
+        setRemovalNotice(err.message || 'Could not submit the request.')
+      }
+    } finally {
+      setRemovalSubmitting(false)
     }
   }
 
@@ -185,7 +318,11 @@ function AcademicRecordsPage({ user, token, onSessionExpired }) {
 
         {isStaff && (
           <div className="records-student-lookup">
-            <form className="search-toolbar" role="search" onSubmit={submitSearch}>
+            <form
+              className="search-toolbar"
+              role="search"
+              onSubmit={submitSearch}
+            >
               <SearchField
                 id="records-search"
                 label="Search advising students"
@@ -194,28 +331,93 @@ function AcademicRecordsPage({ user, token, onSessionExpired }) {
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
               />
-              <Button type="submit" loading={studentsLoading} loadingText="Searching…">Search</Button>
+
+              <Button
+                type="submit"
+                loading={studentsLoading}
+                loadingText="Searching…"
+              >
+                Search
+              </Button>
             </form>
-            {searchError && <Alert tone="error">{searchError}</Alert>}
-            {submittedSearch.attempt > 0 && !searchError && <p className="records-search-status" role="status">
-              {studentsLoading ? 'Searching for matching students…' : students.length === 0
-                ? `No advising students found${submittedSearch.query ? ` for “${submittedSearch.query}”` : ''}. Check the ID, name or email and search again.`
-                : `${students.length} student${students.length === 1 ? '' : 's'} found${submittedSearch.query ? ` for “${submittedSearch.query}”` : ''}. ${students.length === 1 ? `Showing academic records for ${students[0].fullName}.` : students.length > 20 ? 'Showing the first 20. Refine your search or choose a student.' : 'Choose a student below to view their records.'}`}
-            </p>}
-            {!studentsLoading && !searchError && students.length > 0 && <ul className="records-search-results" aria-label="Matching advising students">
-              {students.slice(0, 20).map((item) => <li key={item.id}>
-                <Button variant="secondary" aria-label={`View academic records for ${item.fullName} (${item.studentId || 'No student ID'})`} aria-pressed={selectedId === item.id} onClick={() => selectStudent(item.id)}>
-                  <span className="records-result-avatar" aria-hidden="true">{initials(item.fullName)}</span>
-                  <span className="records-result-identity"><strong>{item.fullName}</strong><span>{[item.studentId, item.email].filter(Boolean).join(' · ')}</span></span>
-                  <span className="records-result-action">{selectedId === item.id ? 'Selected ✓' : 'View records →'}</span>
-                </Button>
-              </li>)}
-            </ul>}
+
+            {searchError && (
+              <Alert tone="error">{searchError}</Alert>
+            )}
+
+            {submittedSearch.attempt > 0 && !searchError && (
+              <p className="records-search-status" role="status">
+                {studentsLoading
+                  ? 'Searching for matching students…'
+                  : students.length === 0
+                    ? `No advising students found${
+                        submittedSearch.query
+                          ? ` for “${submittedSearch.query}”`
+                          : ''
+                      }. Check the ID, name or email and search again.`
+                    : `${students.length} student${
+                        students.length === 1 ? '' : 's'
+                      } found${
+                        submittedSearch.query
+                          ? ` for “${submittedSearch.query}”`
+                          : ''
+                      }. ${
+                        students.length === 1
+                          ? `Showing academic records for ${students[0].fullName}.`
+                          : students.length > 20
+                            ? 'Showing the first 20. Refine your search or choose a student.'
+                            : 'Choose a student below to view their records.'
+                      }`}
+              </p>
+            )}
+
+            {!studentsLoading &&
+              !searchError &&
+              students.length > 0 && (
+                <ul
+                  className="records-search-results"
+                  aria-label="Matching advising students"
+                >
+                  {students.slice(0, 20).map((item) => (
+                    <li key={item.id}>
+                      <Button
+                        variant="secondary"
+                        aria-label={`View academic records for ${item.fullName} (${item.studentId || 'No student ID'})`}
+                        aria-pressed={selectedId === item.id}
+                        onClick={() => selectStudent(item.id)}
+                      >
+                        <span
+                          className="records-result-avatar"
+                          aria-hidden="true"
+                        >
+                          {initials(item.fullName)}
+                        </span>
+
+                        <span className="records-result-identity">
+                          <strong>{item.fullName}</strong>
+                          <span>
+                            {[item.studentId, item.email]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </span>
+                        </span>
+
+                        <span className="records-result-action">
+                          {selectedId === item.id
+                            ? 'Selected ✓'
+                            : 'View records →'}
+                        </span>
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
           </div>
         )}
       </Card>
 
-      {(record?.status === 'loading' || (isAdvisingStudent && !record)) && (
+      {(record?.status === 'loading' ||
+        (isAdvisingStudent && !record)) && (
         <Card wide className="card-records">
           <p>Loading academic records…</p>
         </Card>
@@ -230,19 +432,30 @@ function AcademicRecordsPage({ user, token, onSessionExpired }) {
       {student && (
         <Card wide className="card-records">
           <header className="records-profile">
-            <span className="records-avatar" aria-hidden="true">{initials(student.fullName)}</span>
+            <span className="records-avatar" aria-hidden="true">
+              {initials(student.fullName)}
+            </span>
+
             <div className="records-profile-text">
               <h2>{student.fullName}</h2>
               <p>
-                {[student.studentId, student.email].filter(Boolean).join(' · ')}
+                {[student.studentId, student.email]
+                  .filter(Boolean)
+                  .join(' · ')}
               </p>
             </div>
+
             {student.academicStanding && (
-              <span className={`records-standing standing-${standingTone(student.academicStanding)}`}>
+              <span
+                className={`records-standing standing-${standingTone(
+                  student.academicStanding
+                )}`}
+              >
                 {student.academicStanding}
               </span>
             )}
           </header>
+
           <dl className="records-facts">
             {[
               ['Student ID', student.studentId],
@@ -259,32 +472,169 @@ function AcademicRecordsPage({ user, token, onSessionExpired }) {
           </dl>
 
           {isStaff && (
-            <section className="records-section" aria-labelledby="mandatory-heading">
-              <h3 id="mandatory-heading">Mandatory-course candidates ({record.candidates.length})</h3>
+            <section
+              className="records-section"
+              aria-labelledby="mandatory-heading"
+            >
+              <h3 id="mandatory-heading">
+                Mandatory-course candidates ({record.candidates.length})
+              </h3>
+
               <p className="field-hint">
-                Failed and unattended courses are mandatory unless an approved removal applies.
+                Failed and unattended courses are mandatory unless an
+                approved removal applies.
               </p>
+
               <MandatoryCandidates courses={record.candidates} />
-              {user.role === 'advisor' && record.candidates.length > 0 && <>
-                <h4>Request mandatory-course removal</h4>
-                {!canRequestRemoval ? <Alert tone="info">{student.advisor
-                  ? `Only the assigned Advisor, ${student.advisor.fullName}, can request mandatory-course removal for this student.`
-                  : 'An Advisor must be assigned to this student before a mandatory-course removal request can be made.'}</Alert> : <>
-                <p className="field-hint">Only valid exceptional cases should be submitted. The Coordinator makes the final decision.</p>
-                {removalNotice && <Alert tone="info">{removalNotice}</Alert>}
-                <SelectField id="removal-course" label="Course" value={removalCourse || ''} onChange={(e) => setRemovalCourse(e.target.value || null)} options={record.candidates.map((c) => ({ value: c.id, label: `${c.code} — ${c.name}` }))} placeholder="Choose a mandatory course" />
-                {removalCourse && <form className="form" onSubmit={submitRemoval}>
-                  <FormField id="removal-reason" label="Reason for removal" value={removalReason} onChange={(e) => setRemovalReason(e.target.value)} maxLength={2000} required />
-                  <Button type="submit" disabled={!removalReason.trim()}>Submit request</Button>
-                </form>}
-                </>}
-              </>}
+
+              {user.role === 'advisor' &&
+                record.candidates.length > 0 && (
+                  <>
+                    <h4>Request mandatory-course removal</h4>
+
+                    {!canRequestRemoval ? (
+                      <Alert tone="info">
+                        {student.advisor
+                          ? `Only the assigned Advisor, ${student.advisor.fullName}, can request mandatory-course removal for this student.`
+                          : 'An Advisor must be assigned to this student before a mandatory-course removal request can be made.'}
+                      </Alert>
+                    ) : (
+                      <>
+                        <p className="field-hint">
+                          Submit a valid ground and explanation. The
+                          Coordinator makes the final decision.
+                        </p>
+
+                        {removalNotice && (
+                          <Alert tone="info">{removalNotice}</Alert>
+                        )}
+
+                        <SelectField
+                          id="removal-course"
+                          label="Course to remove"
+                          value={removalCourse || ''}
+                          onChange={(event) => {
+                            setRemovalCourse(event.target.value || null)
+                            setRelatedRemovalCourse('')
+                            setRemovalNotice('')
+                          }}
+                          options={record.candidates.map((course) => ({
+                            value: course.id,
+                            label: `${course.code} — ${course.name}`,
+                          }))}
+                          placeholder="Choose a mandatory course"
+                        />
+
+                        {removalCourse && (
+                          <form
+                            className="form"
+                            onSubmit={submitRemoval}
+                          >
+                            <SelectField
+                              id="removal-ground"
+                              label="Ground for removal"
+                              value={removalGround}
+                              onChange={(event) => {
+                                setRemovalGround(event.target.value)
+                                setRelatedRemovalCourse('')
+                                setRemovalNotice('')
+                              }}
+                              options={[
+                                {
+                                  value: 'first_makeup',
+                                  label: 'Entitled to a first makeup',
+                                },
+                                {
+                                  value: 'second_makeup',
+                                  label: 'Entitled to a second makeup',
+                                },
+                                {
+                                  value: 'deferral_hours',
+                                  label: 'Completed more than 157 credit hours',
+                                },
+                                {
+                                  value: 'deferral_pairs',
+                                  label: 'Restricted CS/Math/Physics pair',
+                                },
+                              ]}
+                              placeholder="Choose a ground"
+                            />
+
+                            {removalGround === 'deferral_pairs' && (
+                              <>
+                                <Alert tone="info">
+                                  Select the other mandatory course involved
+                                  in the restricted pair. The Coordinator
+                                  will manually review this request because
+                                  no official restricted-pair list has been
+                                  provided.
+                                </Alert>
+
+                                <SelectField
+                                  id="related-removal-course"
+                                  label="Other mandatory course involved"
+                                  value={relatedRemovalCourse}
+                                  onChange={(event) => {
+                                    setRelatedRemovalCourse(event.target.value)
+                                    setRemovalNotice('')
+                                  }}
+                                  options={record.candidates
+                                    .filter(
+                                      (course) =>
+                                        course.id !== removalCourse
+                                    )
+                                    .map((course) => ({
+                                      value: course.id,
+                                      label: `${course.code} — ${course.name}`,
+                                    }))}
+                                  placeholder="Choose the other mandatory course"
+                                />
+                              </>
+                            )}
+
+                            <FormField
+                              id="removal-reason"
+                              label="Explanation"
+                              value={removalReason}
+                              onChange={(event) =>
+                                setRemovalReason(event.target.value)
+                              }
+                              maxLength={2000}
+                              required
+                            />
+
+                            <Button
+                              type="submit"
+                              disabled={
+                                removalSubmitting ||
+                                !removalGround ||
+                                !removalReason.trim() ||
+                                (removalGround === 'deferral_pairs' &&
+                                  !relatedRemovalCourse)
+                              }
+                              loading={removalSubmitting}
+                              loadingText="Submitting…"
+                            >
+                              Submit request
+                            </Button>
+                          </form>
+                        )}
+                      </>
+                    )}
+                  </>
+                )}
             </section>
           )}
 
           {isStaff && (
-            <section className="records-section" aria-labelledby="preferences-heading">
-              <h3 id="preferences-heading">Scheduling preferences</h3>
+            <section
+              className="records-section"
+              aria-labelledby="preferences-heading"
+            >
+              <h3 id="preferences-heading">
+                Scheduling preferences
+              </h3>
+
               <StudentPreferences
                 key={student.id}
                 token={token}
@@ -294,7 +644,10 @@ function AcademicRecordsPage({ user, token, onSessionExpired }) {
             </section>
           )}
 
-          <AcademicHistory key={student.id} student={student} />
+          <AcademicHistory
+            key={student.id}
+            student={student}
+          />
         </Card>
       )}
     </main>
