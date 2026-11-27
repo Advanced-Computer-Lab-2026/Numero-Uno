@@ -294,7 +294,7 @@ function App() {
         <CalendarSyncPage token={session.token} onSessionExpired={handleSessionExpired} returnStatus={calendarReturn} />
       )}
       {p === 'home' && (
-        <HomePage user={session.user} token={session.token} unreadCount={unreadCount} onNavigate={navigate} />
+        <HomePage user={session.user} token={session.token} onNavigate={navigate} />
       )}
       {p === 'extra-hours' && ['advisor', 'coordinator', 'advising_student'].includes(session.user.role) && (
         <ExtraHoursPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
