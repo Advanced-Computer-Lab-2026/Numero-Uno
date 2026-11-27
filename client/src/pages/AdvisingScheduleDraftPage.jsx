@@ -203,7 +203,7 @@ function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
         <h2>{draft.student.fullName} · {draft.term.label}</h2>
         {/* Req 80 & 81: a complete draft goes to the student for review, then is processed */}
         <div className="page-actions">
-          {draft.status === 'draft' && <Button size="sm" disabled={busy || missing.length > 0 || confirmFor !== null} aria-describedby={missing.length > 0 ? 'draft-still-needed' : undefined} onClick={() => setConfirming('ready')}>Mark ready for student review</Button>}
+          {draft.status === 'draft' && <Button size="sm" disabled={busy || missing.length > 0 || confirmFor !== null} title={missing.length > 0 ? 'Add the required courses and groups before marking this schedule ready.' : undefined} aria-describedby={missing.length > 0 ? 'draft-still-needed' : undefined} onClick={() => setConfirming('ready')}>Mark ready for student review</Button>}
           {draft.status === 'ready_for_review' && <>
             <Button size="sm" variant="secondary" disabled={busy || confirmFor !== null} onClick={() => setConfirming('back')}>Send back to draft</Button>
             <Button size="sm" disabled={busy || confirmFor !== null} onClick={() => setConfirming('process')}>Process schedule</Button>

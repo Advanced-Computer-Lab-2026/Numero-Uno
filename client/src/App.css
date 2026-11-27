@@ -109,6 +109,9 @@
   }
   &:disabled {
     opacity: 0.85; /* keeps the "Signing in..." / "Sending..." text readable */
+    cursor: not-allowed;
+  }
+  &[aria-busy='true'] {
     cursor: progress;
   }
 }
