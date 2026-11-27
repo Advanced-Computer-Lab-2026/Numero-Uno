@@ -46,9 +46,12 @@ function CourseSlots({ course, onClose }) {
 // Req 31-34, 49: a student's processed standard schedule (the published template of their study group, Req 30),
 // their registered courses with each one's assigned slots, and, for normal students, the groups they could swap
 // into (same term, exactly the same courses). The page can be printed or saved as a PDF from the browser.
-function MySchedulePage({ user, token, onSessionExpired }) {
+function MySchedulePage({ user, token, onSessionExpired, active = true, refreshVersion = 0 }) {
   const isNormalStudent = user.role === 'normal_student'
-  const [data, setData] = useState({ status: 'loading' })
+  const [snapshot, setData] = useState({ status: 'loading' })
+  // Known changes invalidate the saved schedule. Otherwise keep it visible during background revalidation.
+  const data = snapshot.status === 'loaded' && snapshot.refreshVersion !== refreshVersion
+    ? { status: 'loading' } : snapshot
   const [attempt, setAttempt] = useState(0)
   const [selectedCode, setSelectedCode] = useState(null)
   const headingRef = useRef(null)
@@ -58,6 +61,7 @@ function MySchedulePage({ user, token, onSessionExpired }) {
   }, [])
 
   useEffect(() => {
+    if (!active) return undefined
     let cancelled = false
     Promise.all([
       getWeeklySchedule(token),
@@ -65,7 +69,7 @@ function MySchedulePage({ user, token, onSessionExpired }) {
       isNormalStudent ? getEligibleSwapGroups(token) : Promise.resolve({ eligibleGroups: [] }),
     ])
       .then(([week, registered, swaps]) => {
-        if (!cancelled) setData({ status: 'loaded', week, registered, groups: swaps.eligibleGroups })
+        if (!cancelled) setData({ status: 'loaded', week, registered, groups: swaps.eligibleGroups, refreshVersion })
       })
       .catch((error) => {
         if (cancelled) return
@@ -75,7 +79,7 @@ function MySchedulePage({ user, token, onSessionExpired }) {
     return () => {
       cancelled = true
     }
-  }, [token, isNormalStudent, onSessionExpired, attempt])
+  }, [token, isNormalStudent, onSessionExpired, attempt, active, refreshVersion])
 
   const retry = () => {
     setData({ status: 'loading' })

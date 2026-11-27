@@ -99,6 +99,46 @@ describe('Req 37: complete an eligible open swap request', () => {
       expect(notes[1].message).not.toContain(completer.fullName);
     });
 
+    it('notifies both participants exactly once of their new groups without disclosing the other student', async () => {
+      expect((await complete(completer, requestId)).status).toBe(200);
+      for (const [student, other, newGroup] of [[requester, completer, 'G2'], [completer, requester, 'G1']]) {
+        const notes = await Notification.find({ recipient: student._id, type: 'swap', link: 'my-schedule' });
+        expect(notes).toHaveLength(1);
+        expect(notes[0].message).toContain(`You are now in group ${newGroup}`);
+        expect(notes[0].message).not.toContain(other.fullName);
+        expect(notes[0].message).not.toContain(other.email);
+        expect(notes[0].read).toBe(false);
+      }
+      expect((await complete(completer, requestId)).status).toBe(409);
+      expect(await Notification.countDocuments({ type: 'swap', link: 'my-schedule' })).toBe(2);
+    });
+
+    it('retains the completer notification after a delivery failure and delivers it on the next inbox read', async () => {
+      const createNotification = Notification.create.bind(Notification);
+      const failing = jest.spyOn(Notification, 'create').mockImplementation((docs, ...args) => {
+        const batch = Array.isArray(docs) ? docs : [docs];
+        if (batch.some(doc => String(doc.recipient) === completer.id)) return Promise.reject(new Error('Notification write unavailable'));
+        return createNotification(docs, ...args);
+      });
+      try {
+        const res = await complete(completer, requestId);
+        expect(res.status).toBe(200);
+        expect(await groupOf(completer)).toBe(scene.groups.G1.id);
+        expect(await groupOf(requester)).toBe(scene.groups.G2.id);
+        expect((await SwapRequest.findById(requestId)).status).toBe('Completed');
+        expect(await Notification.countDocuments({ recipient: completer._id, type: 'swap', link: 'my-schedule' })).toBe(0);
+      } finally {
+        failing.mockRestore();
+      }
+      // No second swap is needed: reading the inbox retries the committed delivery intent.
+      const inbox = await as(completer).get('/api/notifications');
+      expect(inbox.body.data.notifications).toEqual(expect.arrayContaining([
+        expect.objectContaining({ type: 'swap', link: 'my-schedule', message: expect.stringContaining('You are now in group G1') }),
+      ]));
+      await as(completer).get('/api/notifications');
+      expect(await Notification.countDocuments({ recipient: completer._id, type: 'swap', link: 'my-schedule' })).toBe(1);
+    });
+
     it("closes the completer's own open request, since it offered the group they just left", async () => {
       expect((await submit(completer, [scene.groups.G3])).status).toBe(201);
 

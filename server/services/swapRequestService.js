@@ -4,6 +4,8 @@ const AcademicTerm = require('../models/AcademicTerm');
 const ScheduleAssignment = require('../models/ScheduleAssignment');
 const ScheduleTemplate = require('../models/ScheduleTemplate');
 const User = require('../models/User');
+const NotificationOutbox = require('../models/NotificationOutbox');
+const { flushForRecipient } = require('./notificationOutboxService');
 const AppError = require('../utils/AppError');
 const { ROLES } = require('../constants/roles');
 const { termLabel } = require('../utils/termRules');
@@ -374,6 +376,16 @@ async function swapInSession(requestId, user, session) {
     { session },
   );
 
+  // Both participants were validated as active Normal Students. Commit delivery intents with the
+  // swap; notification delivery itself remains non-blocking and can be retried by an inbox read.
+  await NotificationOutbox.create([
+    { recipient: requester._id, type: 'swap', link: 'my-schedule',
+      message: `Your ${termLabel(ctx.term)} swap request was completed. You are now in group ${completerTemplate.studyGroup}, so your schedule has changed.` },
+    { recipient: completer._id, type: 'swap', link: 'my-schedule',
+      message: `You completed a ${termLabel(ctx.term)} swap. You are now in group ${requesterTemplate.studyGroup}, so your schedule has changed.` +
+        (closedOwnRequest === 1 ? ' Your own open swap request was closed, since it offered the group you left.' : '') },
+  ], { session, ordered: true });
+
   return { ...ctx, closedOwnRequest: closedOwnRequest === 1 };
 }
 
@@ -382,23 +394,8 @@ async function completeRequest(user, requestId) {
 
   const swapped = await inTransaction((session) => swapInSession(requestId, user, session));
 
-  const { term, completer, requester, completerTemplate, requesterTemplate, closedOwnRequest } = swapped;
-  // Req 117: both schedules changed, so both students are told (notifyStudent never throws, so a notification can't
-  // fail the swap). Neither is told who the other is (Req 36's privacy rule).
-  await notifyStudent(
-    requester._id,
-    'swap',
-    `Your ${termLabel(term)} swap request was completed. You are now in group ${completerTemplate.studyGroup}, ` +
-      'so your schedule has changed.',
-    'my-schedule',
-  );
-  await notifyStudent(
-    completer._id,
-    'swap',
-    `You completed a ${termLabel(term)} swap. You are now in group ${requesterTemplate.studyGroup}, so your schedule ` +
-      `has changed.${closedOwnRequest ? ' Your own open swap request was closed, since it offered the group you left.' : ''}`,
-    'my-schedule',
-  );
+  const { term, requester, completer, completerTemplate, requesterTemplate, closedOwnRequest } = swapped;
+  await Promise.all([flushForRecipient(requester._id), flushForRecipient(completer._id)]);
 
   return {
     term: termLabel(term),
