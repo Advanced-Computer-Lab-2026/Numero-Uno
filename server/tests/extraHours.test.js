@@ -573,3 +573,50 @@ it('Req95 rejected and deferred workflows preserve decision notes and chronologi
     expect(Date.parse(data.history[2].at)).toBeGreaterThanOrEqual(Date.parse(data.history[1].at));
   }
 });
+
+it('Req96 simultaneous withdrawals record exactly one event and remain visible to permitted roles', async () => {
+  const s = await scene();
+  const replies = await Promise.all([1, 2].map(() => post(s.advisor, s.row, 'withdraw')));
+  expect(replies.map(r => r.status).sort()).toEqual([200, 409]);
+  for (const actor of [s.student, s.advisor, s.coordinator]) {
+    const data = (await get(actor, '/' + s.row.id)).body.data.request;
+    expect(data.decision).toBe('Withdrawn');
+    expect(data.history.map(h => h.event)).toEqual(['Submitted', 'Withdrawn']);
+  }
+  expect((await payNow(s)).status).toBe(409);
+  expect(await ExtraHoursCharge.countDocuments()).toBe(0);
+  expect(await ExtraHoursEntitlement.countDocuments()).toBe(0);
+});
+it('Req96 approval racing withdrawal has exactly one final decision', async () => {
+  const s = await scene();
+  const replies = await Promise.all([approve(s), post(s.advisor, s.row, 'withdraw')]);
+  expect(replies.map(r => r.status).sort()).toEqual([200, 409]);
+  const data = await ExtraHoursRequest.findById(s.row.id);
+  expect(['Approved', 'Withdrawn']).toContain(data.decision);
+  expect(data.history.map(h => h.event)).toEqual(['Submitted', data.decision]);
+  expect(data.settlementStatus).toBe(data.decision === 'Approved' ? 'Awaiting Payment Choice' : 'Not Applicable');
+  expect(await ExtraHoursCharge.countDocuments()).toBe(0);
+});
+it.each(['Paid', 'Deferred to Next Installment'])('Req96 cannot withdraw an actually settled %s request or alter its history', async status => {
+  const s = await scene(); await approve(s);
+  if (status === 'Paid') {
+    await payNow(s); await Wallet.create({ student: s.student._id, balance: 3000 });
+    expect((await post(s.student, s.row, 'pay-wallet')).status).toBe(200);
+  } else {
+    await UniversityInstallment.create({ student: s.student._id, reference: 'WITHDRAW-NEXT', dueDate: new Date(Date.now() + 86400000) });
+    expect((await post(s.student, s.row, 'choice', { option: 'Next Installment' })).status).toBe(200);
+  }
+  const before = await ExtraHoursRequest.findById(s.row.id).lean();
+  expect((await post(s.advisor, s.row, 'withdraw')).status).toBe(409);
+  expect(await ExtraHoursRequest.findById(s.row.id).lean()).toEqual(before);
+  expect(await ExtraHoursCharge.countDocuments()).toBe(1);
+  expect(await ExtraHoursEntitlement.countDocuments({ active: true })).toBe(1);
+});
+it('Req96 never accepts forged ownership or status fields in withdrawal', async () => {
+  const s = await scene(), other = await createUser('advisor', 'nabil');
+  const before = await ExtraHoursRequest.findById(s.row.id).lean();
+  expect((await post(other, s.row, 'withdraw', { advisor: s.advisor.id, decision: 'Pending' })).status).toBe(404);
+  expect(await ExtraHoursRequest.findById(s.row.id).lean()).toEqual(before);
+  expect((await request(app).post(base + '/' + s.row.id + '/withdraw')).status).toBe(401);
+  expect(await ExtraHoursEntitlement.countDocuments()).toBe(0);
+});
