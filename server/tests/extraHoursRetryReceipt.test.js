@@ -189,7 +189,7 @@ describe('Req 93 additional retry boundaries', () => {
     const res = await post(s.student, s.row, 'retry-gateway');
     expect(res.status).toBe(200);
     expect(res.body.data.checkoutError).toBe('Provider timed out.');
-    expect((await stored(s)).gatewaySession).toBe('creating');
+    expect(res.body.data.request.gatewayStarted).toBe(true);
     await Wallet.create({ student: s.student._id, balance: 3000 });
     expect((await post(s.student, s.row, 'pay-wallet')).status).toBe(409);
     expect((await Wallet.findOne()).balance).toBe(3000);
