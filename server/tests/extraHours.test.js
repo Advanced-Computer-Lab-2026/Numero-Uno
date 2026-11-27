@@ -478,3 +478,55 @@ it('Req90 keeps the choice unconfirmed on reads and locks it after Pay Now confi
   expect(await ExtraHoursCharge.countDocuments()).toBe(0);
   expect(await ExtraHoursEntitlement.countDocuments()).toBe(0);
 });
+
+
+it('Req 92 ignores paid, overdue and another student installments', async () => {
+  const s = await scene(); await approve(s);
+  const other = await createUser('advising_student', 'nour');
+  await UniversityInstallment.create([
+    { student: s.student._id, reference: 'PAID', paid: true, dueDate: new Date(Date.now() + 3600000) },
+    { student: s.student._id, reference: 'OVERDUE', dueDate: new Date(Date.now() - 86400000) },
+    { student: other._id, reference: 'OTHER', dueDate: new Date(Date.now() + 3600000) },
+  ]);
+  expect((await post(s.student, s.row, 'choice', { option: 'Next Installment' })).status).toBe(409);
+  expect(await ExtraHoursCharge.countDocuments()).toBe(0);
+  expect(await ExtraHoursEntitlement.countDocuments()).toBe(0);
+  expect(gateway.create).not.toHaveBeenCalled();
+});
+it.each(['charge', 'entitlement', 'activation', 'request save'])('Req 92 rolls back the entire deferral on failed %s', async (stage) => {
+  const s = await scene(); await approve(s);
+  await UniversityInstallment.create({ student: s.student._id, reference: 'ROLLBACK', dueDate: new Date(Date.now() + 86400000) });
+  await Wallet.create({ student: s.student._id, balance: 5000 });
+  const before = await ExtraHoursRequest.findById(s.row.id).lean();
+  const targets = { charge: [ExtraHoursCharge, 'create'], entitlement: [ExtraHoursEntitlement, 'create'],
+    activation: [require('../services/advisingDraftService'), 'activate'], 'request save': [ExtraHoursRequest.prototype, 'save'] };
+  const spy = jest.spyOn(...targets[stage]).mockRejectedValueOnce(new Error('Injected deferral failure'));
+  try { expect((await post(s.student, s.row, 'choice', { option: 'Next Installment' })).status).toBe(500); }
+  finally { spy.mockRestore(); }
+  expect(await ExtraHoursRequest.findById(s.row.id).lean()).toEqual(before);
+  expect(await ExtraHoursCharge.countDocuments()).toBe(0);
+  expect(await ExtraHoursEntitlement.countDocuments()).toBe(0);
+  expect(await Ledger.countDocuments()).toBe(0);
+  expect((await Wallet.findOne()).balance).toBe(5000);
+  expect(gateway.create).not.toHaveBeenCalled();
+});
+it('Req 92 simultaneous confirmation creates exactly one outstanding charge and history event', async () => {
+  const s = await scene(); await approve(s);
+  await UniversityInstallment.create({ student: s.student._id, reference: 'ONCE', dueDate: new Date(Date.now() + 86400000) });
+  const replies = await Promise.all([1, 2].map(() => post(s.student, s.row, 'choice', { option: 'Next Installment' })));
+  expect(replies.map(r => r.status).sort()).toEqual([200, 409]);
+  expect(await ExtraHoursCharge.countDocuments({ status: 'Outstanding' })).toBe(1);
+  expect(await ExtraHoursEntitlement.countDocuments({ active: true })).toBe(1);
+  expect((await ExtraHoursRequest.findById(s.row.id)).history.filter(h => h.event === 'Deferred to Next Installment')).toHaveLength(1);
+  expect(await Ledger.countDocuments()).toBe(0);
+  expect(gateway.create).not.toHaveBeenCalled();
+});
+it('Req 92 denies staff confirmation and rechecks probation before deferral', async () => {
+  const s = await scene(); await approve(s);
+  await UniversityInstallment.create({ student: s.student._id, reference: 'ELIGIBLE', dueDate: new Date(Date.now() + 86400000) });
+  for (const actor of [s.advisor, s.coordinator]) expect((await post(actor, s.row, 'choice', { option: 'Next Installment' })).status).toBe(403);
+  await User.updateOne({ _id: s.student._id }, { academicStanding: 'Probation' });
+  expect((await post(s.student, s.row, 'choice', { option: 'Next Installment' })).status).toBe(409);
+  expect(await ExtraHoursCharge.countDocuments()).toBe(0);
+  expect(await ExtraHoursEntitlement.countDocuments()).toBe(0);
+});

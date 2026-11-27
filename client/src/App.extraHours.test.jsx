@@ -317,3 +317,13 @@ it('Req90 cancelling the installment confirmation does not confirm a choice', as
   expect(screen.getByRole('button', { name: 'Confirm next installment', exact: true })).toBeInTheDocument()
   expect(screen.queryByRole('heading', { name: 'Pay approved amount' })).not.toBeInTheDocument()
 })
+
+it('Req92 missing installment shows an inline error and preserves the confirmation without a success document', async () => {
+  await open(studentUser, { ...row, decision: 'Approved', settlementStatus: 'Awaiting Payment Choice' }, [response('No upcoming university installment is available.', 409)])
+  await userEvent.click(screen.getByRole('button', { name: 'Confirm next installment' }))
+  const confirm = screen.getByRole('region', { name: 'Add EGP 2,600.00 to your next installment?' })
+  await userEvent.click(within(confirm).getByRole('button', { name: 'Add to next installment' }))
+  expect(await within(confirm).findByRole('alert')).toHaveTextContent('No upcoming university installment is available.')
+  expect(screen.queryByRole('heading', { name: 'Deferred-payment confirmation' })).not.toBeInTheDocument()
+  expect(within(confirm).getByRole('button', { name: 'Cancel' })).toBeEnabled()
+})
