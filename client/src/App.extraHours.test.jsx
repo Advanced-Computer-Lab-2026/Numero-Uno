@@ -112,7 +112,7 @@ it('hides wallet payment once hosted checkout has started and never collects car
   await userEvent.click(screen.getByRole('button', { name: 'Pay by card' }))
   expect(await screen.findByRole('link', { name: 'Open secure card checkout' })).toHaveAttribute('href', 'https://checkout.stripe.com/c/pay/test')
   expect(screen.queryByRole('button', { name: 'Pay EGP 2,600.00 from wallet' })).not.toBeInTheDocument()
-  expect(screen.queryByLabelText(/card number|cvv/i)).not.toBeInTheDocument()
+  expect(screen.queryByLabelText(/card number|cvv|cvc|gateway password/i)).not.toBeInTheDocument()
 })
 it('shows the next installment with deferred charges included in its amount due', async () => {
   seedSession({ user: studentUser })

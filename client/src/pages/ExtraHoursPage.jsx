@@ -163,8 +163,8 @@ export default function ExtraHoursPage({ user, token, onSessionExpired }) {
           <p>The amount is deducted from your wallet balance now and the approved hours become active.</p>
         </ConfirmAction>}
         <Button disabled={busy} variant="secondary" onClick={() => act('checkout', {}, 'Card checkout is ready. Open it to enter your card details.')}>Pay by card</Button>
-        {checkoutUrl && <p><a href={checkoutUrl} target="_blank" rel="noreferrer">Open secure card checkout</a></p>}
-        <p className="field-hint">Card payments run in test mode: use card 4242 4242 4242 4242 with any future expiry date and any CVC.</p>
+        {checkoutUrl && <p><a className="button" href={checkoutUrl} target="_blank" rel="noreferrer">Open secure card checkout</a></p>}
+        <p className="field-hint">Card details are entered on Stripe sandbox checkout. This platform does not collect or store your card number or CVC.</p>
         <Button disabled={busy} variant="secondary" onClick={() => act('confirm-gateway', {}, 'Gateway payment verified. Approved hours are active.')}>Check gateway payment</Button>
       </section>}
       {user.role === 'advising_student' && ['Failed', 'Cancelled'].includes(selected.settlementStatus)
