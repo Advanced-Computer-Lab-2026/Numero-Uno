@@ -464,3 +464,17 @@ it('Req88 returns complete approved mixed-course itemization only to its owner',
   expect(await ExtraHoursCharge.countDocuments()).toBe(0);
   expect(await ExtraHoursEntitlement.countDocuments()).toBe(0);
 });
+
+it('Req90 keeps the choice unconfirmed on reads and locks it after Pay Now confirmation', async () => {
+  const s = await scene(); await approve(s);
+  for (let i = 0; i < 2; i++) {
+    const res = await get(s.student, `/${s.row.id}`);
+    expect(res.body.data.request).toMatchObject({ settlementOption: 'None', settlementStatus: 'Awaiting Payment Choice', activated: false });
+  }
+  const confirmed = await payNow(s);
+  expect(confirmed.body.data.request).toMatchObject({ settlementOption: 'Pay Now', settlementStatus: 'Awaiting Payment', activated: false });
+  expect((await payNow(s)).status).toBe(409);
+  expect((await post(s.student, s.row, 'choice', { option: 'Next Installment' })).status).toBe(409);
+  expect(await ExtraHoursCharge.countDocuments()).toBe(0);
+  expect(await ExtraHoursEntitlement.countDocuments()).toBe(0);
+});

@@ -306,3 +306,14 @@ it('Req88 shows every approved itemized field without Coordinator decision contr
   expect(main.queryByRole('button', { name: 'Approve request' })).not.toBeInTheDocument()
   expect(main.queryByRole('button', { name: 'Reject request' })).not.toBeInTheDocument()
 })
+
+it('Req90 cancelling the installment confirmation does not confirm a choice', async () => {
+  const f = await open(studentUser, { ...row, decision: 'Approved', settlementStatus: 'Awaiting Payment Choice', settlementOption: 'None' })
+  await userEvent.click(screen.getByRole('button', { name: 'Confirm next installment', exact: true }))
+  const confirmation = screen.getByRole('region', { name: 'Add EGP 2,600.00 to your next installment?' })
+  await userEvent.click(within(confirmation).getByRole('button', { name: 'Cancel', exact: true }))
+  expect(f).toHaveBeenCalledTimes(1)
+  expect(screen.getByRole('button', { name: 'Confirm Pay Now', exact: true })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Confirm next installment', exact: true })).toBeInTheDocument()
+  expect(screen.queryByRole('heading', { name: 'Pay approved amount' })).not.toBeInTheDocument()
+})
