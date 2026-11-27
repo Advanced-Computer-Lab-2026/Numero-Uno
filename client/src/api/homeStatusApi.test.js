@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 
 // test/setup.js replaces this module for the app tests; here the real one runs against a fake fetch.
-const { getHomeStatus, getTodaysClasses, getUnreadCount } = await vi.importActual('./homeStatusApi')
+const { getHomeStatus, getTodaysClasses, getUnreadCount, termMoment } = await vi.importActual('./homeStatusApi')
 
 const reply = (routes) => vi.fn(async (url) => {
   const path = new URL(url).pathname.replace(/^\/api/, '') + new URL(url).search
@@ -16,66 +16,74 @@ const NOW = new Date('2026-11-26T12:00:00Z')
 const inDays = (n) => new Date(NOW.getTime() + n * 86400000).toISOString()
 const term = (label, fields) => ({ id: label, label, termStart: '2027-02-01', termEnd: '2027-06-30', advisingDeadline: inDays(400), swapDeadline: inDays(400), ...fields })
 
-it("lists an advising student's payments, installment, deadline, wallet and pending slot changes", async () => {
-  vi.stubGlobal('fetch', reply({
+it("lists an advising student's installment, deadline and pending slot changes, and not the wallet", async () => {
+  const fetch = reply({
     '/terms': { terms: [term('Winter 2026/2027', { advisingDeadline: inDays(5) }), term('Old', { advisingDeadline: inDays(-3) })] },
-    '/extra-hours': { requests: [{ settlementStatus: 'Awaiting Payment' }, { settlementStatus: 'Paid' }, { settlementStatus: 'Failed' }],
+    '/extra-hours': { requests: [{ settlementStatus: 'Awaiting Payment' }],
       nextInstallment: { reference: 'INST-1', dueDate: inDays(20), totalAmountDue: 5200 } },
-    '/wallet': { balance: 1200, currency: 'EGP' },
     '/slot-change-requests/mine': { requests: [{ status: 'Pending' }, { status: 'Approved' }] },
-  }))
+  })
+  vi.stubGlobal('fetch', fetch)
   const home = await getHomeStatus('t', 'advising_student', { now: NOW })
-  expect(home.waiting).toEqual([{ page: 'extra-hours', text: '2 approved extra-hours requests to pay' }])
   expect(home.upcoming.map((item) => item.text)).toEqual([
     'Advising deadline for Winter 2026/2027: preferences and slot changes close',
     expect.stringMatching(/^Installment INST-1 due: EGP 5,200\.00$/),
   ])
-  expect(home.facts).toEqual(expect.arrayContaining([
-    { page: 'wallet', label: 'Wallet balance', value: expect.stringMatching(/1,200\.00/) },
-    { page: 'slot-change-requests', label: 'Slot-change requests waiting for your advisor', value: '1' },
-  ]))
+  expect(home.facts).toEqual([{ page: 'slot-change-requests', label: 'Slot-change requests waiting for your advisor', value: '1' }])
+  expect(home).not.toHaveProperty('waiting')
+  expect(fetch.mock.calls.map(([url]) => url)).not.toContainEqual(expect.stringContaining('/wallet'))
 })
 
-it("sums the coordinator's pending work by kind and leaves out work waiting on others", async () => {
+it("counts the coordinator's advising students who have not started", async () => {
   vi.stubGlobal('fetch', reply({
     '/terms': { terms: [] },
     '/pending-work': { term: { label: 'Winter 2026/2027' }, students: [
-      { studentType: 'Advising Student', workflowStatus: 'Ready for student review', requests: [
-        { type: 'Extra hours', waitingOn: 'Coordinator' }, { type: 'Extra-hours payment', waitingOn: 'Student' }] },
-      { studentType: 'Advising Student', workflowStatus: 'Not started', requests: [
-        { type: 'Extra hours', waitingOn: 'Coordinator' }, { type: 'Slot change', waitingOn: 'Advisor or Coordinator' }] },
-      { studentType: 'Normal Student', workflowStatus: 'Not started', requests: [] },
+      { studentType: 'Advising Student', workflowStatus: 'Ready for student review' },
+      { studentType: 'Advising Student', workflowStatus: 'Not started' },
+      { studentType: 'Normal Student', workflowStatus: 'Not started' },
     ] },
   }))
   const home = await getHomeStatus('t', 'coordinator', { now: NOW })
-  expect(home.waiting).toEqual([
-    { page: 'advising-schedule-draft', text: '1 schedule to process' },
-    { page: 'extra-hours', text: '2 extra-hours requests to decide' },
-    { page: 'slot-change-requests', text: '1 slot-change request to review' },
-  ])
   expect(home.facts).toEqual([{ page: 'pending-work', label: 'Advising students not started', value: '1', detail: 'Winter 2026/2027' }])
 })
 
-it("tells the administrator when the next term has no offerings, and when there is no next term", async () => {
+it("shows the administrator the next term's offerings, even when there are none yet", async () => {
   vi.stubGlobal('fetch', reply({
     '/terms': { terms: [term('Spring 2027', { id: 'spring', termStart: inDays(10).slice(0, 10) }),
       term('Winter 2026/2027', { termStart: '2026-09-01', termEnd: '2027-01-15' })] },
     '/course-offerings?term=spring': { offerings: [] },
   }))
   const home = await getHomeStatus('t', 'administrator', { now: NOW })
-  expect(home.waiting).toEqual([{ page: 'course-offerings', text: 'Spring 2027 has no course offerings yet' }])
   expect(home.upcoming.map((item) => item.text)).toEqual(['Spring 2027 starts'])
-  expect(home.facts).toEqual([{ page: 'terms', label: 'Current term', value: 'Winter 2026/2027', detail: 'Ends 2027-01-15' }])
+  expect(home.facts).toEqual([
+    { page: 'course-offerings', label: 'Published offerings', value: '0', detail: 'Spring 2027' },
+    { page: 'course-offerings', label: 'Draft offerings', value: '0', detail: 'Spring 2027' },
+  ])
+  expect(home.term).toEqual({ label: 'Winter 2026/2027', phase: 'Ends 15 Jan', progress: expect.any(Number) })
 
   vi.stubGlobal('fetch', reply({ '/terms': { terms: [] } }))
-  expect((await getHomeStatus('t', 'administrator', { now: NOW })).waiting)
-    .toEqual([{ page: 'terms', text: 'No upcoming academic term. Create the next one.' }])
+  expect(await getHomeStatus('t', 'administrator', { now: NOW })).toEqual({ upcoming: [], facts: [], term: null })
 })
 
 it('leaves out a source that fails and keeps the rest', async () => {
-  vi.stubGlobal('fetch', reply({ '/swap-requests/open': { requests: [{}, {}] } }))
+  vi.stubGlobal('fetch', reply({ '/swap-requests/mine': { submitted: [{ status: 'Open' }] } }))
   const home = await getHomeStatus('t', 'normal_student', { now: NOW })
-  expect(home).toEqual({ waiting: [{ page: 'swap-requests', text: '2 swap requests you can take' }], upcoming: [], facts: [] })
+  expect(home).toEqual({
+    upcoming: [], term: null,
+    facts: [{ page: 'swap-requests', label: 'Your swap request', value: 'Open', detail: 'Waiting for another student' }],
+  })
+})
+
+it('places today in the term: its teaching week, before teaching, after it, or the next term', () => {
+  const winter = term('Winter 2026/2027', { termStart: '2026-10-01', termEnd: '2027-01-31', teachingStart: '2026-10-05', teachingEnd: '2027-01-17' })
+  const during = termMoment([winter], NOW)
+  expect(during).toMatchObject({ label: 'Winter 2026/2027', phase: 'Teaching week 8 of 15' })
+  expect(during.progress).toBeGreaterThan(0.4)
+  expect(during.progress).toBeLessThan(0.5)
+  expect(termMoment([winter], new Date('2026-10-02T12:00:00Z')).phase).toBe('Teaching starts in 3 days')
+  expect(termMoment([winter], new Date('2027-01-20T12:00:00Z')).phase).toBe('Teaching has ended · term ends 31 Jan')
+  expect(termMoment([term('Spring 2027', { termStart: '2026-12-06' })], NOW)).toEqual({ label: 'Spring 2027', phase: 'Starts in 10 days', progress: null })
+  expect(termMoment([], NOW)).toBeNull()
 })
 
 const weekly = (slots, term = 'Winter 2026') => reply({ '/schedule-templates/weekly': { term, schedule: { slots } } })
