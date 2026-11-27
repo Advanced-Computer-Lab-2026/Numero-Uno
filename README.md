@@ -70,7 +70,8 @@ All accounts below use `SEED_PASSWORD` (default `Password123!`) on creation. Adv
 | Adham Fouad / 60-8105 | Ready for student review |
 | Reem Hesham / 60-8106 | Processed schedule for calendar/printing |
 | Fady Sameh, Nada Sherif, Amr Raafat / 60-8201–8203 | Draft, submitted and accepted graduation plans |
-| Salma Wael / 60-8301 | Eligible to submit an exit-exam request live |
+| Salma Wael / 60-8301 | Approved exit-exam request (decided during rehearsal) |
+| Karim Adel, Nourhan Fathy, Hazem Lotfy / 60-8305–8307 | Eligible to submit an exit-exam request live (`node scripts/seedExitExamEligibleStudents.js`) |
 | Marwan Atef, Dina Sherif, Youssef Magdy / 60-8302–8304 | Pending, approved and rejected exit-exam requests |
 | Omar Sameh, Laila Hamdy / 60-8401–8402 | Semester 5, failed CSEN 301 last Winter: two pending mandatory-course removals for live decisions |
 | Ali Shady, Menna Tamer / 60-8501–8502 | Awaiting-payment CSEN 301 requests with EGP 10,000 / EGP 0 wallets |
@@ -125,7 +126,7 @@ Run `npm run seed:schedules` from `server/` (after `npm run seed` and `npm run s
 
 | Student / ID | Prepared case | Demonstrates |
 | --- | --- | --- |
-| Yassin Adel / 60-8901 | Ready, with a **pending** slot-change request | Req 43-48: approve or reject it live |
+| Yara Hossam / 60-8909 | Ready, with a **pending** slot-change request | Req 43-48: approve or reject it live (60-8901 is not created on the shared database: its email is already taken) |
 | Habiba Samir / 60-8902 | Ready, with a second **pending** request | Req 43-48: approve or reject it live |
 | Hamza Wahid / 60-8903 | Request **approved**, moved to the replacement group | Req 41, 47 |
 | Rawan Khalil / 60-8904 | Request **rejected** with a reason | Req 41, 48 |
@@ -136,6 +137,15 @@ Run `npm run seed:schedules` from `server/` (after `npm run seed` and `npm run s
 | Moaz Tarek / 60-8951, Lojain Fathi / 60-8952 | Normal students in G81 and G82; Moaz has an open swap for G82 | Req 36-37: Lojain completes it live |
 
 Students sign in with their lower-case dotted names (for example `yassin.adel@student.guc.edu.eg`) and the seed password; their Advisor is `nadia.farouk@guc.edu.eg`.
+
+### Exit-exam and schedule-history evaluation cases (Req 108, 109, 115, 123-126)
+
+Run from `server/` after `npm run seed:evaluation` (both are additive; `--remove` undoes them):
+
+- `node scripts/seedExitExamEligibleStudents.js`: three more students eligible for an exit exam (60-8305–8307).
+- `node scripts/seedEvaluationScheduleActivity.js`: schedule processing/reopening history across Sept 2025, Feb 2026 and Nov 2026 for searching, filtering and exporting (Req 123-126), and a second pending exit-exam request.
+
+Dina Sherif (60-8303) also has a submitted graduation plan in which her approved exit exam covers CSEN 1001.
 
 ---
 ## Project Structure
