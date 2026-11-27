@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getHomeStatus, getTodaysClasses } from '../api/homeStatusApi'
 import NavIcon from '../components/NavIcon'
-import { canOpenPage, pageLabel, pageSection } from '../components/navItems'
+import { NAV_GROUPS, NAV_ITEMS, canOpenPage, pageLabel, pageSection } from '../components/navItems'
 import { readRecentPages } from '../utils/recentPages'
 import { isStudentRole, roleLabel } from '../utils/roles'
 
@@ -82,6 +82,14 @@ function TermBadge({ term }) {
       </span>
     </div>
   )
+}
+
+// The sidebar sections this user has, in sidebar order, with how many of their pages each holds. Home's header band
+// is one flat stripe per section, as wide as its share of pages: the same band every page has, here in all colours.
+function sectionsOf(role) {
+  const pages = NAV_ITEMS.filter((item) => !['start', 'account'].includes(item.group) && canOpenPage(item.page, role))
+  return NAV_GROUPS.map((group) => ({ id: group.id, count: pages.filter((item) => item.group === group.id).length }))
+    .filter((group) => group.count > 0)
 }
 
 // Runs `load` once for this user and returns its result, null while it runs, or `fallback` if it fails.
@@ -197,14 +205,14 @@ function HomePage({ user, token, onNavigate }) {
   // classes here, so their two panels sit side by side. On a phone it is one column in that same order.
   return (
     <main className="page page-top home-page">
-      <header className={`home-hero home-rise${status === null || facts.length > 0 ? ' has-stats' : ''}`} style={rise(0)}>
-        <span className="home-hero-art" aria-hidden="true"><span /><span /><span /></span>
+      <header className="home-hero home-rise" style={rise(0)}>
+        <span className="home-band" aria-hidden="true">
+          {sectionsOf(user.role).map(({ id, count }) => <span key={id} data-section={id} style={{ flexGrow: count }} />)}
+        </span>
         <div className="home-greeting">
-          <p className="home-date">{greeting(now)} · {longDate(now)}</p>
+          <p className="home-eyebrow">Home · <span className="home-role">{roleLabel(user.role)}</span></p>
           <h1>Welcome, {user.fullName}</h1>
-          <p className="home-hero-sub">
-            <span className="home-role-chip">{roleLabel(user.role)}</span>
-          </p>
+          <p className="home-date">{greeting(now)} · {longDate(now)}</p>
         </div>
         {term && <TermBadge term={term} />}
       </header>
