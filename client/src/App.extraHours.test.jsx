@@ -288,3 +288,21 @@ it('removes one applied chip while retaining other filters and resets the collec
   expect(screen.getByLabelText('Student ID')).toHaveValue('')
   expect(within(screen.getByRole('group', { name: 'Coordinator decision' })).getByRole('radio', { name: 'All', exact: true })).toBeChecked()
 })
+
+it('Req88 shows every approved itemized field without Coordinator decision controls', async () => {
+  await open(studentUser, { ...row, decision: 'Approved', settlementStatus: 'Awaiting Payment Choice', detailsAvailable: true })
+  const main = within(screen.getByRole('main'))
+  for (const name of ['Course', 'Type', 'Credit hours', 'Price per hour', 'Subtotal']) {
+    expect(main.getByRole('columnheader', { name, exact: true })).toBeInTheDocument()
+  }
+  expect(main.getByText('CSEN 301 — Algorithms')).toBeInTheDocument()
+  expect(main.getByText('CSEN 302 — Logic')).toBeInTheDocument()
+  expect(main.getByText('Repeated course')).toBeInTheDocument()
+  expect(main.getByText('New course')).toBeInTheDocument()
+  expect(screen.getByRole('main')).toHaveTextContent('EGP 1,000.00')
+  expect(screen.getByRole('main')).toHaveTextContent('EGP 800.00')
+  expect(screen.getByRole('main')).toHaveTextContent('EGP 1,600.00')
+  expect(screen.getByRole('main')).toHaveTextContent('EGP 2,600.00')
+  expect(main.queryByRole('button', { name: 'Approve request' })).not.toBeInTheDocument()
+  expect(main.queryByRole('button', { name: 'Reject request' })).not.toBeInTheDocument()
+})

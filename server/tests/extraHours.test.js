@@ -449,3 +449,18 @@ it('Req87 accepts a 2000-character note and retains the rejection without settle
   expect(await ExtraHoursCharge.countDocuments()).toBe(0);
   expect(await ExtraHoursEntitlement.countDocuments()).toBe(0);
 });
+
+it('Req88 returns complete approved mixed-course itemization only to its owner', async () => {
+  const s = await scene(); await approve(s);
+  const res = await get(s.student, `/${s.row.id}`);
+  expect(res.status).toBe(200);
+  expect(res.body.data.request).toMatchObject({ detailsAvailable: true, requestedHours: 3, totalCost: 2600, decision: 'Approved' });
+  expect(res.body.data.request.lines).toEqual([
+    expect.objectContaining({ code: 'CSEN 202', hours: 1, repeated: true, pricePerHour: 1000, subtotal: 1000 }),
+    expect.objectContaining({ code: 'CSEN 301', hours: 2, repeated: false, pricePerHour: 800, subtotal: 1600 }),
+  ]);
+  const other = await createUser('advising_student', 'req88other');
+  expect((await get(other, `/${s.row.id}`)).status).toBe(404);
+  expect(await ExtraHoursCharge.countDocuments()).toBe(0);
+  expect(await ExtraHoursEntitlement.countDocuments()).toBe(0);
+});
