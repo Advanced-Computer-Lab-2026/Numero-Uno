@@ -106,9 +106,9 @@ const ICONS = {
   ),
   'advising-schedule-draft': (
     <>
-      <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
-      <path d="M14 3v6h6M8 13h7M8 17h4" />
-      <path d="m15 18 2 2 4-4" />
+      <rect x="3" y="5" width="18" height="16" rx="2" />
+      <path d="M8 3v4M16 3v4M3 10h18" />
+      <path d="m8 15 3 3 5-5" />
     </>
   ),
   'my-schedule': (
@@ -154,13 +154,6 @@ const ICONS = {
       <rect x="3" y="5" width="18" height="14" rx="2" />
       <circle cx="12" cy="12" r="3" />
       <path d="M6 9v.01M18 15v.01" />
-    </>
-  ),
-  'advising-drafts': (
-    <>
-      <rect x="3" y="5" width="18" height="16" rx="2" />
-      <path d="M8 3v4M16 3v4M3 10h18" />
-      <path d="m8 15 3 3 5-5" />
     </>
   ),
   'schedule-activity': (

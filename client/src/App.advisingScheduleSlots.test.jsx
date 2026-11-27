@@ -81,7 +81,7 @@ const stubApi = ({ slots = () => response(courseSlots), choose = notStubbed, rem
 
 const openDraft = async (user) => {
   render(<App />)
-  await user.click(screen.getByRole('button', { name: 'Advising schedule draft' }))
+  await user.click(screen.getByRole('button', { name: 'Advising schedules' }))
   await user.type(await screen.findByLabelText('Search advising students'), 'Ahmed Hassan')
   await user.click(screen.getByRole('button', { name: 'Search' }))
   await user.click(await screen.findByRole('button', { name: /Select Ahmed Hassan/ }))

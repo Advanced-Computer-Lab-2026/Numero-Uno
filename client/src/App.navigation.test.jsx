@@ -2,7 +2,7 @@ import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 import App from './App'
-import { seedSession } from './test/helpers'
+import { advisorUser, seedSession } from './test/helpers'
 
 // The current page lives in the URL hash, so a reload keeps it, Back works and pages can be bookmarked.
 
@@ -58,6 +58,16 @@ it("shows Home for a page the signed-in role can't open or that doesn't exist", 
   window.history.replaceState(null, '', '/#/no-such-page')
   render(<App />)
   expect(welcome()).toBeInTheDocument()
+})
+
+it('opens the merged advising page from the old extra-hours bookmark', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (url) => url.includes('/advising-schedule-drafts/context')
+    ? { ok: true, status: 200, json: async () => ({ success: true, data: { students: [], terms: [] } }) }
+    : walletResponse()))
+  seedSession({ user: advisorUser })
+  window.history.replaceState(null, '', '/#/advising-drafts')
+  render(<App />)
+  expect(await screen.findByRole('heading', { name: 'Advising schedules' })).toBeInTheDocument()
 })
 
 it('starts at Home again after logging out', async () => {

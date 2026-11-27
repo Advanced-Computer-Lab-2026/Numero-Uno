@@ -17,6 +17,14 @@ export const removeDraftCourse = (token, id, offeringId) =>
 export const setBachelorProjectSeason = (token, id, season) =>
   request(`${BASE}/${encodeURIComponent(id)}/bachelor-project`, { method: 'PUT', token, body: { season } })
 
+// Req 83+: submit an Advisor's extra-hours request for eligible courses in this schedule.
+export const submitDraftExtraHours = (token, id, body) =>
+  request(`/advising-drafts/${encodeURIComponent(id)}/extra-hours`, { method: 'POST', token, body })
+
+// Req 82: reopen a processed schedule; the server requires and records the reason.
+export const reopenAdvisingSchedule = (token, id, reason) =>
+  request(`/advising-drafts/${encodeURIComponent(id)}/reopen`, { method: 'POST', token, body: { reason } })
+
 export const saveAdvisingScheduleDraft = (token, id) =>
   request(`${BASE}/${encodeURIComponent(id)}/save`, { method: 'PATCH', token, body: {} })
 
