@@ -12,6 +12,7 @@ function setup(view = draft) {
   const fetch = vi.fn(async (url) => {
     let data
     if (url.endsWith('/context')) data = { students: [{ id: 's1', fullName: 'Student One', studentId: '58-ONE' }], terms: [{ id: 't1', label: 'Winter 2030/2031' }] }
+    else if (url.includes('/advising-drafts/students?')) data = { students: [{ id: 's1', fullName: 'Student One', studentId: '58-ONE', email: 'student.one@student.guc.edu.eg' }] }
     else if (url.endsWith('/eligible-courses')) data = { courses: [] }
     else if (url.endsWith('/mandatory-courses')) data = { courses: [] }
     else if (url.includes('/advising-schedule-drafts')) data = { draft: view }
@@ -23,7 +24,9 @@ function setup(view = draft) {
   return fetch
 }
 async function open() {
-  await userEvent.selectOptions(await screen.findByLabelText('Advising student'),'s1')
+  await userEvent.type(await screen.findByLabelText('Search advising students'), 'Student One')
+  await userEvent.click(screen.getByRole('button', { name: 'Search' }))
+  await userEvent.click(await screen.findByRole('button', { name: /Select Student One/ }))
   await userEvent.selectOptions(screen.getByLabelText('Academic term'),'t1')
   await userEvent.click(screen.getByRole('button',{name:'Create or Open draft'}))
   await screen.findByText('Schedule loaded. Course edits are available while its status is Draft.')
