@@ -3,15 +3,13 @@ import { createExitExamRequest, getExitExamRequests } from '../api/exitExamApi'
 import Alert from './ui/Alert'
 import Badge from './ui/Badge'
 import Button from './ui/Button'
-import { exitExamStatus } from '../utils/exitExamStatus'
-import { formatDateTime } from '../utils/formatDate'
+import ExitExamRequestCard from './ExitExamRequestCard'
 import './ExitExamRequests.css'
 
 const REASON_MAX = 1000
 // A request in one of these states stops a new one for the same course (the server applies the same rule).
 const OPEN_STATUSES = ['pending', 'approved']
 
-const formatTime = (value) => (value ? formatDateTime(value) : '—')
 
 // Req 108: in an advising student's details, an Advisor requests an exit exam for the student's single
 // remaining failed course and sees the requests made so far with their status.
@@ -156,45 +154,9 @@ function ExitExamRequests({ token, studentId, onSessionExpired }) {
           <ul className="exit-exam-request-list">
             {[...data.requests]
               .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
-              .map((item) => {
-                const status = exitExamStatus(item.status)
-                return (
-                  <li key={item.id} className={`exit-exam-request is-${item.status}`}>
-                    <div className="exit-exam-request-top">
-                      <div className="exit-exam-request-course">
-                        <strong>{item.course?.code ?? '—'}</strong>
-                        <span>{item.course?.name}</span>
-                      </div>
-                      <Badge tone={status.tone}>{status.label}</Badge>
-                    </div>
-
-                    <p className="exit-exam-request-meta">
-                      Requested {formatTime(item.createdAt)} by {item.requestedBy?.fullName ?? '—'}
-                    </p>
-
-                    <dl className="exit-exam-request-body">
-                      <div>
-                        <dt>Advisor&apos;s reason</dt>
-                        <dd>{item.reason}</dd>
-                      </div>
-                      {/* Req 109: the Coordinator's note; a rejected course must be placed in a valid term. */}
-                      <div>
-                        <dt>Coordinator response</dt>
-                        {item.response ? (
-                          <dd>
-                            {item.response.note}
-                            <span className="exit-exam-request-by">
-                              {item.response.decidedBy?.fullName ?? '—'} · {formatTime(item.response.decidedAt)}
-                            </span>
-                          </dd>
-                        ) : (
-                          <dd className="exit-exam-request-waiting">Awaiting the Coordinator&apos;s decision</dd>
-                        )}
-                      </div>
-                    </dl>
-                  </li>
-                )
-              })}
+              .map((item) => (
+                <ExitExamRequestCard key={item.id} request={item} />
+              ))}
           </ul>
         </div>
       )}

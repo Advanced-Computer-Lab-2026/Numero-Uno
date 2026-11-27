@@ -1,0 +1,110 @@
+/* Req 115: the student's exit exam as a request tracker. One white card in the app's card style; colour only on the
+   progress line and the outcome: approved green, rejected red, pending amber, finished steps in the Academics violet. */
+.exit-tracker {
+  --done: var(--sec, #6d28d9);
+  --result: #b45309;
+  --result-tint: #fffbeb;
+  margin-top: 8px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
+}
+.exit-tracker.is-approved { --result: #047857; --result-tint: #ecfdf5; }
+.exit-tracker.is-rejected { --result: #b91c1c; --result-tint: #fef2f2; }
+
+.exit-tracker > * { padding: 18px 24px; }
+.exit-tracker > * + * { border-top: 1px solid var(--border); }
+
+/* Course */
+.exit-tracker-head h2 { margin: 0; color: var(--text-h); font-size: 18px; font-weight: 700; }
+.exit-tracker-head h2 span { font-weight: 500; }
+.exit-tracker-head p { margin: 4px 0 0; color: var(--text); font-size: 13px; }
+
+/* Progress line: Requested → Under review → Decision */
+.exit-tracker-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  padding-top: 22px;
+  padding-bottom: 20px;
+  list-style: none;
+}
+.exit-tracker-step { position: relative; display: grid; align-content: start; justify-items: center; gap: 2px; text-align: center; }
+/* the line to the previous step */
+.exit-tracker-step + .exit-tracker-step::before {
+  content: '';
+  position: absolute;
+  top: 7px;
+  right: 50%;
+  width: 100%;
+  height: 2px;
+  background: var(--border);
+}
+.exit-tracker-step.done::before, .exit-tracker-step.current::before { background: var(--done); }
+.exit-tracker-step.done.is-approved::before, .exit-tracker-step.done.is-rejected::before { background: var(--result); }
+
+.exit-tracker-dot {
+  position: relative;
+  z-index: 1;
+  width: 16px;
+  height: 16px;
+  margin-bottom: 8px;
+  border: 2px solid var(--border);
+  border-radius: 50%;
+  background: var(--bg);
+  box-sizing: border-box;
+}
+.exit-tracker-step.done .exit-tracker-dot { border-color: var(--done); background: var(--done); }
+.exit-tracker-step.done.is-approved .exit-tracker-dot,
+.exit-tracker-step.done.is-rejected .exit-tracker-dot { border-color: var(--result); background: var(--result); }
+.exit-tracker-step.current .exit-tracker-dot { border-color: var(--result); box-shadow: 0 0 0 4px var(--result-tint); }
+
+.exit-tracker-step-label { color: var(--text-h); font-size: 14px; font-weight: 600; }
+.exit-tracker-step.upcoming .exit-tracker-step-label { color: var(--text); font-weight: 500; }
+.exit-tracker-step.done.is-approved .exit-tracker-step-label,
+.exit-tracker-step.done.is-rejected .exit-tracker-step-label,
+.exit-tracker-step.current .exit-tracker-step-label { color: var(--result); }
+.exit-tracker-step-time { color: var(--text); font-size: 12px; }
+
+/* Outcome */
+.exit-tracker-outcome {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  background: var(--result-tint);
+  color: var(--text-h);
+  font-size: 15px;
+  line-height: 1.45;
+}
+.exit-tracker-outcome-icon {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--bg);
+  color: var(--result);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--result) 30%, transparent);
+}
+
+/* Who wrote what */
+.exit-tracker-notes { display: grid; gap: 14px; margin: 0; }
+.exit-tracker-notes > div { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 16px; }
+.exit-tracker-notes dt { display: grid; color: var(--text); font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.exit-tracker-notes dt span { margin-top: 2px; color: var(--text-h); font-size: 14px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+.exit-tracker-notes dd { margin: 0; color: var(--text-h); font-size: 15px; line-height: 1.55; overflow-wrap: anywhere; }
+.exit-tracker-notes dd.is-empty { color: var(--text); font-style: italic; }
+
+/* Older requests, compact */
+.my-exit-exam-earlier { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--border); }
+.my-exit-exam-earlier h2 { margin: 0 0 12px; font-size: 17px; }
+.my-exit-exam-earlier-list { display: grid; gap: 12px; }
+
+@media (max-width: 600px) {
+  .exit-tracker > * { padding-left: 16px; padding-right: 16px; }
+  .exit-tracker-notes > div { grid-template-columns: 1fr; gap: 4px; }
+  .exit-tracker-step-label { font-size: 13px; }
+}
