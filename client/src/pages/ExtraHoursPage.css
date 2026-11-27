@@ -12,7 +12,9 @@
 .draft-action-error strong { display: block; margin-bottom: 6px; font-size: 1rem; font-weight: 700; }
 .draft-action-error p { margin: 0; font-size: 0.95rem; line-height: 1.6; overflow-wrap: anywhere; }
 .extra-hours-card > .button + h2 { margin-top: 20px; }
-.draft-student-search .search-toolbar { margin-top: 0; }
+.draft-student-search .search-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) 120px; align-items: end; gap: 12px; margin-top: 0; }
+.draft-student-search .search-toolbar .field { min-width: 0; margin: 0; }
+.draft-student-search .search-toolbar > .button { width: 100%; min-width: 0; }
 .draft-student-results { list-style: none; padding: 0; display: grid; gap: 8px; }
 .extra-hours-card .draft-student-results li { margin: 0; }
 .draft-student-results .button { width: 100%; display: flex; flex-direction: column; align-items: start; text-align: left; gap: 5px; padding: 14px 16px; }
@@ -20,15 +22,19 @@
 .draft-selected-student { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 16px 18px; border: 1px solid var(--sec-border, var(--border)); border-radius: 10px; background: var(--sec-tint, var(--bg)); }
 .draft-selected-student > span { min-width: 0; display: grid; gap: 5px; }
 .draft-selected-student > span > span { font-size: 13px; color: var(--text); overflow-wrap: anywhere; }
-.draft-open-form { display: grid; grid-template-columns: minmax(0, 360px) auto; justify-content: start; align-items: end; gap: 12px 16px; padding: 20px; margin: 24px 0 32px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); }
+.draft-open-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 360px); justify-content: start; align-items: end; gap: 16px 20px; padding: 20px; margin: 24px 0 32px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); }
 .draft-open-form .field { margin: 0; }
+.draft-open-form .draft-student-search { min-width: 0; grid-column: 1 / -1; }
+.draft-term-open { display: flex; align-items: end; gap: 16px; grid-column: 1 / -1; }
+.draft-term-open .field { flex: 1 1 360px; }
+.draft-term-open > .button { min-width: 160px; margin: 0; }
 .draft-open-form > .field-hint { grid-column: 1 / -1; margin: 0; }
 .draft-open-form > .button { min-width: 160px; margin: 0; }
 .draft-list-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px 20px; margin-top: 32px; }
 .draft-list-heading h2 { margin: 0; }
 .extra-hours-draft-list .button { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 16px; text-align: left; text-decoration: none; }
 .extra-hours-draft-list .button > span:first-child { flex: 1; min-width: 0; }
-@media (max-width: 600px) { .draft-open-form { grid-template-columns: minmax(0, 1fr); padding: 16px; } .draft-open-form > .button { width: 100%; } }
+@media (max-width: 600px) { .draft-open-form { grid-template-columns: minmax(0, 1fr); padding: 16px; } .draft-term-open { align-items: stretch; flex-direction: column; gap: 12px; } .draft-term-open > .button { width: 100%; } }
 .extra-hours-summary {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));

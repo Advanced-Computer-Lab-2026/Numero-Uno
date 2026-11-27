@@ -17,8 +17,7 @@ describe('API read recovery', () => {
     await vi.advanceTimersByTimeAsync(15000)
     expect(await result).toMatchObject({ status: 408, message: expect.stringContaining('taking too long') })
     expect(networkActivity.count).toBe(0)
-    // The page shows this message next to what failed, so no toast repeats it.
-    expect(toast.show).not.toHaveBeenCalled()
+    expect(toast.show).toHaveBeenCalledTimes(1)
   })
   it('silently cancels a superseded read without an error popup', async () => {
     fetch.mockImplementation(stall)

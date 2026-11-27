@@ -11,12 +11,12 @@ it.each(['', 'sk_live_forbidden'])('refuses missing or live gateway credentials'
 it('uses hosted test checkout and sends only computed price and request metadata', async () => {
   process.env.STRIPE_TEST_SECRET_KEY = 'sk_test_example';
   const spy = jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ livemode: false, id: 'cs_test_example' }) });
-  await gateway.create(request);
+  await gateway.create({ ...request, card_number: 'DO_NOT_FORWARD_PAN', cvv: 'DO_NOT_FORWARD_CVV', gatewayPassword: 'DO_NOT_FORWARD_PASSWORD' });
   const [url, options] = spy.mock.calls[0];
   expect(url).toBe('https://api.stripe.com/v1/checkout/sessions');
   expect(options.headers['Idempotency-Key']).toBe('extra-hours-req-1');
   expect(new URLSearchParams(options.body).get('line_items[0][price_data][unit_amount]')).toBe('260000');
-  expect(options.body).not.toMatch(/card_number|cvv|password/i);
+  expect(options.body).not.toMatch(/card_number|cvv|password|DO_NOT_FORWARD/i);
 });
 it('Req 93 gives each retried checkout its own idempotency key', async () => {
   process.env.STRIPE_TEST_SECRET_KEY = 'sk_test_example';

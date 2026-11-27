@@ -147,7 +147,10 @@ const otherStudents = [
 
 // Create the user if the email is new, otherwise update it; the password hook re-hashes either way.
 async function upsertUser(data) {
-  const user = (await User.findOne({ email: data.email })) ?? new User();
+  // Prefer the stable student ID when an older evaluation seed used a different email.
+  const user = (await User.findOne(data.studentId
+    ? { $or: [{ email: data.email }, { studentId: data.studentId }] }
+    : { email: data.email })) ?? new User();
   user.set({ isActive: true, ...data, password: PASSWORD });
   // Drop any reset code left over from earlier testing (the fields are select:false, so unset explicitly).
   user.set({ resetOtpHash: undefined, resetOtpExpires: undefined, resetOtpAttempts: 0 });

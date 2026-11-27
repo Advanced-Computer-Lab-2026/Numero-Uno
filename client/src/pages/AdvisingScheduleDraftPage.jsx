@@ -18,6 +18,7 @@ import { plural, typeLabel } from '../utils/courseDisplay'
 import { formatDateTime } from '../utils/formatDate'
 import { slotText } from '../utils/templateRules'
 import DraftCourseSlots from '../components/DraftCourseSlots'
+import AdvisingStudentSearch from '../components/AdvisingStudentSearch'
 import Alert from '../components/ui/Alert'
 import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
@@ -60,7 +61,7 @@ const CONFIRM = {
 
 function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
   const [context, setContext] = useState({ status: 'loading' })
-  const [studentId, setStudentId] = useState('')
+  const [student, setStudent] = useState(null)
   const [termId, setTermId] = useState('')
   const [bachelorProjectSeason, setBachelorProjectSeasonState] = useState('')
   const [draft, setDraft] = useState(null)
@@ -121,10 +122,11 @@ function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
 
   const openDraft = async (event) => {
     event.preventDefault()
+    if (!student || !termId) return
     setBusy(true)
     setNotice(null)
     try {
-      const { draft: created } = await createAdvisingScheduleDraft(token, studentId, termId)
+      const { draft: created } = await createAdvisingScheduleDraft(token, student.id, termId)
       await refreshDraft(created.id)
       setNotice('Schedule loaded. Course edits are available while its status is Draft.')
     } catch (error) {
@@ -174,7 +176,6 @@ function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
     } else mutate(() => processAdvisingSchedule(token, draft.id), `Schedule processed. ${draft.student.fullName} can now view and print it.`)
   }
 
-  const studentOptions = context.status === 'loaded' ? context.students.map((student) => ({ value: student.id, label: `${student.fullName} (${student.studentId || student.email})` })) : []
   const termOptions = context.status === 'loaded' ? context.terms.map((term) => ({ value: term.id, label: term.label })) : []
   return <main className="page page-top stacked-page"><Card wide className="card-draft">
     <h1 ref={headingRef} tabIndex={-1}>Advising schedule draft</h1>
@@ -187,11 +188,13 @@ function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
     {context.status === 'loaded' && context.students.length === 0 && <Alert tone="warning">
       No active advising students are available. Check that advising student accounts exist and are active.
     </Alert>}
-    {context.status === 'loaded' && context.terms.length > 0 && context.students.length > 0 && <form className="form draft-open-form" onSubmit={openDraft}>
-      <SelectField id="draft-student" label="Advising student" value={studentId} onChange={(event) => setStudentId(event.target.value)} options={studentOptions} placeholder="Choose a student" required />
-      <SelectField id="draft-term" label="Academic term" value={termId} onChange={(event) => setTermId(event.target.value)} options={termOptions} placeholder="Choose a term" required />
-      <Button type="submit" loading={busy} loadingText="Opening draft…">Create or Open draft</Button>
-    </form>}
+    {context.status === 'loaded' && context.terms.length > 0 && context.students.length > 0 && <div className="form draft-open-form">
+      <AdvisingStudentSearch token={token} selected={student} onSelect={setStudent} onSessionExpired={onSessionExpired} disabled={busy} />
+      <form className="draft-term-open" onSubmit={openDraft}>
+        <SelectField id="draft-term" label="Academic term" value={termId} onChange={(event) => setTermId(event.target.value)} options={termOptions} placeholder="Choose a term" required />
+        <Button type="submit" loading={busy} loadingText="Opening draft…" disabled={!student || !termId}>Create or Open draft</Button>
+      </form>
+    </div>}
   </Card>
 
   {draft && <>
@@ -200,7 +203,7 @@ function AdvisingScheduleDraftPage({ token, onSessionExpired }) {
         <h2>{draft.student.fullName} · {draft.term.label}</h2>
         {/* Req 80 & 81: a complete draft goes to the student for review, then is processed */}
         <div className="page-actions">
-          {draft.status === 'draft' && <Button size="sm" disabled={busy || missing.length > 0 || confirmFor !== null} aria-describedby={missing.length > 0 ? 'draft-still-needed' : undefined} onClick={() => setConfirming('ready')}>Mark ready for student review</Button>}
+          {draft.status === 'draft' && <Button size="sm" disabled={busy || missing.length > 0 || confirmFor !== null} title={missing.length > 0 ? 'Add the required courses and groups before marking this schedule ready.' : undefined} aria-describedby={missing.length > 0 ? 'draft-still-needed' : undefined} onClick={() => setConfirming('ready')}>Mark ready for student review</Button>}
           {draft.status === 'ready_for_review' && <>
             <Button size="sm" variant="secondary" disabled={busy || confirmFor !== null} onClick={() => setConfirming('back')}>Send back to draft</Button>
             <Button size="sm" disabled={busy || confirmFor !== null} onClick={() => setConfirming('process')}>Process schedule</Button>

@@ -28,3 +28,8 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Local requirement notes and evaluator scratch files
+REQ87,88
+REQ90,91,92
+REQ95,96
