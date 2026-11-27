@@ -561,7 +561,7 @@ it('Req95 rejected and deferred workflows preserve decision notes and chronologi
     expect(data.history[1].note).toBe('Review complete: not approved.');
   }
   const second = await ExtraHoursRequest.create({ student: s.student._id, advisor: s.advisor._id, academicTerm: s.row.academicTerm,
-    allowance: 4, baseHours: 4, courses: s.row.courses.toObject(), history: [{ actor: s.advisor._id, event: 'Submitted' }] });
+    allowance: 4, baseHours: 4, graduatingWithinYear: false, courses: s.row.courses.toObject(), history: [{ actor: s.advisor._id, event: 'Submitted' }] });
   await approve({ ...s, row: second });
   await UniversityInstallment.create({ student: s.student._id, reference: 'HISTORY-NEXT', dueDate: new Date(Date.now() + 86400000) });
   expect((await post(s.student, second, 'choice', { option: 'Next Installment' })).status).toBe(200);
