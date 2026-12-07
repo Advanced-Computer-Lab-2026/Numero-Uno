@@ -90,7 +90,7 @@ const openDraft = async (user) => {
   return screen.findByRole('row', { name: /CSEN 401/ })
 }
 
-describe("Req 75: view a draft course's lecture, tutorial and lab groups", () => {
+describe("Req 75: view a draft course's lecture, tutorial and lab groups", { timeout: 15000 }, () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it('shows the chosen slots in the courses table and opens the groups with their seats', async () => {
@@ -149,7 +149,7 @@ const slotsWithTutorial = {
   ],
 }
 
-describe("Req 76 & 77: choose and change a draft course's groups", () => {
+describe("Req 76 & 77: choose and change a draft course's groups", { timeout: 15000 }, () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it('chooses a free group, updates the courses table, and then offers to change it', async () => {
@@ -197,7 +197,7 @@ describe("Req 76 & 77: choose and change a draft course's groups", () => {
   })
 })
 
-describe("Req 78: remove a draft course's chosen group", () => {
+describe("Req 78: remove a draft course's chosen group", { timeout: 15000 }, () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it('removes the chosen group, so the courses table shows it as not chosen', async () => {

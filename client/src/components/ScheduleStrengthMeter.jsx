@@ -1,11 +1,17 @@
-import { useId, useMemo, useState } from 'react'
-import { DAYS } from '../utils/offeringRules'
+import { useEffect, useId, useMemo, useState } from 'react'
+import { chooseDraftCourseSlot, getDraftCourseSlots } from '../api/advisingScheduleDraftApi'
+import { DAYS, toMinutes } from '../utils/offeringRules'
 import { LEVELS, duration, rateSchedule } from '../utils/scheduleStrength'
+import { findMoves, groupText, moveFor } from '../utils/scheduleSuggestions'
+import Button from './ui/Button'
 import './ScheduleStrengthMeter.css'
 
 // Schedule Strength Meter: a password-strength style rating of an advising student's week, shown while the Advisor
 // or Coordinator builds it. It follows every change to the draft, explains what is weak and how to improve it, and
 // points at the problem on a small week view. Advice only: Mark ready is never blocked by it.
+// Stage 2: while the schedule is a draft it also looks through each course's other groups and offers the exact change
+// that helps, with Apply (and Undo). Apply is the same group change as "Choose slots", so the server still checks
+// seats, clashes and the advising deadline.
 
 const STATUS_TEXT = { fail: 'Needs attention', warn: 'Worth a look', pass: 'Looks good' }
 
@@ -45,10 +51,14 @@ function StrengthBar({ score, level }) {
 
 // Monday to Thursday plus Saturday and Sunday, on one shared time scale. The check the user is looking at lights up
 // its days, classes and gaps here.
-function WeekView({ rating, focus }) {
+function WeekView({ rating, focus, preview }) {
   const { sessions, days } = rating
-  const from = Math.min(8 * 60, Math.floor(Math.min(...sessions.map((s) => s.start)) / 60) * 60)
-  const to = Math.max(16 * 60, Math.ceil(Math.max(...sessions.map((s) => s.end)) / 60) * 60)
+  // A change being looked at: its class fades where it is and a dashed copy shows where it would go.
+  const target = preview ? { ...preview.to, start: toMinutes(preview.to.startTime), end: toMinutes(preview.to.endTime) } : null
+  const movingId = preview ? `${preview.offeringId}-${preview.type}` : null
+  const times = target ? [...sessions, target] : sessions
+  const from = Math.min(8 * 60, Math.floor(Math.min(...times.map((s) => s.start)) / 60) * 60)
+  const to = Math.max(16 * 60, Math.ceil(Math.max(...times.map((s) => s.end)) / 60) * 60)
   const span = to - from
   const at = (minutes) => `${((minutes - from) / span) * 100}%`
   const size = (minutes) => `${(minutes / span) * 100}%`
@@ -75,28 +85,53 @@ function WeekView({ rating, focus }) {
           <span className="strength-week-head"><abbr title={day}>{day.slice(0, 3)}</abbr><small>{onDay.length ? onDay.length : 'Free'}</small></span>
           <div className="strength-week-col">
             {hours.map((hour) => <span key={hour} className="strength-week-line" style={{ top: at(hour) }} aria-hidden="true" />)}
-            {!onDay.length && <span className="strength-week-free">Free day</span>}
+            {!onDay.length && !(target?.day === day) && <span className="strength-week-free">Free day</span>}
             {focusGaps.filter((gap) => gap.day === day).map((gap) => <span key={gap.from} className="strength-week-gap" style={{ top: at(gap.start), height: size(gap.minutes) }}>
               <span>{duration(gap.minutes)}</span>
             </span>)}
             {onDay.map((session) => <span
               key={session.id}
-              className={`strength-week-class tone-${toneOf(session.code)} ${focusSessions.has(session.id) ? 'is-flagged' : ''}`}
+              className={`strength-week-class tone-${toneOf(session.code)} ${session.id === movingId ? 'is-moving' : focusSessions.has(session.id) ? 'is-flagged' : ''}`}
               style={{ top: at(session.start), height: size(session.end - session.start) }}
               title={`${session.label} · group ${session.groupNumber} · ${session.startTime}–${session.endTime}${session.room ? ` · ${session.room}` : ''}`}
             >
               <strong>{session.code}</strong>
               <span>{session.type === 'lecture' ? 'Lec' : session.type === 'tutorial' ? 'Tut' : 'Lab'} {session.groupNumber}</span>
             </span>)}
+            {target?.day === day && <span className="strength-week-ghost" style={{ top: at(target.start), height: size(target.end - target.start) }}>
+              <strong>{preview.code}</strong>
+              <span>New: {target.type === 'lecture' ? 'Lec' : target.type === 'tutorial' ? 'Tut' : 'Lab'} {target.groupNumber}</span>
+            </span>}
           </div>
         </div>
       })}
     </div>
-    <figcaption className="strength-week-caption">Friday is always off. Point at a check to see it on the week.</figcaption>
+    <figcaption className="strength-week-caption">{preview
+      ? `Preview: ${preview.label} moves to ${groupText(preview.to)}.`
+      : 'Friday is always off. Point at a check to see it on the week.'}</figcaption>
   </figure>
 }
 
-function CheckItem({ check, active, onFocus }) {
+// One concrete change: what moves where, seats left, the score it leads to, and Apply.
+function Suggestion({ move, busy, disabled, onApply, onPreview, best = false }) {
+  const fixed = Object.keys(move.fixes).length
+  return <div className={`strength-move ${best ? 'is-best' : ''}`} onMouseEnter={onPreview} onFocus={onPreview}>
+    <div className="strength-move-text">
+      {best && <span className="strength-move-eyebrow">Best next change</span>}
+      <p>Move <strong>{move.label}</strong> from {groupText(move.from)} to <strong>{groupText(move.to)}</strong>.</p>
+      <p className="strength-move-meta">
+        {move.seatsLeft} {move.seatsLeft === 1 ? 'seat' : 'seats'} left · no clash{best && ` · ${fixed ? `fixes ${fixed} ${fixed === 1 ? 'check' : 'checks'}` : 'raises the overall score'}`}
+      </p>
+    </div>
+    <span className="strength-move-score" aria-label={`Score would go to ${move.score}, up ${move.delta}`}>
+      <span aria-hidden="true">→ {move.score}</span><small aria-hidden="true">+{move.delta}</small>
+    </span>
+    <Button size="sm" variant={best ? 'primary' : 'secondary'} loading={busy} loadingText="Applying…" disabled={disabled}
+      onClick={onApply} aria-label={`Apply: move ${move.label} to ${groupText(move.to)}`}>Apply</Button>
+  </div>
+}
+
+function CheckItem({ check, active, onFocus, move, noMove, applying, onApply, onPreview }) {
   return <li
     className={`strength-check strength-check-${check.status} ${active ? 'is-active' : ''}`}
     tabIndex={0}
@@ -107,23 +142,26 @@ function CheckItem({ check, active, onFocus }) {
     <div className="strength-check-body">
       <p className="strength-check-title"><span className="visually-hidden">{STATUS_TEXT[check.status]}: </span>{check.title}</p>
       {check.detail && <p className="strength-check-detail">{check.detail}</p>}
-      {check.tip && <p className="strength-check-tip"><span>Try</span>{check.tip}</p>}
+      {move
+        ? <Suggestion move={move} busy={applying === move.id} disabled={applying !== null} onApply={() => onApply(move)} onPreview={() => onPreview(check.id)} />
+        : check.tip && <p className="strength-check-tip"><span>Try</span>{check.tip}</p>}
+      {!move && noMove && check.status !== 'pass' && <p className="strength-check-none">No free group of any course fixes this on its own.</p>}
     </div>
   </li>
 }
 
-function CheckGroup({ title, note, checks, showPassed, activeId, onFocus }) {
+function CheckGroup({ title, note, checks, showPassed, activeId, onFocus, suggest }) {
   const visible = showPassed ? checks : checks.filter((check) => check.status !== 'pass')
   return <div className="strength-group">
     <h4 className="strength-group-title">{title}</h4>
     {note && <p className="strength-group-note">{note}</p>}
     {visible.length > 0
-      ? <ul className="strength-checks">{visible.map((check) => <CheckItem key={check.id} check={check} active={check.id === activeId} onFocus={() => onFocus(check.id)} />)}</ul>
-      : checks.length > 0 && <p className="strength-group-clear"><StatusIcon status="pass" />All {checks.length} checks pass.</p>}
+      ? <ul className="strength-checks">{visible.map((check) => <CheckItem key={check.id} check={check} active={check.id === activeId} onFocus={() => onFocus(check.id)} {...suggest(check)} />)}</ul>
+      : checks.length > 0 && <p className="strength-group-clear"><StatusIcon status="pass" />{checks.length === 1 ? 'Its check passes.' : `All ${checks.length} checks pass.`}</p>}
   </div>
 }
 
-function ScheduleStrengthMeter({ draft, preferences }) {
+function ScheduleStrengthMeter({ draft, preferences, token, editable = false, onChanged, onSessionExpired }) {
   const headingId = useId()
   const rating = useMemo(() => rateSchedule({
     entries: draft.entries,
@@ -134,6 +172,54 @@ function ScheduleStrengthMeter({ draft, preferences }) {
 
   const [showPassed, setShowPassed] = useState(false)
   const [hovered, setHovered] = useState(null)
+
+  // Stage 2: every chosen course's groups, fetched again after each change (seats move, also by other users).
+  const suggesting = editable && Boolean(token) && rating.score !== null
+  const optionsKey = suggesting ? `${draft.id}|${draft.updatedAt ?? ''}|${rating.sessions.map((s) => `${s.id}:${s.groupNumber}`).join(',')}` : null
+  const [loaded, setLoaded] = useState({ key: null, options: {}, error: null })
+  useEffect(() => {
+    if (!optionsKey) return undefined
+    let cancelled = false
+    const courses = draft.entries.filter((entry) => Object.values(entry.slots ?? {}).some(Boolean))
+    Promise.all(courses.map((entry) => getDraftCourseSlots(token, draft.id, entry.offering.id).then((result) => [entry.offering.id, result])))
+      .then((pairs) => { if (!cancelled) setLoaded({ key: optionsKey, options: Object.fromEntries(pairs), error: null }) })
+      .catch((error) => {
+        if (cancelled) return
+        if (error.status === 401) onSessionExpired?.(error.message)
+        else setLoaded({ key: optionsKey, options: {}, error: 'Suggestions are unavailable right now. The rating above is still up to date.' })
+      })
+    return () => { cancelled = true }
+  }, [optionsKey, token, draft.id, draft.entries, onSessionExpired])
+  const ready = suggesting && loaded.key === optionsKey && !loaded.error
+  const moves = useMemo(() => (ready ? findMoves({
+    entries: draft.entries,
+    preferences,
+    creditHours: draft.creditHours,
+    studentName: draft.student?.fullName,
+    options: loaded.options,
+  }).moves : []), [ready, draft.entries, draft.creditHours, draft.student?.fullName, preferences, loaded.options])
+
+  // The change being applied (its id), and what happened: { tone, message, undo }.
+  const [applying, setApplying] = useState(null)
+  const [outcome, setOutcome] = useState(null)
+  const apply = async (move, { undoing = false } = {}) => {
+    setApplying(move.id)
+    setOutcome(null)
+    setHovered(null)
+    try {
+      const { draft: updated } = await chooseDraftCourseSlot(token, draft.id, move.offeringId, move.type, move.slotId)
+      onChanged?.(updated)
+      setOutcome(undoing
+        ? { tone: 'info', message: `Undone: ${move.label} is back in ${groupText(move.to)}.` }
+        : { tone: 'success', message: `${move.label} moved to ${groupText(move.to)}.`,
+          undo: { ...move, id: `undo-${move.id}`, slotId: move.previousSlotId, previousSlotId: move.slotId, from: move.to, to: move.from } })
+    } catch (error) {
+      if (error.status === 401) onSessionExpired?.(error.message)
+      else setOutcome({ tone: 'error', message: error.message })
+    } finally {
+      setApplying(null)
+    }
+  }
 
   // How much the last change moved the score. Worked out while rendering (not in an effect) so the change chip
   // appears with the new score; `stamp` restarts its fade each time.
@@ -149,6 +235,16 @@ function ScheduleStrengthMeter({ draft, preferences }) {
   const issue = rating.checks.find((check) => check.status !== 'pass')
   const focus = rating.checks.find((check) => check.id === hovered) ?? issue ?? null
   const passed = rating.counts.pass
+  const best = moves[0] ?? null
+  // The change shown on the week: the one for the check being looked at, or the best one.
+  const preview = hovered === 'best' ? best : hovered ? moveFor(moves, hovered) : null
+  const suggest = (check) => ({
+    move: check.status === 'pass' ? null : moveFor(moves, check.id),
+    noMove: ready,
+    applying,
+    onApply: (move) => apply(move),
+    onPreview: setHovered,
+  })
 
   const header = <div className="strength-head">
     <div>
@@ -193,8 +289,22 @@ function ScheduleStrengthMeter({ draft, preferences }) {
       {rating.missing.length > 0 && <span className="strength-chip strength-chip-muted">Rating so far: {rating.missing.length} {rating.missing.length === 1 ? 'group' : 'groups'} still to choose</span>}
     </div>
 
+    {suggesting && <div className="strength-assist" aria-live="polite">
+      {outcome && <div className={`strength-outcome strength-outcome-${outcome.tone}`} role={outcome.tone === 'error' ? 'alert' : 'status'}>
+        <StatusIcon status={outcome.tone === 'error' ? 'fail' : 'pass'} />
+        <span>{outcome.message}</span>
+        {outcome.undo && <Button size="sm" variant="link" disabled={applying !== null} onClick={() => apply(outcome.undo, { undoing: true })}>Undo</Button>}
+      </div>}
+      {loaded.key !== optionsKey && <p className="strength-searching"><span className="strength-spinner" aria-hidden="true" />Looking for better groups…</p>}
+      {loaded.key === optionsKey && loaded.error && <p className="strength-searching">{loaded.error}</p>}
+      {ready && best && <div onMouseLeave={() => setHovered(null)}>
+        <Suggestion best move={best} busy={applying === best.id} disabled={applying !== null} onApply={() => apply(best)} onPreview={() => setHovered('best')} />
+      </div>}
+      {ready && !best && rating.score < 100 && <p className="strength-searching is-done"><StatusIcon status="pass" />No single group change makes this week better: every other free group scores the same or lower.</p>}
+    </div>}
+
     <div className="strength-body">
-      <WeekView rating={rating} focus={focus} />
+      <WeekView rating={rating} focus={focus} preview={preview} />
       <div className="strength-list" onMouseLeave={() => setHovered(null)}>
         <CheckGroup
           title={`${firstName}'s preferences`}
@@ -203,8 +313,9 @@ function ScheduleStrengthMeter({ draft, preferences }) {
           showPassed={showPassed}
           activeId={focus?.id}
           onFocus={setHovered}
+          suggest={suggest}
         />
-        <CheckGroup title="A healthy week" checks={weekChecks} showPassed={showPassed} activeId={focus?.id} onFocus={setHovered} />
+        <CheckGroup title="A healthy week" checks={weekChecks} showPassed={showPassed} activeId={focus?.id} onFocus={setHovered} suggest={suggest} />
         {passed > 0 && <button type="button" className="strength-toggle" aria-expanded={showPassed} onClick={() => setShowPassed((value) => !value)}>
           {showPassed ? 'Hide passed checks' : `Show ${passed} passed ${passed === 1 ? 'check' : 'checks'}`}
         </button>}

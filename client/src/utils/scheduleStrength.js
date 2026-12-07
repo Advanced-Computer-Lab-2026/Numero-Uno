@@ -128,6 +128,8 @@ function preferenceCheck(item, sessions, days, firstName) {
     return {
       ...base,
       status: 'fail',
+      // Partly met: every class moved out of the time counts, so fixing one of three is progress.
+      credit: 0.5 * (1 - hit.length / sessions.length),
       title: `${plural(hit.length, 'class')} between ${item.startTime} and ${item.endTime}`,
       detail: `${who} asked to avoid that time.`,
       tip: `Look for other groups of ${list([...new Set(hit.map((s) => s.label))])}.`,
@@ -303,7 +305,7 @@ export function rateSchedule({ entries = [], preferences = null, creditHours = n
 
   const checks = [...student, ...week]
   const total = checks.reduce((sum, check) => sum + check.weight, 0)
-  const earned = checks.reduce((sum, check) => sum + check.weight * SCORE_OF[check.status], 0)
+  const earned = checks.reduce((sum, check) => sum + check.weight * (check.credit ?? SCORE_OF[check.status]), 0)
   const score = Math.round((earned / total) * 100)
   const sortChecks = (group) => group.sort((a, b) => ORDER_OF[a.status] - ORDER_OF[b.status] || (a.priority ?? 0) - (b.priority ?? 0) || b.weight - a.weight)
   const counts = { pass: 0, warn: 0, fail: 0 }

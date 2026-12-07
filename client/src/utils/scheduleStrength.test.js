@@ -88,3 +88,14 @@ describe('Schedule Strength Meter rules', () => {
     expect([45, 180, 270].map(duration)).toEqual(['45m', '3h', '4h 30m'])
   })
 })
+
+describe('partly met wishes', () => {
+  it('gives credit for every class moved out of an avoided time', () => {
+    const preferences = { items: [{ type: 'avoided-time', priority: 1, startTime: '08:00', endTime: '10:00' }] }
+    const early = (code, day) => course(code, { lecture: slot(day, '08:30', '10:00') })
+    const three = rateSchedule({ entries: [early('A 1', 'Sunday'), early('B 1', 'Monday'), early('C 1', 'Tuesday')], preferences })
+    const two = rateSchedule({ entries: [early('A 1', 'Sunday'), early('B 1', 'Monday'), course('C 1', { lecture: slot('Monday', '10:15', '11:45') })], preferences })
+    expect(two.checks[0].status).toBe('fail')
+    expect(two.score).toBeGreaterThan(three.score)
+  })
+})
