@@ -77,7 +77,9 @@ const openDraft = async (user) => {
   return screen.findByRole('row', { name: /CSEN 401/ })
 }
 
-describe('Req 80 & 81: mark a schedule ready for review, then process it', () => {
+// These walk the whole draft page (now with the Schedule Strength Meter) through several steps; with every test
+// file running at once they can pass 5 seconds, so they get more time.
+describe('Req 80 & 81: mark a schedule ready for review, then process it', { timeout: 15000 }, () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it('marks a complete draft ready, locks it, then processes it', async () => {
