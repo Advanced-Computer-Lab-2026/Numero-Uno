@@ -29,17 +29,20 @@ const timeMachine = {
     course('c3', 'CSEN 301', 3, { status: 'current', prerequisites: ['c1'] }),
     course('c4', 'CSEN 401', 4, { prerequisites: ['c3'] }),
     course('c5', 'CSEN 501', 5, { prerequisites: ['c4'] }),
+    // Electives: CSEN 1005 (AI) is open now; CSEN 905 (Mobile & IoT) waits for CSEN 501.
+    course('e1', 'CSEN 1005', 7, { type: 'elective' }),
+    course('e2', 'CSEN 905', 7, { type: 'elective', prerequisites: ['c5'] }),
   ],
 }
 
 const ok = (data) => ({ ok: true, status: 200, json: async () => ({ success: true, data }) })
 
-function stubApi() {
+function stubApi(record = timeMachine) {
   const fetchMock = vi.fn(async (url) => {
     if (url.includes('/transcript/students')) {
       return ok({ students: [{ id: 's1', fullName: 'Omar Sameh', studentId: '60-8401', email: 'omar@student.guc.edu.eg' }] })
     }
-    if (url.endsWith('/advising-students/s1/time-machine')) return ok(timeMachine)
+    if (url.endsWith('/advising-students/s1/time-machine')) return ok(record)
     return { ok: false, status: 404, json: async () => ({ success: false, error: 'Not found' }) }
   })
   vi.stubGlobal('fetch', fetchMock)
@@ -73,7 +76,7 @@ describe('Graduation Time Machine page', { timeout: 15000 }, () => {
 
     expect(within(finish()).getByText('Winter 2029/2030')).toBeInTheDocument()
     expect(within(finish()).getByText('+2 terms later')).toBeInTheDocument()
-    expect(screen.getByText(/2 courses that need it are highlighted/)).toBeInTheDocument()
+    expect(screen.getByText(/3 courses that need it are highlighted/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /CSEN 501 .*hit by a what-if/ })).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Reset to the real record' }))
@@ -81,6 +84,37 @@ describe('Graduation Time Machine page', { timeout: 15000 }, () => {
     expect(screen.queryByText(/hit by a what-if/)).not.toBeInTheDocument()
     // Only reads: one request, never a write.
     expect(fetchMock.mock.calls.every(([, options = {}]) => !options.method || options.method === 'GET')).toBe(true)
+  })
+
+  it('lights up a career track and shows what it needs and what it costs', async () => {
+    stubApi({ ...timeMachine, electivesRequired: 1 })
+    skipTour('s1')
+    const user = userEvent.setup()
+    render(<GraduationTimeMachinePage user={{ id: 's1', role: 'advising_student' }} token="t" />)
+    await screen.findByRole('heading', { name: 'Omar Sameh' })
+    expect(within(finish()).getByText('Winter 2028/2029')).toBeInTheDocument()
+
+    const mobile = screen.getByRole('button', { name: /Mobile & IoT/ })
+    await user.click(mobile)
+    expect(mobile).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText(/needs CSEN 501 first/)).toBeInTheDocument()
+    expect(screen.getByText(/The estimate takes CSEN 905/)).toBeInTheDocument()
+    // CSEN 905 can only follow CSEN 501, so the track costs a year.
+    expect(within(finish()).getByText(/with Mobile & IoT/)).toBeInTheDocument()
+    expect(within(finish()).getByText('Winter 2029/2030')).toBeInTheDocument()
+    expect(within(finish()).getByText('+2 terms later')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /CSEN 905/ }).closest('.tm-course')).toHaveClass('is-track')
+    expect(screen.getByRole('button', { name: /CSEN 1005/ }).closest('.tm-course')).toHaveClass('is-dimmed')
+
+    // Switching to AI: its elective is open now, so no delay.
+    await user.click(screen.getByRole('button', { name: /AI & Machine Learning/ }))
+    expect(mobile).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByText(/The estimate takes CSEN 1005/)).toBeInTheDocument()
+    expect(within(finish()).getByText('Winter 2028/2029')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Clear track' }))
+    expect(screen.queryByText(/The estimate takes/)).not.toBeInTheDocument()
+    expect(within(finish()).getByText('Estimated graduation')).toBeInTheDocument()
   })
 
   it('lets an Advisor search for the student first', async () => {
@@ -105,12 +139,12 @@ describe('Graduation Time Machine guided tour', { timeout: 15000 }, () => {
     const { unmount } = render(<GraduationTimeMachinePage user={{ id: 's1', role: 'advising_student' }} token="t" />)
 
     const tour = await screen.findByRole('dialog', { name: 'Your graduation date' })
-    expect(within(tour).getByText('Step 1 of 6')).toBeInTheDocument()
+    expect(within(tour).getByText('Step 1 of 7')).toBeInTheDocument()
     expect(within(tour).queryByRole('button', { name: 'Back' })).not.toBeInTheDocument()
 
     await user.click(within(tour).getByRole('button', { name: 'Next' }))
     expect(await screen.findByRole('dialog', { name: 'Read the colours' })).toBeInTheDocument()
-    expect(screen.getByText('Step 2 of 6')).toBeInTheDocument()
+    expect(screen.getByText('Step 2 of 7')).toBeInTheDocument()
 
     await user.keyboard('{ArrowRight}')
     expect(await screen.findByRole('dialog', { name: 'The prerequisite map' })).toBeInTheDocument()
@@ -137,7 +171,7 @@ describe('Graduation Time Machine guided tour', { timeout: 15000 }, () => {
 
     await user.click(screen.getByRole('button', { name: 'Take the tour' }))
     await screen.findByRole('dialog', { name: 'Your graduation date' })
-    for (const title of ['Read the colours', 'The prerequisite map', 'Try “I fail this”', 'See what it costs', 'Term by term']) {
+    for (const title of ['Read the colours', 'The prerequisite map', 'Try “I fail this”', 'See what it costs', 'Pick a career track', 'Term by term']) {
       await user.click(screen.getByRole('button', { name: 'Next' }))
       expect(await screen.findByRole('dialog', { name: title })).toBeInTheDocument()
     }
@@ -163,9 +197,9 @@ describe('Graduation Time Machine guided tour', { timeout: 15000 }, () => {
 describe('Graduation Time Machine long columns', { timeout: 15000 }, () => {
   it('folds a column with many electives behind "Show more", and opens it again', async () => {
     const electives = [1, 2, 3, 4, 5, 6].map((n) =>
-      course(`e${n}`, `CSEN 90${n}`, 9, { type: 'elective', seasons: ['Winter', 'Spring'] }),
+      course(`x${n}`, `CSEN 90${n}`, 9, { type: 'elective', seasons: ['Winter', 'Spring'] }),
     )
-    vi.stubGlobal('fetch', vi.fn(async () => ok({ ...timeMachine, electivesRequired: 2, courses: [...timeMachine.courses, ...electives] })))
+    vi.stubGlobal('fetch', vi.fn(async () => ok({ ...timeMachine, electivesRequired: 2, courses: [...timeMachine.courses.filter((item) => item.type !== 'elective'), ...electives] })))
     skipTour('s1')
     const user = userEvent.setup()
     render(<GraduationTimeMachinePage user={{ id: 's1', role: 'advising_student' }} token="t" />)

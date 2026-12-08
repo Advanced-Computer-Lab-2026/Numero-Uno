@@ -133,3 +133,40 @@ describe('Graduation Time Machine folded columns', () => {
     expect(hidden).toBe(3)
   })
 })
+
+describe('Graduation Time Machine with a career track', () => {
+  // ready1 can be taken now; trackA is the track's, but needs `gate` (Winter) first; trackB is ready.
+  const courses = [
+    course('gate', { semester: 7, seasons: ['Winter'], hours: 4 }),
+    course('ready1', { semester: 9, type: 'elective', hours: 4 }),
+    course('trackA', { semester: 9, type: 'elective', hours: 4, prerequisites: ['gate'] }),
+    course('trackB', { semester: 10, type: 'elective', hours: 4 }),
+  ]
+  const placedElectives = (estimate) =>
+    estimate.terms.flatMap((term) => term.courses.map((c) => c.id)).filter((id) => id !== 'gate').sort()
+
+  it('takes the track’s electives, waiting for a locked one rather than taking another', () => {
+    const plain = estimateGraduation({ courses, creditLimit: 30, currentTerm: NOW, electivesRequired: 2 })
+    const track = estimateGraduation({
+      courses,
+      creditLimit: 30,
+      currentTerm: NOW,
+      electivesRequired: 2,
+      preferredElectives: new Set(['trackA', 'trackB']),
+    })
+    expect(placedElectives(plain)).toEqual(['ready1', 'trackB'])
+    expect(placedElectives(track)).toEqual(['trackA', 'trackB'])
+    expect(termsLater(plain.finish, track.finish)).toBe(1)
+  })
+
+  it('tops up from other electives when the track has too few', () => {
+    const track = estimateGraduation({
+      courses,
+      creditLimit: 30,
+      currentTerm: NOW,
+      electivesRequired: 2,
+      preferredElectives: new Set(['trackB']),
+    })
+    expect(placedElectives(track)).toEqual(['ready1', 'trackB'])
+  })
+})

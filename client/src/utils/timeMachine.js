@@ -96,8 +96,16 @@ function chainDepths(courses) {
 // before it is taken costs one extra attempt: its first try fills its hours that term, then it is taken again.
 // Returns { terms, finish, stuck }: `terms` lists each Winter and Spring until the last course (Summer only when
 // something is placed in it), `finish` is the term the last course is passed (the current term when nothing
-// remains), and `stuck` lists the courses that can never be placed.
-export function estimateGraduation({ courses, whatIf = new Set(), creditLimit, currentTerm, electivesRequired = 0 }) {
+// remains), and `stuck` lists the courses that can never be placed. With `preferredElectives` (a career track), the
+// electives come from that set while it still has enough of them, even if that means waiting for one to unlock.
+export function estimateGraduation({
+  courses,
+  whatIf = new Set(),
+  creditLimit,
+  currentTerm,
+  electivesRequired = 0,
+  preferredElectives = null,
+}) {
   const passed = passedAtStart(courses, whatIf)
   const attemptsLeft = new Map()
   const electives = []
@@ -141,8 +149,17 @@ export function estimateGraduation({ courses, whatIf = new Set(), creditLimit, c
       placed.push(course)
       hours += course.creditHours
     }
+    // Preferred electives not yet passed or chosen: while they can still cover what is needed, take no other.
+    const preferredLeft = preferredElectives
+      ? electives.filter((course) => preferredElectives.has(course.id) && !attemptsLeft.has(course.id) && !passed.has(course.id)).length
+      : 0
+    let preferredTaken = 0
+    newElectives.sort((a, b) => Number(preferredElectives?.has(b.id) ?? 0) - Number(preferredElectives?.has(a.id) ?? 0))
     for (const course of newElectives) {
       if (electivesStillNeeded === 0 || !fits(course)) continue
+      const preferred = preferredElectives?.has(course.id)
+      if (preferredElectives && !preferred && preferredLeft - preferredTaken >= electivesStillNeeded) continue
+      if (preferred) preferredTaken += 1
       const extra = whatIf.has(course.id) ? 1 : 0
       attemptsLeft.set(course.id, 1 + extra)
       electivesStillNeeded -= 1
@@ -201,13 +218,17 @@ export const COLUMN_LIMIT = 4
 
 // The courses a folded column shows: the `limit` that matter most, kept in their curriculum order. What matters most:
 // a what-if, a course it delays, a failure, a course being taken now; for electives, the ones already taken or picked
-// by the estimate; then courses still to take; passed courses last. `picked` holds the course ids the estimate places.
-export function foldColumn(courses, { limit = COLUMN_LIMIT, statuses, whatIf = new Set(), affected = new Set(), picked = new Set() }) {
+// by the estimate; then courses still to take; passed courses last. `picked` holds the course ids the estimate places;
+// `highlight` the courses a chosen career track lights up.
+export function foldColumn(
+  courses,
+  { limit = COLUMN_LIMIT, statuses, whatIf = new Set(), affected = new Set(), picked = new Set(), highlight = new Set() },
+) {
   if (courses.length <= limit) return { shown: courses, hidden: 0 }
   const rank = (course) => {
     const status = statuses.get(course.id)
     if (whatIf.has(course.id)) return 0
-    if (affected.has(course.id)) return 1
+    if (affected.has(course.id) || highlight.has(course.id)) return 1
     if (status === 'failed') return 2
     if (status === 'current') return 3
     if (course.type === 'elective') return status === 'completed' ? 3 : picked.has(course.id) ? 4 : 6
