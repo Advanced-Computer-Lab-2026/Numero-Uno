@@ -34,6 +34,7 @@ import TranscriptPage from './pages/TranscriptPage'
 import AcademicRecordsPage from './pages/AcademicRecordsPage'
 import GraduationTimeMachinePage from './pages/GraduationTimeMachinePage'
 import CareerExplorerPage from './pages/CareerExplorerPage'
+import PolicySandboxPage from './pages/PolicySandboxPage'
 import AdvisingScheduleDraftPage from './pages/AdvisingScheduleDraftPage'
 import SchedulingPreferencesPage from './pages/SchedulingPreferencesPage'
 import MandatoryCourseRemovalRequestsPage from './pages/MandatoryCourseRemovalRequestsPage'
@@ -293,6 +294,10 @@ function App() {
       {/* Pitch feature: Elective Career Explorer */}
       {p === 'career-explorer' && ['advising_student', 'advisor', 'coordinator'].includes(session.user.role) && (
         <CareerExplorerPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {/* Pitch feature: Policy Sandbox */}
+      {p === 'policy-sandbox' && session.user.role === 'coordinator' && (
+        <PolicySandboxPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
       )}
       {/* Req 114 */}
       {p === 'my-graduation-plan' && session.user.role === 'advising_student' && (

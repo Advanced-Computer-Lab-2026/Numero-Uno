@@ -92,4 +92,4 @@ async function getTimeMachine(studentId, now = new Date()) {
   };
 }
 
-module.exports = { getTimeMachine };
+module.exports = { getTimeMachine, bestStatuses, STATUS_OF };

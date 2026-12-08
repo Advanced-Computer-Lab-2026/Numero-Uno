@@ -43,6 +43,8 @@ export const NAV_ITEMS = [
     description: 'See what each course unlocks, and what failing one would do to the graduation date.' },
   { page: 'career-explorer', label: 'Career Explorer', group: 'academics', roles: ['advising_student', 'advisor', 'coordinator'],
     description: 'Pick a career track and see which electives lead there.' },
+  { page: 'policy-sandbox', label: 'Policy Sandbox', group: 'academics', roles: ['coordinator'],
+    description: 'Try a credit-hour rule change and see who would graduate on time.' },
   { page: 'my-exit-exam', label: 'My exit exam', group: 'academics', roles: ['advising_student'],
     description: 'Your exit-exam request and its status.' },
   { page: 'exit-exam-requests', label: 'Exit-exam requests', group: 'academics', roles: ['coordinator'],

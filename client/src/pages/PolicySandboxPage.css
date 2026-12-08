@@ -1,0 +1,233 @@
+/* Policy Sandbox. Builds on the Time Machine's colours (GraduationTimeMachinePage.css). Flat colours only; every
+   text colour meets WCAG AA on its background. */
+
+.ps-control,
+.ps-movers,
+.ps-limits {
+  h2 {
+    margin: 0;
+    font-size: 1.1rem;
+    color: var(--text-h);
+  }
+}
+
+.ps-control-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.ps-value {
+  font-size: 1.4rem;
+  font-weight: 800;
+  color: var(--sec-strong, #5b21b6);
+  font-variant-numeric: tabular-nums;
+}
+
+.ps-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+
+  input[type='range'] {
+    flex: 1;
+    min-width: 120px;
+    accent-color: var(--sec, #6d28d9);
+  }
+}
+
+/* Today next to "with the change". */
+.ps-results {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 22px;
+}
+
+.ps-stat {
+  padding: 16px 18px;
+  background: #fff;
+  border: 1px solid var(--border, #e5e7eb);
+  border-radius: var(--radius, 12px);
+
+  &.is-changed {
+    background: var(--tm-available-t);
+    border-color: var(--tm-available-s);
+    border-left: 5px solid var(--tm-available);
+  }
+  &.is-up {
+    background: var(--tm-completed-t);
+    border-color: var(--tm-completed-s);
+    border-left-color: var(--tm-completed);
+  }
+  &.is-down {
+    background: var(--tm-failed-t);
+    border-color: var(--tm-failed-s);
+    border-left-color: var(--tm-failed);
+  }
+}
+
+.ps-number {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+  margin: 6px 0 0;
+  color: #374151;
+
+  strong {
+    font-size: 2.2rem;
+    font-weight: 800;
+    line-height: 1.1;
+    color: var(--text-h);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.ps-diff {
+  align-self: center;
+  padding: 3px 10px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #374151;
+  background: #fff;
+  border: 1px solid var(--border, #e5e7eb);
+  border-radius: 999px;
+}
+.is-up .ps-diff {
+  color: #fff;
+  background: var(--tm-completed);
+  border-color: var(--tm-completed);
+}
+.is-down .ps-diff {
+  color: #fff;
+  background: var(--tm-failed);
+  border-color: var(--tm-failed);
+}
+
+.ps-results-note {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+/* Who the change moves, in two lists. */
+.ps-movers,
+.ps-limits {
+  margin-top: 26px;
+}
+
+.ps-groups {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 12px;
+}
+
+.ps-group {
+  --c: var(--tm-completed);
+  --t: var(--tm-completed-t);
+  padding: 14px 16px;
+  background: var(--t);
+  border: 1px solid var(--border, #e5e7eb);
+  border-top: 4px solid var(--c);
+  border-radius: var(--radius, 12px);
+
+  &.is-down {
+    --c: var(--tm-failed);
+    --t: var(--tm-failed-t);
+  }
+  h3 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-size: 1rem;
+    color: var(--c);
+  }
+  h3 small {
+    padding: 0 8px;
+    font-size: 0.8rem;
+    color: #fff;
+    background: var(--c);
+    border-radius: 999px;
+  }
+  ul {
+    display: grid;
+    gap: 8px;
+    margin: 10px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 12px;
+    align-items: center;
+    padding: 10px 12px;
+    background: #fff;
+    border: 1px solid var(--border, #e5e7eb);
+    border-radius: 10px;
+  }
+  .button {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+}
+
+.ps-who {
+  display: grid;
+  gap: 2px;
+
+  strong {
+    color: var(--text-h, #111827);
+  }
+
+  span {
+    font-size: 0.8rem;
+    color: #4b5563;
+  }
+}
+
+.ps-change {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 0.85rem;
+  color: #374151;
+}
+
+.ps-deadline {
+  color: #4b5563;
+}
+
+.ps-notes {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  color: #374151;
+}
+
+.ps-not-counted {
+  margin-top: 10px;
+
+  summary {
+    cursor: pointer;
+    font-weight: 600;
+    color: var(--sec-strong, #5b21b6);
+  }
+  ul {
+    margin: 8px 0 0;
+    padding-left: 20px;
+    font-size: 0.9rem;
+    color: #374151;
+  }
+}
+
+@media (max-width: 760px) {
+  .ps-results,
+  .ps-groups {
+    grid-template-columns: 1fr;
+  }
+}

@@ -16,6 +16,7 @@ import {
 } from '../utils/timeMachine'
 import GuidedTour from '../components/GuidedTour'
 import { hasSeenTour } from '../utils/guidedTour'
+import { clearTimeMachineStudent, pendingTimeMachineStudent } from '../utils/timeMachineHandoff'
 import Alert from '../components/ui/Alert'
 import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
@@ -406,8 +407,10 @@ function TimeMachine({ data }) {
 
 function GraduationTimeMachinePage({ user, token, onSessionExpired }) {
   const isStudent = user?.role === 'advising_student'
-  const [selectedId, setSelectedId] = useState(isStudent ? user.id : '')
-  const [state, setState] = useState(isStudent ? { status: 'loading' } : null)
+  // Staff can arrive here from the Policy Sandbox with a student already chosen.
+  const [selectedId, setSelectedId] = useState(() => (isStudent ? user.id : pendingTimeMachineStudent() ?? ''))
+  const [state, setState] = useState(() => (selectedId ? { status: 'loading' } : null))
+  useEffect(clearTimeMachineStudent, [])
   const [touring, setTouring] = useState(false)
   const launchRef = useRef(null)
   const closeTour = useCallback(() => {

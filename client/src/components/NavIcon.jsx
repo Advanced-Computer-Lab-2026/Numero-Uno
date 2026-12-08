@@ -205,6 +205,12 @@ const ICONS = {
       <path d="m15.5 8.5-2 5-5 2 2-5z" />
     </>
   ),
+  'policy-sandbox': (
+    <>
+      <path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3" />
+      <path d="M7.5 15h9" />
+    </>
+  ),
   'my-graduation-plan': (
     <>
       <path d="M22 10 12 5 2 10l10 5 10-5z" />
