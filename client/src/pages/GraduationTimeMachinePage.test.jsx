@@ -159,3 +159,25 @@ describe('Graduation Time Machine guided tour', { timeout: 15000 }, () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 })
+
+describe('Graduation Time Machine long columns', { timeout: 15000 }, () => {
+  it('folds a column with many electives behind "Show more", and opens it again', async () => {
+    const electives = [1, 2, 3, 4, 5, 6].map((n) =>
+      course(`e${n}`, `CSEN 90${n}`, 9, { type: 'elective', seasons: ['Winter', 'Spring'] }),
+    )
+    vi.stubGlobal('fetch', vi.fn(async () => ok({ ...timeMachine, electivesRequired: 2, courses: [...timeMachine.courses, ...electives] })))
+    skipTour('s1')
+    const user = userEvent.setup()
+    render(<GraduationTimeMachinePage user={{ id: 's1', role: 'advising_student' }} token="t" />)
+
+    const column = await screen.findByRole('region', { name: 'Electives' })
+    expect(within(column).getAllByRole('button', { name: /CSEN 90\d/ })).toHaveLength(4)
+    const more = within(column).getByRole('button', { name: 'Show 2 more electives' })
+    expect(more).toHaveAttribute('aria-expanded', 'false')
+
+    await user.click(more)
+    expect(within(column).getAllByRole('button', { name: /CSEN 90\d/ })).toHaveLength(6)
+    await user.click(within(column).getByRole('button', { name: 'Show fewer electives' }))
+    expect(within(column).getAllByRole('button', { name: /CSEN 90\d/ })).toHaveLength(4)
+  })
+})

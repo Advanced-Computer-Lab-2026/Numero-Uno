@@ -195,3 +195,32 @@ export function termsLater(before, after) {
   const position = ({ season, academicYear }) => Number(academicYear.slice(0, 4)) * 2 + (season === 'Spring' ? 1 : season === 'Summer' ? 1.5 : 0)
   return Math.ceil(position(after) - position(before))
 }
+
+// How many courses a map column shows before "Show more". Keeps the map short enough to reach the plan below it.
+export const COLUMN_LIMIT = 4
+
+// The courses a folded column shows: the `limit` that matter most, kept in their curriculum order. What matters most:
+// a what-if, a course it delays, a failure, a course being taken now; for electives, the ones already taken or picked
+// by the estimate; then courses still to take; passed courses last. `picked` holds the course ids the estimate places.
+export function foldColumn(courses, { limit = COLUMN_LIMIT, statuses, whatIf = new Set(), affected = new Set(), picked = new Set() }) {
+  if (courses.length <= limit) return { shown: courses, hidden: 0 }
+  const rank = (course) => {
+    const status = statuses.get(course.id)
+    if (whatIf.has(course.id)) return 0
+    if (affected.has(course.id)) return 1
+    if (status === 'failed') return 2
+    if (status === 'current') return 3
+    if (course.type === 'elective') return status === 'completed' ? 3 : picked.has(course.id) ? 4 : 6
+    if (status === 'available') return 4
+    if (status === 'locked') return 5
+    return 7
+  }
+  const keep = new Set(
+    courses
+      .map((course, index) => ({ course, index, rank: rank(course) }))
+      .sort((a, b) => a.rank - b.rank || a.index - b.index)
+      .slice(0, limit)
+      .map(({ course }) => course.id),
+  )
+  return { shown: courses.filter((course) => keep.has(course.id)), hidden: courses.length - keep.size }
+}

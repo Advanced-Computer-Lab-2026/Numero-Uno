@@ -236,8 +236,30 @@
   &.is-affected { --c: var(--tm-failed); --t: var(--tm-failed-t); --s: var(--tm-failed-s); }
 }
 
+/* Grab-and-drag: an open hand over the map, a closed hand while dragging (utils/useDragScroll). */
+.tm-drag-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0 0;
+  font-size: 0.8rem;
+  color: #4b5563;
+
+  svg {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+  }
+}
+@media (hover: none) {
+  .tm-drag-hint {
+    display: none; /* touch screens swipe as usual */
+  }
+}
+
 .tm-map-scroll {
-  margin-top: 14px;
+  cursor: grab;
+  margin-top: 8px;
   overflow-x: auto;
   padding-bottom: 6px;
   border: 1px solid var(--border);
@@ -297,6 +319,31 @@
   }
 }
 
+/* "Show N more" under a folded column, and "Show fewer" once it is open. */
+.tm-more {
+  width: 100%;
+  margin-top: 10px;
+  min-height: 34px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--sec-strong, #5b21b6);
+  background: #fff;
+  border: 1px dashed var(--sec-soft, #ddd6fe);
+  border-radius: 10px;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--sec-tint, #f5f3ff);
+    border-style: solid;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--sec, #6d28d9);
+    outline-offset: 2px;
+  }
+}
+
 .tm-course {
   position: relative;
   z-index: 1;
@@ -330,6 +377,15 @@
   }
 }
 
+.tm-map-scroll.is-dragging,
+.tm-map-scroll.is-dragging * {
+  cursor: grabbing;
+  user-select: none;
+}
+.tm-map-scroll.is-dragging .tm-course {
+  transition: none;
+}
+
 .tm-course-main {
   display: grid;
   gap: 3px;
@@ -340,7 +396,7 @@
   background: transparent;
   border: 0;
   border-radius: 10px 10px 0 0;
-  cursor: default;
+  cursor: inherit;
 
   &:focus-visible {
     outline: 2px solid var(--c);

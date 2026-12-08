@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getTimeMachine, getTranscriptStudents } from '../api/advisingStudentApi'
 import { initials } from '../utils/initials'
+import { useDragScroll } from '../utils/useDragScroll'
 import {
+  COLUMN_LIMIT,
   canFail,
   dependantsOf,
+  foldColumn,
   estimateGraduation,
   mapStatuses,
   passTermOf,
@@ -56,7 +59,7 @@ const recordTour = (isStudent) => [
   {
     target: '.tm-map-scroll',
     title: 'The prerequisite map',
-    body: 'Every course of the major, by semester. Point at a course to light up what it needs and what it unlocks. Scroll sideways for later semesters.',
+    body: 'Every course of the major, by semester. Point at a course to light up what it needs and what it unlocks. Hold the mouse and drag the map sideways to see later semesters.',
     placement: 'above',
   },
   {
@@ -221,7 +224,8 @@ function CourseCard({ course, status, affected, failing, focused, dimmed, before
         dimmed ? 'is-dimmed' : '',
       ].filter(Boolean).join(' ')}
       data-course={course.id}
-      onMouseEnter={() => onFocus(course.id)}
+      // While the map is being dragged, passing over a card does not light up its chain.
+      onMouseEnter={(event) => !event.buttons && onFocus(course.id)}
       onMouseLeave={() => onFocus(null)}
     >
       <button
@@ -267,7 +271,18 @@ function CourseCard({ course, status, affected, failing, focused, dimmed, before
 function TimeMachine({ data }) {
   const [whatIf, setWhatIf] = useState(() => new Set())
   const [focus, setFocus] = useState(null)
+  // Map columns opened with "Show more", by column key.
+  const [unfolded, setUnfolded] = useState(() => new Set())
+  const toggleColumn = (key) =>
+    setUnfolded((previous) => {
+      const next = new Set(previous)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
   const gridRef = useRef(null)
+  const scrollRef = useRef(null)
+  useDragScroll(scrollRef)
   const { courses } = data
 
   const { creditLimit, currentTerm, electivesRequired } = data
@@ -389,7 +404,16 @@ function TimeMachine({ data }) {
             ))}
           </ul>
         </div>
-        <div className="tm-map-scroll">
+        <p className="tm-drag-hint">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12" />
+            <path d="M11 11.5v-2a1.5 1.5 0 0 1 3 0V12" />
+            <path d="M14 10.5a1.5 1.5 0 0 1 3 0V12" />
+            <path d="M17 11.5a1.5 1.5 0 0 1 3 0V16a6 6 0 0 1-6 6h-2a6 6 0 0 1-5-2.7L4.3 15a1.5 1.5 0 0 1 2.5-1.7L8 15" />
+          </svg>
+          Hold and drag the map to move left and right.
+        </p>
+        <div className="tm-map-scroll" ref={scrollRef}>
           <div className="tm-grid" ref={gridRef}>
             <svg className="tm-links" aria-hidden="true">
               {links.map((link) => {
@@ -402,7 +426,13 @@ function TimeMachine({ data }) {
                 )
               })}
             </svg>
-            {columns.map((column) => (
+            {columns.map((column) => {
+              const open = unfolded.has(column.key)
+              const { shown, hidden } = open
+                ? { shown: column.courses, hidden: 0 }
+                : foldColumn(column.courses, { statuses, whatIf, affected, picked: passAfter })
+              const name = column.key === 'electives' ? 'electives' : `semester ${column.key} courses`
+              return (
               <section key={column.key} className="tm-column" aria-label={column.key === 'electives' ? 'Electives' : `Semester ${column.key}`}>
                 <h3>
                   {column.key === 'electives' ? (
@@ -410,7 +440,7 @@ function TimeMachine({ data }) {
                   ) : column.key === 'other' ? 'Other' : `Semester ${column.key}`}
                 </h3>
                 <ul>
-                  {column.courses.map((course) => {
+                  {shown.map((course) => {
                     const { before, after } = cardTimes(course)
                     return (
                       <CourseCard
@@ -430,8 +460,20 @@ function TimeMachine({ data }) {
                     )
                   })}
                 </ul>
+                {column.courses.length > COLUMN_LIMIT && (
+                  <button
+                    type="button"
+                    className="tm-more"
+                    aria-expanded={open}
+                    aria-label={open ? `Show fewer ${name}` : `Show ${hidden} more ${name}`}
+                    onClick={() => toggleColumn(column.key)}
+                  >
+                    {open ? 'Show fewer' : `Show ${hidden} more`}
+                  </button>
+                )}
               </section>
-            ))}
+              )
+            })}
           </div>
         </div>
       </section>

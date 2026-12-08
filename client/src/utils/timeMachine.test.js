@@ -3,6 +3,7 @@ import {
   canFail,
   dependantsOf,
   estimateGraduation,
+  foldColumn,
   mapStatuses,
   passTermOf,
   prerequisitesOf,
@@ -108,5 +109,27 @@ describe('Graduation Time Machine priorities', () => {
     ]
     const estimate = estimateGraduation({ courses, creditLimit: 6, currentTerm: NOW })
     expect(estimate.terms[0].courses.map((c) => c.id)).toEqual(['long'])
+  })
+})
+
+describe('Graduation Time Machine folded columns', () => {
+  const electives = ['e1', 'e2', 'e3', 'e4', 'e5', 'e6'].map((id) => course(id, { type: 'elective', semester: 9 }))
+  const statuses = new Map(electives.map((c) => [c.id, 'available']))
+
+  it('shows everything in a short column', () => {
+    expect(foldColumn(electives.slice(0, 4), { statuses })).toEqual({ shown: electives.slice(0, 4), hidden: 0 })
+  })
+
+  it('keeps what matters most in a long column, in curriculum order', () => {
+    statuses.set('e2', 'completed')
+    const { shown, hidden } = foldColumn(electives, {
+      statuses,
+      whatIf: new Set(['e6']),
+      picked: new Set(['e5']),
+      limit: 3,
+    })
+    // The what-if, the elective already taken, and the one the estimate picks.
+    expect(shown.map((c) => c.id)).toEqual(['e2', 'e5', 'e6'])
+    expect(hidden).toBe(3)
   })
 })
