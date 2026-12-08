@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { getTimeMachine, getTranscriptStudents } from '../api/advisingStudentApi'
+import { getTimeMachine } from '../api/advisingStudentApi'
 import { initials } from '../utils/initials'
 import { useDragScroll } from '../utils/useDragScroll'
-import { trackProgress, tracksFor } from '../utils/careerTracks'
 import {
   COLUMN_LIMIT,
   canFail,
@@ -20,7 +19,9 @@ import { hasSeenTour } from '../utils/guidedTour'
 import Alert from '../components/ui/Alert'
 import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
-import { SearchField } from '../components/SearchControls'
+import AdvisingStudentPicker from '../components/AdvisingStudentPicker'
+import TourIcon from '../components/TourIcon'
+import { usePrerequisiteLinks } from '../utils/usePrerequisiteLinks'
 import './AcademicRecordsPage.css'
 import './GraduationTimeMachinePage.css'
 
@@ -75,11 +76,6 @@ const recordTour = (isStudent) => [
     body: 'After a what-if, the old date is crossed out and the new one says how many terms later. Remove one course with ×, or press Reset to go back to the real record.',
   },
   {
-    target: '.tm-tracks',
-    title: 'Pick a career track',
-    body: 'Choose where you want to go, like AI or Mobile. Its electives glow on the map, locked ones show what they still need, and the date shows what the track costs.',
-  },
-  {
     target: '.tm-terms',
     title: 'Term by term',
     body: 'The estimate, placed term by term within the credit-hour limit. Nothing you try here is ever saved.',
@@ -95,129 +91,9 @@ const SEARCH_TOUR = [
   },
 ]
 
-function TourIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <circle cx="12" cy="12" r="9" />
-      <path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6" />
-      <path d="M12 17h.01" />
-    </svg>
-  )
-}
-
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`
 
-// Advisors and Coordinators pick the advising student first; an Advising Student always sees their own record.
-function StudentPicker({ token, selectedId, onSelect, onSessionExpired }) {
-  const [search, setSearch] = useState('')
-  const [result, setResult] = useState(null)
-  const [searching, setSearching] = useState(false)
-
-  const submit = async (event) => {
-    event.preventDefault()
-    const query = search.trim()
-    setSearching(true)
-    setResult(null)
-    try {
-      const { students = [] } = await getTranscriptStudents(token, query)
-      setResult({ query, students })
-      if (students.length === 1) onSelect(students[0].id)
-    } catch (err) {
-      if (err.status === 401) onSessionExpired?.(err.message)
-      else setResult({ query, error: err.message })
-    } finally {
-      setSearching(false)
-    }
-  }
-
-  return (
-    <div className="records-student-lookup">
-      <form className="search-toolbar" role="search" onSubmit={submit}>
-        <SearchField
-          id="time-machine-search"
-          label="Search advising students"
-          placeholder="Student ID, full name or GUC email"
-          hint="Search by student ID (e.g. 58-1001), name or GUC email. A single match opens automatically."
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-        />
-        <Button type="submit" loading={searching} loadingText="Searching…">
-          Search
-        </Button>
-      </form>
-      {result?.error && <Alert tone="error">{result.error}</Alert>}
-      {result && !result.error && (
-        <p className="records-search-status" role="status">
-          {result.students.length === 0
-            ? `No advising students found${result.query ? ` for “${result.query}”` : ''}.`
-            : `${plural(result.students.length, 'student')} found.${result.students.length > 1 ? ' Choose one below.' : ''}`}
-        </p>
-      )}
-      {result?.students?.length > 1 && (
-        <ul className="records-search-results" aria-label="Matching advising students">
-          {result.students.slice(0, 20).map((item) => (
-            <li key={item.id}>
-              <Button
-                variant="secondary"
-                aria-label={`Open the Time Machine for ${item.fullName} (${item.studentId || 'No student ID'})`}
-                aria-pressed={selectedId === item.id}
-                onClick={() => onSelect(item.id)}
-              >
-                <span className="records-result-avatar" aria-hidden="true">
-                  {initials(item.fullName)}
-                </span>
-                <span className="records-result-identity">
-                  <strong>{item.fullName}</strong>
-                  <span>{[item.studentId, item.email].filter(Boolean).join(' · ')}</span>
-                </span>
-                <span className="records-result-action">{selectedId === item.id ? 'Selected' : 'Open →'}</span>
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  )
-}
-
-// Lines from each prerequisite to the course that needs it, for the courses in `chain`. Positions are measured
-// from the cards after layout, relative to the map's inner grid.
-function useLinks(gridRef, courses, chain) {
-  const [links, setLinks] = useState([])
-
-  useEffect(() => {
-    const grid = gridRef.current
-    if (!grid || !chain) return undefined
-    let frame = requestAnimationFrame(function measure() {
-      const box = grid.getBoundingClientRect()
-      const at = (id) => grid.querySelector(`[data-course="${id}"]`)?.getBoundingClientRect()
-      const next = []
-      for (const course of courses) {
-        if (!chain.has(course.id)) continue
-        for (const prerequisite of course.prerequisites) {
-          if (!chain.has(prerequisite)) continue
-          const from = at(prerequisite)
-          const to = at(course.id)
-          if (!from || !to) continue
-          next.push({
-            key: `${prerequisite}-${course.id}`,
-            x1: from.right - box.left,
-            y1: from.top + from.height / 2 - box.top,
-            x2: to.left - box.left,
-            y2: to.top + to.height / 2 - box.top,
-          })
-        }
-      }
-      setLinks(next)
-      frame = null
-    })
-    return () => frame && cancelAnimationFrame(frame)
-  }, [gridRef, courses, chain])
-
-  return chain ? links : []
-}
-
-function CourseCard({ course, status, affected, failing, focused, dimmed, inTrack, before, after, estimateStuck, onFocus, onToggle }) {
+function CourseCard({ course, status, affected, failing, focused, dimmed, before, after, estimateStuck, onFocus, onToggle }) {
   const delayed = Boolean(before && after) && after.index > before.index
   return (
     <li
@@ -228,7 +104,6 @@ function CourseCard({ course, status, affected, failing, focused, dimmed, inTrac
         failing ? 'is-what-if' : '',
         focused ? 'is-focused' : '',
         dimmed ? 'is-dimmed' : '',
-        inTrack ? 'is-track' : '',
       ].filter(Boolean).join(' ')}
       data-course={course.id}
       // While the map is being dragged, passing over a card does not light up its chain.
@@ -275,95 +150,9 @@ function CourseCard({ course, status, affected, failing, focused, dimmed, inTrac
   )
 }
 
-const STATE_LABELS = { completed: 'Done', current: 'Taking now', ready: 'Ready', failed: 'Retake', locked: 'Locked' }
-
-// Elective Career Explorer: pick a career track and see its electives, what blocks them and what the track costs.
-function CareerTracks({ tracks, track, onPick, courses, statuses, baseline, trackOnly, electivesRequired }) {
-  if (!tracks.length) return null
-  const progress = track ? trackProgress(track, courses, statuses) : []
-  const ready = progress.filter((item) => ['ready', 'completed', 'current'].includes(item.state)).length
-  const trackIdSet = new Set(track?.courses.map((course) => course.id))
-  const picked = trackOnly
-    ? trackOnly.terms.flatMap((term) => term.courses).filter((course) => trackIdSet.has(course.id) && !course.failsHere)
-    : []
-  const cost = trackOnly ? termsLater(baseline.finish, trackOnly.finish) : null
-
-  return (
-    <section className="tm-tracks" aria-labelledby="tm-tracks-title">
-      <div className="tm-tracks-head">
-        <h2 id="tm-tracks-title">Career tracks</h2>
-        <p className="tm-note">Pick where you want to go. Its electives, and the path to them, light up on the map.</p>
-      </div>
-      <div className="tm-track-chips" role="group" aria-label="Career tracks">
-        {tracks.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            className="tm-track-chip"
-            aria-pressed={track?.id === item.id}
-            onClick={() => onPick(item.id)}
-          >
-            {item.name}
-            <small>{plural(item.courses.length, 'elective')}</small>
-          </button>
-        ))}
-      </div>
-
-      {track && (
-        <div className="tm-track-card" aria-live="polite">
-          <div className="tm-track-card-head">
-            <div>
-              <p className="tm-eyebrow">{track.name}</p>
-              <p className="tm-track-blurb">{track.blurb}</p>
-            </div>
-            <Button variant="secondary" size="sm" onClick={() => onPick(track.id)}>
-              Clear track
-            </Button>
-          </div>
-          <p className="tm-track-ready">
-            Open to you now, being taken or done:{' '}
-            <strong>
-              {ready} of {plural(track.courses.length, 'elective')}
-            </strong>
-            .
-          </p>
-          <ul className="tm-track-list">
-            {progress.map(({ course, state, missing }) => (
-              <li key={course.id} className={`is-${state}`}>
-                <span className="tm-track-state">{STATE_LABELS[state]}</span>
-                <span>
-                  <strong>{course.code}</strong> {course.name}
-                  {state === 'locked' && missing.length > 0 && <small> needs {missing.join(', ')} first</small>}
-                </span>
-              </li>
-            ))}
-          </ul>
-          <p className="tm-track-result">
-            {picked.length > 0 ? (
-              <>
-                The estimate takes {picked.map((course) => course.code).join(' and ')} for the {electivesRequired} required
-                electives.{' '}
-              </>
-            ) : (
-              'Your required electives are already covered. '
-            )}
-            {trackOnly?.finish && baseline.finish && (
-              <>
-                Graduation with this track: <strong>{termText(trackOnly.finish)}</strong>
-                {cost > 0 ? ` (+${plural(cost, 'term')} on ${termText(baseline.finish)}).` : ', no later than the normal estimate.'}
-              </>
-            )}
-          </p>
-        </div>
-      )}
-    </section>
-  )
-}
-
 function TimeMachine({ data }) {
   const [whatIf, setWhatIf] = useState(() => new Set())
   const [focus, setFocus] = useState(null)
-  const [trackId, setTrackId] = useState(null)
   // Map columns opened with "Show more", by column key.
   const [unfolded, setUnfolded] = useState(() => new Set())
   const toggleColumn = (key) =>
@@ -379,38 +168,25 @@ function TimeMachine({ data }) {
   const { courses } = data
 
   const { creditLimit, currentTerm, electivesRequired } = data
-  // Elective Career Explorer: the chosen track's electives, and everything they need, light up.
-  const tracks = useMemo(() => tracksFor(courses), [courses])
-  const track = tracks.find((item) => item.id === trackId) ?? null
-  const trackIds = useMemo(() => (track ? new Set(track.courses.map((course) => course.id)) : null), [track])
-  const trackChain = useMemo(
-    () => (trackIds ? new Set([...trackIds].flatMap((id) => [id, ...prerequisitesOf(courses, id)])) : null),
-    [courses, trackIds],
-  )
   const baseline = useMemo(
     () => estimateGraduation({ courses, creditLimit, currentTerm, electivesRequired }),
     [courses, creditLimit, currentTerm, electivesRequired],
   )
   const scenario = useMemo(
-    () => estimateGraduation({ courses, whatIf, creditLimit, currentTerm, electivesRequired, preferredElectives: trackIds }),
-    [courses, whatIf, creditLimit, currentTerm, electivesRequired, trackIds],
-  )
-  // The track on its own, without what-ifs: what choosing it costs.
-  const trackOnly = useMemo(
-    () => trackIds && estimateGraduation({ courses, creditLimit, currentTerm, electivesRequired, preferredElectives: trackIds }),
-    [courses, creditLimit, currentTerm, electivesRequired, trackIds],
+    () => estimateGraduation({ courses, whatIf, creditLimit, currentTerm, electivesRequired }),
+    [courses, whatIf, creditLimit, currentTerm, electivesRequired],
   )
   const statuses = useMemo(() => mapStatuses(courses, whatIf), [courses, whatIf])
   const affected = useMemo(() => dependantsOf(courses, whatIf), [courses, whatIf])
   const passBefore = useMemo(() => passTermOf(baseline), [baseline])
   const passAfter = useMemo(() => passTermOf(scenario), [scenario])
 
-  // Pointing at a course lights up its chain; otherwise a chosen track lights up its path.
   const chain = useMemo(() => {
-    if (!focus) return trackChain
-    return new Set([focus, ...prerequisitesOf(courses, focus), ...dependantsOf(courses, new Set([focus]))])
-  }, [courses, focus, trackChain])
-  const links = useLinks(gridRef, courses, chain)
+    if (!focus) return null
+    const ids = new Set([focus, ...prerequisitesOf(courses, focus), ...dependantsOf(courses, new Set([focus]))])
+    return ids
+  }, [courses, focus])
+  const links = usePrerequisiteLinks(gridRef, courses, chain)
 
   const toggle = (id) =>
     setWhatIf((previous) => {
@@ -421,8 +197,6 @@ function TimeMachine({ data }) {
     })
 
   const later = termsLater(baseline.finish, scenario.finish)
-  const changed = whatIf.size > 0 || Boolean(track)
-  const scenarioName = [track && `with ${track.name}`, whatIf.size > 0 && 'in this what-if'].filter(Boolean).join(', ')
   const failedCourses = courses.filter((course) => whatIf.has(course.id))
   const columns = useMemo(() => {
     const groups = new Map()
@@ -444,18 +218,18 @@ function TimeMachine({ data }) {
 
   return (
     <>
-      <section className={`tm-finish${changed ? ' is-scenario' : ''}${later > 0 ? ' is-late' : ''}`} aria-live="polite">
+      <section className={`tm-finish${whatIf.size ? ' is-scenario' : ''}${later > 0 ? ' is-late' : ''}`} aria-live="polite">
         <div className="tm-finish-main">
-          <p className="tm-eyebrow">{changed ? `Estimated graduation, ${scenarioName}` : 'Estimated graduation'}</p>
+          <p className="tm-eyebrow">{whatIf.size ? 'Estimated graduation, in this what-if' : 'Estimated graduation'}</p>
           <p className="tm-finish-term">
-            {changed && later !== 0 && baseline.finish && (
+            {whatIf.size > 0 && later !== 0 && baseline.finish && (
               <>
                 <s className="tm-finish-before">{termText(baseline.finish)}</s>
                 <span className="tm-arrow" aria-hidden="true">→</span>
               </>
             )}
             <strong>{scenario.finish ? termText(scenario.finish) : 'Cannot be estimated'}</strong>
-            {changed && later !== null && (
+            {whatIf.size > 0 && later !== null && (
               <span className={`tm-change${later > 0 ? ' is-late' : ''}`}>
                 {later > 0 ? `+${plural(later, 'term')} later` : 'No delay'}
               </span>
@@ -498,17 +272,6 @@ function TimeMachine({ data }) {
         </div>
       </section>
 
-      <CareerTracks
-        tracks={tracks}
-        track={track}
-        onPick={(id) => setTrackId((current) => (current === id ? null : id))}
-        courses={courses}
-        statuses={statuses}
-        baseline={baseline}
-        trackOnly={trackOnly}
-        electivesRequired={electivesRequired}
-      />
-
       <section className="tm-map" aria-labelledby="tm-map-title">
         <div className="tm-map-head">
           <h2 id="tm-map-title">Prerequisite map</h2>
@@ -546,11 +309,10 @@ function TimeMachine({ data }) {
               })}
             </svg>
             {columns.map((column) => {
-              // A chosen track opens the electives column so all of its electives show.
-              const open = unfolded.has(column.key) || (Boolean(track) && column.key === 'electives')
+              const open = unfolded.has(column.key)
               const { shown, hidden } = open
                 ? { shown: column.courses, hidden: 0 }
-                : foldColumn(column.courses, { statuses, whatIf, affected, picked: passAfter, highlight: trackChain ?? undefined })
+                : foldColumn(column.courses, { statuses, whatIf, affected, picked: passAfter })
               const name = column.key === 'electives' ? 'electives' : `semester ${column.key} courses`
               return (
               <section key={column.key} className="tm-column" aria-label={column.key === 'electives' ? 'Electives' : `Semester ${column.key}`}>
@@ -571,7 +333,6 @@ function TimeMachine({ data }) {
                         failing={whatIf.has(course.id)}
                         focused={focus === course.id}
                         dimmed={Boolean(chain) && !chain.has(course.id)}
-                        inTrack={Boolean(trackIds?.has(course.id))}
                         before={before}
                         after={after}
                         estimateStuck={scenario.stuck.includes(course.code)}
@@ -699,7 +460,7 @@ function GraduationTimeMachinePage({ user, token, onSessionExpired }) {
           Nothing you try here changes any record.
         </p>
         {!isStudent && (
-          <StudentPicker token={token} selectedId={selectedId} onSelect={select} onSessionExpired={onSessionExpired} />
+          <AdvisingStudentPicker searchId="time-machine-search" openLabel="Open the Time Machine" token={token} selectedId={selectedId} onSelect={select} onSessionExpired={onSessionExpired} />
         )}
       </Card>
 

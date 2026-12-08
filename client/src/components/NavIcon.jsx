@@ -199,6 +199,12 @@ const ICONS = {
       <path d="M12 7v5l3 2" />
     </>
   ),
+  'career-explorer': (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="m15.5 8.5-2 5-5 2 2-5z" />
+    </>
+  ),
   'my-graduation-plan': (
     <>
       <path d="M22 10 12 5 2 10l10 5 10-5z" />

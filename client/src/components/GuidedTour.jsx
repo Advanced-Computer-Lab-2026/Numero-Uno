@@ -18,15 +18,19 @@ function placeCard(spot, card, preferred) {
   const below = { top: spot.top + spot.height + GAP, left: clampLeft(spot.left) }
   const above = { top: spot.top - GAP - card.height, left: clampLeft(spot.left) }
   const right = { top: clampTop(spot.top), left: spot.left + spot.width + GAP }
+  const left = { top: clampTop(spot.top), left: spot.left - GAP - card.width }
   const fitsBelow = below.top + card.height <= height - EDGE
   const fitsAbove = above.top >= EDGE
   const fitsRight = right.left + card.width <= width - EDGE
+  const fitsLeft = left.left >= EDGE
 
   if (preferred === 'right' && fitsRight) return right
   if (preferred === 'above' && fitsAbove) return above
   if (fitsBelow) return below
   if (fitsAbove) return above
   if (fitsRight) return right
+  // A part in a right-hand column: the card goes beside it on the left rather than over it.
+  if (fitsLeft) return left
   // A part taller than the screen: keep the card in the bottom-right corner of the light, over the part.
   return {
     top: clampTop(spot.top + spot.height - card.height - EDGE * 2),
@@ -34,9 +38,14 @@ function placeCard(spot, card, preferred) {
   }
 }
 
+// The first match outside a hidden part: pages the app keeps open in the background sit in a `hidden` view, and
+// their parts must not be lit up.
+const findTarget = (selector) => [...document.querySelectorAll(selector)].find((element) => !element.closest('[hidden]'))
+
 // A step-by-step tour: the page dims, one part at a time is lit up, and a card beside it explains it, with Back,
 // Next and Skip (arrow keys and Esc work too). `steps` are { target: CSS selector, title, body, placement }; steps
 // whose part is not on the page are left out. Closing (finished or skipped) remembers the tour as seen.
+
 function GuidedTour({ tourId, userId, steps, open, onClose }) {
   const [index, setIndex] = useState(0)
   const [layout, setLayout] = useState(null)
@@ -59,7 +68,7 @@ function GuidedTour({ tourId, userId, steps, open, onClose }) {
 
   useEffect(() => {
     if (!open || available !== null) return undefined
-    const timer = setTimeout(() => setAvailable(steps.filter((step) => document.querySelector(step.target))), 0)
+    const timer = setTimeout(() => setAvailable(steps.filter((step) => findTarget(step.target))), 0)
     return () => clearTimeout(timer)
   }, [open, available, steps])
 
@@ -79,7 +88,7 @@ function GuidedTour({ tourId, userId, steps, open, onClose }) {
   // Bring the step's part into view, then keep the light and the card on it while the page scrolls or resizes.
   useEffect(() => {
     if (!step) return undefined
-    const target = document.querySelector(step.target)
+    const target = findTarget(step.target)
     if (!target) return undefined
     const behavior = reducedMotion() ? 'auto' : 'smooth'
     const first = target.getBoundingClientRect()

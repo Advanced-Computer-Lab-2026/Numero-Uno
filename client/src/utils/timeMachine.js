@@ -218,17 +218,13 @@ export const COLUMN_LIMIT = 4
 
 // The courses a folded column shows: the `limit` that matter most, kept in their curriculum order. What matters most:
 // a what-if, a course it delays, a failure, a course being taken now; for electives, the ones already taken or picked
-// by the estimate; then courses still to take; passed courses last. `picked` holds the course ids the estimate places;
-// `highlight` the courses a chosen career track lights up.
-export function foldColumn(
-  courses,
-  { limit = COLUMN_LIMIT, statuses, whatIf = new Set(), affected = new Set(), picked = new Set(), highlight = new Set() },
-) {
+// by the estimate; then courses still to take; passed courses last. `picked` holds the course ids the estimate places.
+export function foldColumn(courses, { limit = COLUMN_LIMIT, statuses, whatIf = new Set(), affected = new Set(), picked = new Set() }) {
   if (courses.length <= limit) return { shown: courses, hidden: 0 }
   const rank = (course) => {
     const status = statuses.get(course.id)
     if (whatIf.has(course.id)) return 0
-    if (affected.has(course.id) || highlight.has(course.id)) return 1
+    if (affected.has(course.id)) return 1
     if (status === 'failed') return 2
     if (status === 'current') return 3
     if (course.type === 'elective') return status === 'completed' ? 3 : picked.has(course.id) ? 4 : 6
