@@ -32,6 +32,7 @@ import CalendarSyncPage from './pages/CalendarSyncPage'
 import CourseOfferingsPage from './pages/CourseOfferingsPage'
 import TranscriptPage from './pages/TranscriptPage'
 import AcademicRecordsPage from './pages/AcademicRecordsPage'
+import GraduationTimeMachinePage from './pages/GraduationTimeMachinePage'
 import AdvisingScheduleDraftPage from './pages/AdvisingScheduleDraftPage'
 import SchedulingPreferencesPage from './pages/SchedulingPreferencesPage'
 import MandatoryCourseRemovalRequestsPage from './pages/MandatoryCourseRemovalRequestsPage'
@@ -283,6 +284,10 @@ function App() {
       {/* Req 103-107, 110 */}
       {p === 'graduation-plans' && ['advisor', 'coordinator'].includes(session.user.role) && (
         <GraduationPlansPage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
+      )}
+      {/* Pitch feature: Graduation Time Machine */}
+      {p === 'graduation-time-machine' && ['advising_student', 'advisor', 'coordinator'].includes(session.user.role) && (
+        <GraduationTimeMachinePage user={session.user} token={session.token} onSessionExpired={handleSessionExpired} />
       )}
       {/* Req 114 */}
       {p === 'my-graduation-plan' && session.user.role === 'advising_student' && (

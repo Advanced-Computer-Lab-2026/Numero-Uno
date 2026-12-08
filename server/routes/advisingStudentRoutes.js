@@ -28,6 +28,8 @@ router.get('/:id/transcript', authorize(recordViewers), ownRecordsOnly, advising
 router.get('/:id/transcript/pdf', authorize(recordViewers), ownRecordsOnly, advisingStudentController.transcriptPdf);
 // Req 54: a student's academic history for Advising Students (own only), Advisors and Coordinators.
 router.get('/:id/academic-history', authorize(recordViewers), ownRecordsOnly, advisingStudentController.details);
+// Graduation Time Machine: read-only what-if data, under the same rules as academic records.
+router.get('/:id/time-machine', authorize(recordViewers), ownRecordsOnly, advisingStudentController.timeMachine);
 // Req 61: failed and unattended courses as mandatory-course candidates.
 router.get('/:id/mandatory-courses', authorize(staff), advisingStudentController.mandatoryCourses);
 // Req 118: send a probation warning email after two consecutive probation semesters.

@@ -192,6 +192,13 @@ const ICONS = {
       <path d="M6 12v5c3 2 9 2 12 0v-5" />
     </>
   ),
+  'graduation-time-machine': (
+    <>
+      <path d="M3 12a9 9 0 1 0 3-6.7" />
+      <path d="M3 4v4h4" />
+      <path d="M12 7v5l3 2" />
+    </>
+  ),
   'my-graduation-plan': (
     <>
       <path d="M22 10 12 5 2 10l10 5 10-5z" />

@@ -66,3 +66,8 @@ export const sendProbationWarning = (token, studentId) =>
     method: 'POST',
     token,
   })
+// Graduation Time Machine: resolves with { student, currentTerm, creditLimit, creditLimitKnown, electivesRequired,
+// courses }, each course with its status ('completed', 'current', 'failed', 'exit_exam' or 'not_taken'),
+// recommended semester, seasons and prerequisite ids. Read-only.
+export const getTimeMachine = (token, studentId) =>
+  request(`/advising-students/${encodeURIComponent(studentId)}/time-machine`, { token })

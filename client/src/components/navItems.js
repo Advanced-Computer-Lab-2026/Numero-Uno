@@ -39,6 +39,8 @@ export const NAV_ITEMS = [
     description: 'The courses planned until you graduate.' },
   { page: 'graduation-plans', label: 'Graduation plans', group: 'academics', roles: ['advisor', 'coordinator'],
     description: 'Write graduation plans and review submitted ones.' },
+  { page: 'graduation-time-machine', label: 'Graduation Time Machine', group: 'academics', roles: ['advising_student', 'advisor', 'coordinator'],
+    description: 'See what each course unlocks, and what failing one would do to the graduation date.' },
   { page: 'my-exit-exam', label: 'My exit exam', group: 'academics', roles: ['advising_student'],
     description: 'Your exit-exam request and its status.' },
   { page: 'exit-exam-requests', label: 'Exit-exam requests', group: 'academics', roles: ['coordinator'],

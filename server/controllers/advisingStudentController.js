@@ -1,5 +1,6 @@
 const advisingStudentService = require('../services/advisingStudentService');
 const transcriptPdfService = require('../services/transcriptPdfService');
+const timeMachineService = require('../services/timeMachineService');
 const { ok } = require('../utils/response');
 
 async function list(req, res, next) {
@@ -74,8 +75,14 @@ async function sendProbationWarning(req, res, next) {
   }
 }
 
+// Graduation Time Machine: the student's courses, statuses and prerequisites for what-if scenarios.
+async function timeMachine(req, res) {
+  return ok(res, await timeMachineService.getTimeMachine(req.params.id));
+}
+
 module.exports = {
   list,
+  timeMachine,
   details,
   transcriptYears,
   transcript,
