@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sprint 3 test guide</title>
+<meta name="claude:search" content="A step-by-step test guide for five extra features of a university scheduling system: a schedule strength meter, a graduation time machine, a career explorer, a credit-hour policy sandbox and an advisor workload balancer. Testers pick a feature tab, read what it does, sign in with the listed account and tick off numbered steps with the expected result under each. Looks like a clean checklist in the app's teal and violet section colours.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a team test sheet, clear and calm
+   IDEA the app's own test checklist, in its Campus section colours (Advising teal, Academics violet)
+   PICTURE the numbered step track for the chosen feature, with ticks and the expected result under each step
+   COLOUR white ground, slate ink, the feature's section colour for its tab, numbers and ticks, amber for warnings
+   TYPE Inter 800 titles + Inter text
+   LAYOUT title and progress across the top, five feature tabs, then the feature: a side panel (who, where, sign-in, demo data) beside the step track; one column on a phone */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1117);--ink:light-dark(#0f172a,#e6e9ef);--mute:light-dark(#475569,#a3acb9);--line:light-dark(#e4e7ee,#273040);--panel:light-dark(#f6f7fb,#161b24);--warn-bg:light-dark(#fffbeb,#2a2210);--warn-ink:light-dark(#78350f,#fcd34d);--warn-line:light-dark(#fde68a,#5c4712);--no-bg:light-dark(#fef2f2,#2a1416);--no-ink:light-dark(#7f1d1d,#fca5a5);--no-line:light-dark(#fecaca,#5c2226)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:80px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.advising{--c:light-dark(#0f766e,#5eead4);--c-ink:light-dark(#ffffff,#04201d);--c-tint:light-dark(#f0fdfa,#0f2421);--c-soft:light-dark(#99f6e4,#1d4a44)}
+.academics{--c:light-dark(#6d28d9,#c4b5fd);--c-ink:light-dark(#ffffff,#1c1036);--c-tint:light-dark(#f5f3ff,#1d1830);--c-soft:light-dark(#ddd6fe,#3b2f63)}
+.wrap{max-width:1180px;margin:0 auto;padding:0 max(4vw,16px)}
+header{padding:clamp(24px,4vw,44px) 0 18px;border-bottom:1px solid var(--line)}
+.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px 32px}
+h1{margin:0;font-size:clamp(30px,4.4vw,44px);line-height:1.05;letter-spacing:-.02em;font-weight:800;text-wrap:balance}
+.lead{margin:10px 0 0;max-width:62ch;color:var(--mute)}
+.overall{min-width:220px;flex:0 1 280px}
+.overall b{font-size:15px}
+.meter{height:10px;border-radius:99px;background:var(--panel);border:1px solid var(--line);overflow:hidden;margin-top:6px}
+.meter i{display:block;height:100%;background:var(--ink);width:0;transition:width .3s}
+.overall small{display:block;margin-top:4px;color:var(--mute);font-size:13px}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+.tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;padding:10px 0}
+.tab{display:grid;gap:2px;text-align:left;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;cursor:pointer;min-height:44px}
+.tab:hover{border-color:var(--c)}
+.tab:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid var(--c,#2563eb);outline-offset:2px}
+.tab .n{font-size:13px;color:var(--mute);font-weight:600}
+.tab .t{font-weight:700;font-size:15px;line-height:1.25}
+.tab .p{font-size:13px;color:var(--mute)}
+.tab[aria-selected=true]{background:var(--c);border-color:var(--c);color:var(--c-ink)}
+.tab[aria-selected=true] .n,.tab[aria-selected=true] .p{color:var(--c-ink)}
+.tab.done .p::after{content:" ✓"}
+main{padding:clamp(20px,3vw,36px) 0 56px}
+.feat-head{display:grid;gap:8px;margin-bottom:22px}
+.kicker{display:inline-flex;width:max-content;align-items:center;gap:8px;font-size:14px;font-weight:600;color:var(--c);background:var(--c-tint);border:1px solid var(--c-soft);border-radius:99px;padding:3px 12px}
+h2{margin:0;font-size:clamp(26px,3.4vw,36px);line-height:1.1;letter-spacing:-.02em;font-weight:800}
+.oneline{margin:0;font-size:clamp(17px,1.9vw,20px);max-width:66ch}
+.oneline b{color:var(--c)}
+.grid{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:28px;align-items:start}
+aside{display:grid;gap:14px;position:sticky;top:96px}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.box h3{margin:0 0 10px;font-size:15px;font-weight:700}
+.facts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px;margin:0;font-size:15px}
+.facts dt{color:var(--mute)}
+.facts dd{margin:0;font-weight:600}
+.login{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
+.login:first-of-type{border-top:0;padding-top:0}
+.login span{display:grid}
+.login code{font:600 14px/1.3 Inter,sans-serif;overflow-wrap:anywhere}
+.login small{color:var(--mute);font-size:13px}
+.copy{flex:none;font:600 13px Inter,sans-serif;color:var(--c);background:var(--bg);border:1px solid var(--c-soft);border-radius:8px;padding:0 12px;min-height:36px;cursor:pointer}
+.copy:hover{background:var(--c-tint)}
+.note{margin:0;font-size:14px;color:var(--mute)}
+.note code{font-weight:600;color:var(--ink)}
+.demo{width:100%;border-collapse:collapse;font-size:14px}
+.demo th{text-align:left;font-weight:600;color:var(--mute);padding:4px 6px 6px 0;border-bottom:1px solid var(--line)}
+.demo td{padding:7px 6px 7px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.demo tr:last-child td{border-bottom:0}
+.demo td:nth-child(2){white-space:nowrap;font-variant-numeric:tabular-nums}
+.warn{background:var(--warn-bg);border:1px solid var(--warn-line);color:var(--warn-ink);border-radius:14px;padding:12px 16px;font-size:14px;margin:0}
+.track-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.track-head h3{margin:0;font-size:20px}
+.track-head .count{font-size:14px;color:var(--mute);font-weight:600}
+.reset{font:600 13px Inter,sans-serif;color:var(--mute);background:none;border:1px solid var(--line);border-radius:8px;padding:0 12px;min-height:36px;cursor:pointer}
+ol.steps{list-style:none;margin:0;padding:0;position:relative}
+ol.steps::before{content:"";position:absolute;left:21px;top:20px;bottom:20px;width:2px;background:var(--c-soft)}
+.step{position:relative;display:grid;grid-template-columns:44px minmax(0,1fr);gap:14px;padding-bottom:18px}
+.dot{position:relative;z-index:1;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:17px;background:var(--bg);color:var(--c);border:2px solid var(--c);cursor:pointer;padding:0;font-family:inherit}
+.step.on .dot{background:var(--c);color:var(--c-ink)}
+.card{border:1px solid var(--line);border-radius:14px;padding:12px 16px;background:var(--bg);transition:background .2s,border-color .2s}
+.step.on .card{background:var(--c-tint);border-color:var(--c-soft)}
+.card h4{margin:0;font-size:17px;line-height:1.35;font-weight:700}
+.card p{margin:6px 0 0;color:var(--mute);font-size:15px}
+.card b,.card strong{color:var(--ink)}
+.card ul{margin:8px 0 0;padding-left:20px;font-size:15px}
+.card li{margin-top:3px}
+.expect{margin-top:10px;display:flex;gap:10px;align-items:flex-start;font-size:15px;border-top:1px dashed var(--line);padding-top:8px}
+.expect::before{content:"Expect";flex:none;font-size:12px;font-weight:700;color:var(--c);background:var(--c-tint);border:1px solid var(--c-soft);border-radius:6px;padding:1px 7px;margin-top:2px}
+.tick{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:14px;color:var(--mute);cursor:pointer;width:max-content;min-height:32px}
+.tick input{width:20px;height:20px;accent-color:var(--c);margin:0}
+.never{margin-top:6px;background:var(--no-bg);border:1px solid var(--no-line);color:var(--no-ink);border-radius:14px;padding:14px 16px}
+.never b{display:block;margin-bottom:2px}
+.pager{display:flex;justify-content:space-between;gap:12px;margin-top:26px;flex-wrap:wrap}
+.pager button{font:600 15px Inter,sans-serif;color:var(--c);background:var(--bg);border:1px solid var(--c-soft);border-radius:10px;padding:0 16px;min-height:44px;cursor:pointer}
+.pager button:hover{background:var(--c-tint)}
+.pager button[hidden]{display:none}
+footer{border-top:1px solid var(--line);padding:18px 0 32px;color:var(--mute);font-size:14px}
+@media(max-width:900px){.tabs{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(150px,1fr);overflow-x:auto;scroll-snap-type:x mandatory}.tab{scroll-snap-align:start}.grid{grid-template-columns:minmax(0,1fr)}aside{position:static;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}}
+@media(max-width:600px){.tab .p{display:none}.step{grid-template-columns:36px minmax(0,1fr);gap:10px}.dot{width:36px;height:36px;font-size:15px}ol.steps::before{left:17px}aside{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.meter i,.card{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap top">
+    <div>
+      <h1>Sprint 3 extra features: test guide</h1>
+      <p class="lead">Five features to try before the pitch. Pick one below, sign in with the account shown, and follow the steps. Tick each step as it works; your ticks stay in this browser.</p>
+    </div>
+    <div class="overall" aria-live="polite">
+      <b id="ov-text">0 of 0 steps checked</b>
+      <div class="meter"><i id="ov-bar"></i></div>
+      <small>Every account uses the password <b>Password123!</b></small>
+    </div>
+  </div>
+</header>
+<nav aria-label="Features"><div class="wrap tabs" role="tablist" id="tabs"></div></nav>
+<main class="wrap" id="feature" role="tabpanel" aria-live="polite"></main>
+<footer><div class="wrap">Works on the shared evaluation data (<code>npm run seed</code> and <code>npm run seed:evaluation</code> in <code>server/</code>). The same steps are in the README under “Sprint 3 extra features”.</div></footer>
+<script>
+{
+const F = [
+ { id:'strength', sec:'advising', area:'Advising', name:'Schedule Strength Meter',
+   one:'Rates how good a student’s draft schedule is, <b>like a password-strength bar</b>, and suggests better groups the Advisor can apply in one click.',
+   who:'Advisor', where:'Advising schedules → a student’s draft',
+   logins:[['nadia.farouk@guc.edu.eg','Advisor']],
+   seed:'<code>npm run seed:strength</code> in <code>server/</code> adds the four demo students. They are already on the shared database.',
+   demoHead:['Student','ID','What it shows'],
+   demo:[['Yousra Kamal','60-9101','A weak week and a “Thursday off” wish'],['Nadine Wagdy','60-9102','Classes on all six days'],['Mariam Fouad','60-9103','Her wishes: nothing before 10:00, avoid Wednesday'],['Hesham Raouf','60-9104','An already-good week']],
+   steps:[
+    ['Sign in as the Advisor','Use <b>nadia.farouk@guc.edu.eg</b>.',null],
+    ['Open Yousra’s draft','Go to <b>Advising schedules</b>, search <b>60-9101</b> and choose <b>Winter 2026/2027</b>.',null],
+    ['Look at the meter','It sits above <b>Courses in draft</b>.','A score of about 43, a four-part bar, and the checks grouped into <b>the student’s preferences</b> and <b>A healthy week</b>.'],
+    ['Point at a check','Hover a check such as a long gap.','The classes it is about light up on the week view.'],
+    ['Preview a fix','Under <b>Best next change</b>, hover a suggestion.','The week shows how it would look. Nothing is saved yet.'],
+    ['Apply the suggestions','Press <b>Apply</b>, then apply the next ones one by one.','The group changes in the draft and the score rises, up to about <b>79</b>.'],
+    ['Undo','Press <b>Undo</b>.','The last change goes back and the score drops again.'],
+    ['One change frees a day','Open <b>60-9102</b> (Nadine).','She has classes on all six days; the suggestion gives her a free day.'],
+    ['The student’s wishes come first','Open <b>60-9103</b> (Mariam).','Suggestions respect “nothing before 10:00” and “avoid Wednesday”. Full groups are never suggested.'],
+    ['A good week','Open <b>60-9104</b> (Hesham).','It rates <b>Good</b> and has nothing to suggest.']],
+   never:'The meter never blocks saving or sending a draft. It only gives advice.' },
+
+ { id:'time-machine', sec:'academics', area:'Academics', name:'Graduation Time Machine',
+   one:'Shows the student’s whole degree as a <b>prerequisite map</b>, estimates when they will graduate, and shows how far that date moves if they fail a course.',
+   who:'Student (own record), Advisor and Coordinator (any student)', where:'Academics → Graduation Time Machine',
+   logins:[['omar.sameh@student.guc.edu.eg','Student, 60-8401'],['nadia.farouk@guc.edu.eg','Advisor']],
+   seed:'Nothing to seed: it uses the normal evaluation data.',
+   steps:[
+    ['Sign in as the student','Use <b>omar.sameh@student.guc.edu.eg</b> (60-8401).',null],
+    ['Open the page','Go to <b>Academics → Graduation Time Machine</b>.','A short guided tour starts on the first visit. Walk through it.'],
+    ['Read the estimate',null,'Expected graduation: <b>Winter 2029/2030</b>.'],
+    ['Explore the map','Every course of his major is shown as completed, being taken, available, locked or failed.<ul><li>Point at a course: its prerequisites and the courses it unlocks light up, joined by lines.</li><li>Hold the mouse down and drag to scroll sideways.</li><li>Long columns fold behind <b>Show N more</b>.</li></ul>',null],
+    ['Fail a course that matters','Press <b>I fail this</b> on <b>CSEN 301</b>.','The courses that depend on it turn red, the old date is crossed out and the estimate becomes <b>Winter 2030/2031 (+2 terms later)</b>.'],
+    ['Fail a course that does not matter','Press <b>Undo</b>, then <b>I fail this</b> on <b>CSEN 401</b>.','It shows <b>No delay</b>.'],
+    ['Back to reality','Press <b>Reset</b>.','Everything returns to his real record. Nothing was saved.'],
+    ['Term by term','Open <b>Term by term</b>.','The courses the estimate places in each future term.'],
+    ['As the Advisor','Sign in as <b>nadia.farouk@guc.edu.eg</b>, open the page and search <b>60-8401</b>.','The same map and estimate for Omar.'],
+    ['Access check','Sign in as an Administrator.','The page is not in the menu.']],
+   never:'Pressing “I fail this” never changes the student’s real record. It is only a what-if.' },
+
+ { id:'career', sec:'academics', area:'Academics', name:'Career Explorer',
+   one:'The student <b>picks a career track</b> (AI, Data Science…) and sees which of its electives they can take now, what blocks the rest, and whether the track changes their graduation date.',
+   who:'Student, Advisor and Coordinator', where:'Academics → Career Explorer',
+   logins:[['omar.sameh@student.guc.edu.eg','Student, 60-8401'],['nadia.farouk@guc.edu.eg','Advisor']],
+   seed:'Nothing to seed. The tracks: AI &amp; Machine Learning, Data Science, Mobile &amp; IoT, Smart Systems &amp; Logic, Human-Computer Interaction.',
+   steps:[
+    ['Sign in as the student','Use <b>omar.sameh@student.guc.edu.eg</b> (60-8401).',null],
+    ['Open the page','Go to <b>Academics → Career Explorer</b>.','A 4-step guided tour starts on the first visit.'],
+    ['Best track first',null,'The track with the most electives open is already chosen: <b>AI &amp; Machine Learning</b>.'],
+    ['Which electives are open',null,'The summary reads <b>3 of 4 electives open now</b>, and <b>CSEN 907</b> shows <b>Locked: needs CSEN 901 first</b>.'],
+    ['Graduation with this track',null,'<b>Winter 2029/2030</b> with <b>No delay</b>, naming the two electives the estimate would take.'],
+    ['The path map',null,'Only the chain leading to this track: <b>CSEN 102 → 202 → 301 → 901</b>, ending at the track’s electives.'],
+    ['Switch track','Choose <b>Mobile &amp; IoT</b>.','The summary, the graduation date and the path map all change to that track.'],
+    ['As the Advisor','Sign in as <b>nadia.farouk@guc.edu.eg</b>, open Career Explorer and search <b>60-8401</b>.','The same view for Omar.']],
+   never:'Choosing a track saves nothing and registers the student for nothing. It is only for exploring.' },
+
+ { id:'sandbox', sec:'academics', area:'Academics', name:'Policy Sandbox',
+   one:'The Coordinator <b>tries a different credit-hour allowance</b> and sees how many students would graduate on time, and exactly who changes, without touching any real rule.',
+   who:'Coordinator only', where:'Academics → Policy Sandbox',
+   logins:[['tarek.zaki@guc.edu.eg','Coordinator'],['nadia.farouk@guc.edu.eg','Advisor, for the access check']],
+   seed:'<code>npm run seed:sandbox</code> in <code>server/</code> adds four CS semester-9 students. They are already on the shared database. “On time” means finishing by the 10th semester.',
+   demoHead:['Student','ID','On time from'],
+   demo:[['Karim Elbanna','60-9201','+2 hours'],['Salma Adel','60-9202','+4 hours'],['Omnia Hassan (probation)','60-9203','+5 hours'],['Youssef Tawfik','60-9204','Never, even at +6']],
+   steps:[
+    ['Sign in as the Coordinator','Use <b>tarek.zaki@guc.edu.eg</b>.',null],
+    ['Open the page','Go to <b>Academics → Policy Sandbox</b>.','A short guided tour starts on the first visit.'],
+    ['No change yet',null,'<b>On time today</b> and <b>On time with the change</b> show the same number.'],
+    ['Raise the allowance','Press <b>+</b> one step at a time.<ul><li>At <b>+2</b> Karim appears under <b>Now on time</b>.</li><li>At <b>+4</b> Salma joins.</li><li>At <b>+5</b> Omnia joins; her probation cut still applies.</li><li>Youssef never appears.</li></ul>','The number on time never goes down as you raise it.'],
+    ['The limits',null,'It stops at <b>+6</b> and <b>−6</b>, and never goes above 34 hours.'],
+    ['Lower the allowance','Go down to <b>−2</b>.','<b>Now late</b> lists the students the cut would hold back. The number on time never goes up as you lower it.'],
+    ['Not counted',null,'Students whose record cannot be estimated are listed apart, each with the reason.'],
+    ['Open in Time Machine','Press it on a listed student.','The Time Machine opens on that student with the same “today” date.'],
+    ['Access check','Sign in as the Advisor or a student.','<b>Policy Sandbox</b> is not in their menu.']],
+   never:'Moving the allowance never changes the real credit-hour rule or any student record. It is a simulation, and it ignores seat capacity.' },
+
+ { id:'balancer', sec:'advising', area:'Advising', name:'Advisor Workload Balancer',
+   one:'The Coordinator sees how many students each advisor has, and <b>one preview proposes the fewest moves</b> that spread them fairly. They choose which moves to apply and can undo them.',
+   who:'Coordinator', where:'Advising → Advisor assignments, the “Balance workload” panel',
+   logins:[['tarek.zaki@guc.edu.eg','Coordinator'],['nadia.farouk@guc.edu.eg','Advisor']],
+   seed:'Nothing to seed: it uses the real assignments. Last checked: Nadia 93, Heba 13, Salma 6, Karim 5, Omar 2, Michael 2, and 2 students with no advisor. Counts may differ if anyone changed assignments since.',
+   warn:'Steps 5–8 change the shared database. “Undo this balance” puts the students back, but the receiving advisors keep their notifications. Move only 2 or 3 students.',
+   steps:[
+    ['Sign in as the Coordinator','Use <b>tarek.zaki@guc.edu.eg</b>.',null],
+    ['Open the panel','Go to <b>Advising → Advisor assignments</b>. <b>Balance workload</b> is at the top.',null],
+    ['Read the chart','One bar per advisor with their count and how many are <b>staying</b> (students mid-advising, who are not moved).','A black fair-share line at about <b>20 or 21</b>; a note that 2 students have no advisor; a note that <b>Dr. Nadia Farouk</b> stays above the fair share because her 74 mid-advising students are not moved.'],
+    ['Preview, then cancel','Press <b>Balance</b>, look, then press <b>Cancel</b> and reload.','<b>24 proposed moves</b> (student, from, to), the two with no advisor first; bars show Nadia <b>93 → 74</b> and the others about 9–10; a <b>staying</b> list with reasons. After reload the counts have not changed.'],
+    ['Choose only a few','Press <b>Balance</b>, then <b>Choose none</b>, then tick 2 or 3 moves.','The after-counts on the bars update as you tick.'],
+    ['Confirm','Press <b>Confirm 3 moves</b>.','Only those students move and the chart refreshes. A message says how many moved and that each receiving advisor was notified. A student changed since the preview is skipped, with the reason.'],
+    ['Check the effects','Sign in as an advisor who received a student.','The <b>“assigned advising student”</b> notification is there, and the moved student’s advisor history has a new entry.'],
+    ['Undo','Back as the Coordinator, press <b>Undo this balance</b>.','The students return to their previous advisor. A student who had no advisor before keeps the new one, and the page says so.'],
+    ['Access check','Sign in as an Advisor or a student.','The panel is not there for them.']],
+   never:'Nothing changes until you press Confirm, and a student in the middle of advising is never moved.' }
+];
+
+const KEY='s3-test-guide-ticks';
+let ticks={};
+try{ticks=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){ticks={}}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(ticks))}catch(e){}};
+const done=(f)=>f.steps.filter((s,i)=>ticks[f.id+'-'+i]).length;
+const tabsEl=document.getElementById('tabs');
+const featEl=document.getElementById('feature');
+let current=0;
+
+function renderTabs(){
+  tabsEl.innerHTML=F.map((f,i)=>`<button class="tab ${f.sec}${done(f)===f.steps.length?' done':''}" role="tab" id="tab-${f.id}" aria-selected="${i===current}" aria-controls="feature" data-i="${i}">
+    <span class="n">Feature ${i+1} · ${f.area}</span><span class="t">${f.name}</span><span class="p">${done(f)} of ${f.steps.length} checked</span></button>`).join('');
+  const all=F.reduce((a,f)=>a+f.steps.length,0), got=F.reduce((a,f)=>a+done(f),0);
+  document.getElementById('ov-text').textContent=`${got} of ${all} steps checked`;
+  document.getElementById('ov-bar').style.width=(got/all*100)+'%';
+}
+
+function renderFeature(){
+  const f=F[current];
+  featEl.className='wrap '+f.sec;
+  featEl.setAttribute('aria-labelledby','tab-'+f.id);
+  const demo=f.demo?`<div class="box"><h3>Demo students</h3><table class="demo"><thead><tr>${f.demoHead.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${f.demo.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:'';
+  featEl.innerHTML=`
+  <div class="feat-head">
+    <span class="kicker">Feature ${current+1} of 5 · ${f.area}</span>
+    <h2>${f.name}</h2>
+    <p class="oneline">${f.one}</p>
+  </div>
+  <div class="grid">
+    <aside>
+      <div class="box"><h3>At a glance</h3><dl class="facts"><dt>Who</dt><dd>${f.who}</dd><dt>Where</dt><dd>${f.where}</dd></dl></div>
+      <div class="box"><h3>Sign in as</h3>${f.logins.map(([e,r])=>`<div class="login"><span><code>${e}</code><small>${r}</small></span><button class="copy" data-copy="${e}">Copy</button></div>`).join('')}<p class="note" style="margin-top:8px">Password: <code>Password123!</code></p></div>
+      <div class="box"><h3>Before you start</h3><p class="note">${f.seed}</p></div>
+      ${demo}
+      ${f.warn?`<p class="warn"><b>Careful:</b> ${f.warn}</p>`:''}
+    </aside>
+    <section aria-label="Steps">
+      <div class="track-head"><h3>Steps to test</h3><span class="count" id="count">${done(f)} of ${f.steps.length} checked</span><button class="reset" id="reset">Clear ticks</button></div>
+      <ol class="steps">${f.steps.map(([t,d,e],i)=>{const k=f.id+'-'+i,on=!!ticks[k];return `<li class="step${on?' on':''}">
+        <button class="dot" data-k="${k}" aria-label="Mark step ${i+1} ${on?'not done':'done'}">${on?'✓':i+1}</button>
+        <div class="card"><h4>${t}</h4>${d?`<p>${d}</p>`:''}${e?`<div class="expect"><span>${e}</span></div>`:''}
+        <label class="tick"><input type="checkbox" id="chk-${k}" data-k="${k}" ${on?'checked':''}> It worked</label></div></li>`}).join('')}</ol>
+      <div class="never"><b>What should NOT happen</b>${f.never}</div>
+      <div class="pager">
+        <button id="prev" ${current===0?'hidden':''}>← ${current>0?F[current-1].name:''}</button>
+        <button id="next" ${current===F.length-1?'hidden':''}>${current<F.length-1?F[current+1].name:''} →</button>
+      </div>
+    </section>
+  </div>`;
+}
+
+function show(i,scroll){
+  current=i;
+  renderTabs();renderFeature();
+  if(location.hash!=='#'+F[i].id) history.replaceState(null,'','#'+F[i].id);
+  document.getElementById('tab-'+F[i].id)?.scrollIntoView({block:'nearest',inline:'nearest'});
+  if(scroll) window.scrollTo({top:0});
+}
+
+function toggle(k){
+  ticks[k]=!ticks[k]; if(!ticks[k]) delete ticks[k]; save();
+  const y=window.scrollY; renderTabs(); renderFeature(); window.scrollTo(0,y);
+  document.querySelector(`.dot[data-k="${k}"]`)?.focus();
+}
+
+tabsEl.addEventListener('click',e=>{const b=e.target.closest('.tab');if(b)show(+b.dataset.i,false)});
+tabsEl.addEventListener('keydown',e=>{if(e.key!=='ArrowRight'&&e.key!=='ArrowLeft')return;const n=(current+(e.key==='ArrowRight'?1:-1)+F.length)%F.length;show(n,false);document.getElementById('tab-'+F[n].id).focus()});
+featEl.addEventListener('click',e=>{
+  const d=e.target.closest('.dot'); if(d){toggle(d.dataset.k);return}
+  const c=e.target.closest('.copy'); if(c){navigator.clipboard?.writeText(c.dataset.copy).then(()=>{c.textContent='Copied';setTimeout(()=>{c.textContent='Copy'},1400)}).catch(()=>{c.textContent='Select it';});return}
+  if(e.target.id==='reset'){F[current].steps.forEach((s,i)=>delete ticks[F[current].id+'-'+i]);save();renderTabs();renderFeature();return}
+  if(e.target.id==='prev')show(current-1,true);
+  if(e.target.id==='next')show(current+1,true);
+});
+featEl.addEventListener('change',e=>{if(e.target.matches('input[data-k]'))toggle(e.target.dataset.k)});
+const fromHash=()=>{const i=F.findIndex(f=>'#'+f.id===location.hash);return i<0?0:i};
+window.addEventListener('hashchange',()=>show(fromHash(),false));
+show(fromHash(),false);
+}
+</script>
+</body>
+</html>
