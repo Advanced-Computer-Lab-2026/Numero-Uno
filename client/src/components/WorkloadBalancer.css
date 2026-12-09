@@ -1,0 +1,249 @@
+/* Advisor Workload Balancer. Section colours come from the page (--sec, --sec-strong, --sec-tint, --sec-soft). Flat
+   colours only; every text colour meets WCAG AA on its background. */
+
+.wb-card {
+  h2 {
+    margin: 0;
+    font-size: 1.25rem;
+  }
+  h3 {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    margin: 0;
+    font-size: 1.05rem;
+  }
+  h3 small {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #4b5563;
+  }
+}
+
+.wb-head,
+.wb-preview-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+
+.wb-note {
+  margin: 8px 0 0;
+  max-width: 75ch;
+  font-size: 0.9rem;
+  color: #4b5563;
+}
+
+/* One bar per advisor; today in grey, after the ticked moves in the section colour, the fair share as a line. */
+.wb-chart {
+  display: grid;
+  gap: 10px;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: grid;
+    grid-template-columns: minmax(120px, 190px) minmax(0, 1fr) minmax(90px, auto);
+    align-items: center;
+    gap: 12px;
+  }
+}
+
+.wb-name {
+  font-weight: 600;
+  color: var(--text-h, #111827);
+}
+
+.wb-track {
+  position: relative;
+  height: 22px;
+  background: #f3f4f6;
+  border-radius: 6px;
+}
+
+.wb-bar {
+  position: absolute;
+  left: 0;
+  border-radius: 6px;
+  transition: width 0.25s ease;
+
+  &.is-before {
+    top: 0;
+    bottom: 0;
+    background: #cbd5e1;
+  }
+  &.is-after {
+    top: 6px;
+    bottom: 6px;
+    background: var(--sec, #4338ca);
+  }
+}
+
+.wb-fair {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  background: #111827;
+}
+
+.wb-count {
+  font-variant-numeric: tabular-nums;
+  color: #374151;
+
+  strong {
+    color: var(--text-h, #111827);
+  }
+  small {
+    color: #4b5563;
+  }
+}
+
+.wb-even {
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  font-weight: 600;
+  color: #166534;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 10px;
+}
+
+/* The preview: every proposed move with a tick, who stays, then Confirm or Cancel. */
+.wb-preview {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border, #e5e7eb);
+}
+
+.wb-select {
+  display: flex;
+  gap: 8px;
+}
+
+.wb-moves {
+  display: grid;
+  gap: 6px;
+  max-height: 420px;
+  margin: 12px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+
+  label {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.2fr);
+    align-items: center;
+    gap: 12px;
+    padding: 8px 12px;
+    background: var(--sec-tint, #eef2ff);
+    border: 1px solid var(--sec-soft, #c7d2fe);
+    border-radius: 10px;
+    cursor: pointer;
+  }
+  input {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--sec, #4338ca);
+  }
+  .is-off label {
+    background: #fff;
+    border-color: var(--border, #e5e7eb);
+    color: #4b5563;
+  }
+}
+
+.wb-student {
+  display: grid;
+
+  small {
+    font-size: 0.8rem;
+    color: #4b5563;
+  }
+}
+
+.wb-route {
+  font-size: 0.9rem;
+  color: #374151;
+
+  em {
+    color: #4b5563;
+  }
+}
+
+.wb-staying {
+  margin-top: 14px;
+
+  summary {
+    cursor: pointer;
+    font-weight: 600;
+    color: var(--sec-strong, #3730a3);
+  }
+  ul {
+    max-height: 260px;
+    margin: 8px 0 0;
+    padding-left: 20px;
+    overflow-y: auto;
+    font-size: 0.9rem;
+    color: #374151;
+  }
+}
+
+.wb-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.wb-result {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  margin-top: 14px;
+  padding: 12px 14px;
+  color: #14532d;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 10px;
+
+  p {
+    margin: 0;
+  }
+  &.is-warning {
+    color: #713f12;
+    background: #fefce8;
+    border-color: #fde68a;
+  }
+}
+
+.wb-skipped {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 0.9rem;
+}
+
+@media (max-width: 640px) {
+  .wb-chart li {
+    grid-template-columns: 1fr auto;
+  }
+  .wb-track {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .wb-moves label {
+    grid-template-columns: auto 1fr;
+  }
+  .wb-route {
+    grid-column: 2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wb-bar {
+    transition: none;
+  }
+}

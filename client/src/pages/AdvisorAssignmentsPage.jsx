@@ -5,6 +5,7 @@ import Alert from '../components/ui/Alert'
 import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
 import SelectField from '../components/ui/SelectField'
+import WorkloadBalancer from '../components/WorkloadBalancer'
 
 function AdvisorAssignmentsPage({ token, onSessionExpired }) {
   const [state, setState] = useState({ status: 'loading' })
@@ -63,7 +64,10 @@ function AdvisorAssignmentsPage({ token, onSessionExpired }) {
   const studentOptions = state.status === 'loaded' ? state.students.map((student) => ({ value: student.id, label: `${student.fullName} (${student.studentId ?? student.email})` })) : []
   const advisorOptions = state.status === 'loaded' ? state.advisors.map((advisor) => ({ value: advisor.id, label: `${advisor.fullName} (${advisor.email})` })) : []
 
-  return <main className="page page-top"><Card wide>
+  return <main className="page page-top stacked-page">
+    {/* Pitch feature: Advisor Workload Balancer. Moves refresh the single-assignment form's students below. */}
+    <WorkloadBalancer token={token} onSessionExpired={onSessionExpired} onChanged={load} />
+    <Card wide>
     <h1 ref={headingRef} tabIndex={-1}>Advisor assignments</h1>
     {notice && <Alert tone={typeof notice === 'string' ? 'success' : 'error'} ref={noticeRef}>{typeof notice === 'string' ? notice : notice.error}</Alert>}
     {state.status === 'loading' && <p>Loading advising students and advisors...</p>}

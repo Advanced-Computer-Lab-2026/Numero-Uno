@@ -1,4 +1,5 @@
 const advisorService = require('../services/advisorService');
+const workloadBalancerService = require('../services/workloadBalancerService');
 const { ok } = require('../utils/response');
 
 async function lookup(req, res, next) {
@@ -41,4 +42,17 @@ async function assign(req, res, next) {
   }
 }
 
-module.exports = { lookup, list, add, remove, assign };
+// Advisor Workload Balancer: preview a balanced split, apply the chosen moves, or undo them.
+async function balancePreview(_req, res) {
+  return ok(res, await workloadBalancerService.previewBalance());
+}
+
+async function balanceApply(req, res) {
+  return ok(res, await workloadBalancerService.applyMoves(req.body?.moves, req.user));
+}
+
+async function balanceUndo(req, res) {
+  return ok(res, await workloadBalancerService.undoMoves(req.body?.moves, req.user));
+}
+
+module.exports = { lookup, list, add, remove, assign, balancePreview, balanceApply, balanceUndo };
