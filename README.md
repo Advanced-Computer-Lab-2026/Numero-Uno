@@ -57,6 +57,7 @@ The financial-records screenshot intentionally shows the empty state; use the pa
 - Extra-hours requests, Coordinator decisions, wallet settlement, Stripe sandbox Checkout, receipts, deferred charges, refunds, and financial records.
 - Academic records and transcripts, graduation plans, exit-exam requests, mandatory-course removal requests, scheduling preferences, notifications, and calendar sync.
 - Normal-student schedule swaps, advising-student slot-change requests, and the Coordinator pending-work dashboard.
+- Sprint 3 extra features: Schedule Strength Meter, Graduation Time Machine, Career Explorer, Policy Sandbox and Advisor Workload Balancer (see [Sprint 3 extra features](#sprint-3-extra-features)).
 
 ## Code Examples
 
@@ -237,6 +238,81 @@ Run from `server/` after `npm run seed:evaluation` (both are additive; `--remove
 - `node scripts/seedEvaluationScheduleActivity.js`: schedule processing/reopening history across Sept 2025, Feb 2026 and Nov 2026 for searching, filtering and exporting (Req 123-126), and a second pending exit-exam request.
 
 Dina Sherif (60-8303) also has a submitted graduation plan in which her approved exit exam covers CSEN 1001.
+
+## Sprint 3 extra features
+
+Five features beyond the requirements sheet. All use the shared evaluation data (`npm run seed` and `npm run seed:evaluation` first) and the seed password (`SEED_PASSWORD`, default `Password123!`). The four with a page of their own start a short guided tour on the first visit; **Take the tour** (top right) replays it.
+
+### 1. Schedule Strength Meter
+
+**Who:** Advisor. **What:** a live rating of an advising schedule draft, like a password-strength bar: free days, long gaps, heavy days, early or late classes and the student's own scheduling preferences (which weigh more). It suggests better groups for a course, previews them on the week, and applies them with one click (Undo available). It only advises; it never blocks a draft.
+
+**Demo data:** `npm run seed:strength` in `server/` adds four CS semester-3 students with Winter 2026/2027 drafts under `nadia.farouk@guc.edu.eg` (`-- --reset` restores their starting weeks, `-- --remove` deletes them).
+
+| Student / ID | Shows |
+| --- | --- |
+| Yousra Kamal / 60-9101 | A weak week and a "Thursday off" wish: apply the suggestions one by one (about 43 → 79) |
+| Nadine Wagdy / 60-9102 | Classes on all six days: one change frees a day |
+| Mariam Fouad / 60-9103 | Wishes first (nothing before 10:00, avoid Wednesday); full groups are never suggested |
+| Hesham Raouf / 60-9104 | Already balanced, wishes met: nothing to suggest |
+
+**How to test**
+1. Sign in as `nadia.farouk@guc.edu.eg`, open **Advising schedules**, search `60-9101` and choose Winter 2026/2027.
+2. The meter sits above **Courses in draft**, with a score, a four-part bar and the checks grouped into the student's preferences and "A healthy week".
+3. Point at a check: the week view lights up the classes it is about.
+4. Under **Best next change**, hover a suggestion to preview it on the week, then press **Apply**. The group changes, the score rises and **Undo** puts it back.
+5. Open `60-9104`: it rates Good and has nothing to suggest.
+
+### 2. Graduation Time Machine
+
+**Who:** Advising Student (own record), Advisor and Coordinator (any advising student). **Menu:** Academics → Graduation Time Machine. **What:** every course of the student's major on a prerequisite map (completed, being taken, available, locked, failed) and an estimated graduation term, worked out term by term within the credit-hour limit and the seasons each course is offered. Press **I fail this** on any course not yet passed to see the courses it blocks and how far the date moves. Nothing is saved.
+
+**How to test**
+1. Sign in as `omar.sameh@student.guc.edu.eg` (60-8401) and open the page. The tour starts; walk its steps.
+2. The estimate reads **Winter 2029/2030**.
+3. Point at a course: its prerequisites and the courses it unlocks light up with lines. Hold the mouse and drag the map sideways; long columns fold behind **Show N more**.
+4. Press **I fail this** on CSEN 301: the courses that need it turn red, the old date is crossed out and the estimate becomes **Winter 2030/2031 (+2 terms later)**. Failing CSEN 401 instead gives **No delay**.
+5. **Undo** or **Reset** returns to the real record. **Term by term** lists the estimated courses per term.
+6. Sign in as the Advisor, search `60-8401`: the same map and estimate. An Administrator does not see the page.
+
+### 3. Career Explorer
+
+**Who:** Advising Student, Advisor and Coordinator. **Menu:** Academics → Career Explorer. **What:** pick a career track (AI & Machine Learning, Data Science, Mobile & IoT, Smart Systems & Logic, Human-Computer Interaction) and see which of its electives are open, being taken or done, which are locked and by what, the graduation date with that track against the normal estimate, and a map of only the path to the track. The tracks are defined by elective code in `client/src/utils/careerTracks.js`, since the catalogue has no track field. Nothing is saved.
+
+**How to test**
+1. Sign in as `omar.sameh@student.guc.edu.eg` and open the page. The tour starts; the track with the most electives open is already chosen (AI & Machine Learning).
+2. The summary reads **3 of 4 electives open now**, with CSEN 907 **Locked**: needs CSEN 901 first.
+3. **Graduation with this track** shows Winter 2029/2030, **No delay**, and the two electives the estimate would take.
+4. The path map shows CSEN 102 → 202 → 301 → 901 leading to the track's electives.
+5. Choose **Mobile & IoT**: the summary, date and map change to that track.
+
+### 4. Policy Sandbox
+
+**Who:** Coordinator only. **Menu:** Academics → Policy Sandbox. **What:** move the credit-hour allowance per term by −6 to +6 hours (never above 34; the probation cut and approved limits still apply) and compare how many advising students finish by their 10th semester today and with the change, with the students who move into or out of "on time". Students that cannot be counted are listed apart. It ignores seat capacity and changes no rule or record.
+
+**Demo data:** `npm run seed:sandbox` in `server/` adds four CS semester-9 students under `nadia.farouk@guc.edu.eg` (`-- --remove` deletes them): Karim Elbanna / 60-9201 is on time from **+2**, Salma Adel / 60-9202 from **+4**, Omnia Hassan / 60-9203 (on probation) from **+5**, and Youssef Tawfik / 60-9204 stays late even at +6.
+
+**How to test**
+1. Sign in as `tarek.zaki@guc.edu.eg` and open the page. The tour starts.
+2. With no change, **On time today** and **On time with the change** are equal.
+3. Press **+** step by step: Karim appears under **Now on time** at +2, Salma at +4, Omnia at +5; Youssef never does. The number never goes down as the allowance rises.
+4. Lower it to −2: **Now late** lists the students the cut would hold back, and the number never goes up as the allowance falls.
+5. Press **Open in Time Machine** on a listed student: the Time Machine opens on them and shows the same "today" date.
+6. Sign in as an Advisor or a student: the page is not in the menu, and `GET /api/policy-sandbox` returns 403.
+
+### 5. Advisor Workload Balancer
+
+**Who:** Coordinator. **Where:** Advising → Advisor assignments, the **Balance workload** panel. **What:** each active advisor's number of advising students against the fair share, and a preview of the fewest moves that even them out. Students without an advisor are placed first; students in the middle of advising (an advising draft in progress, a pending slot-change, swap, mandatory-course removal, extra-hours or exit-exam request, or a graduation plan awaiting a decision) stay with their advisor. Only the moves the Coordinator keeps are applied, each through the normal assignment, so advisor history (Req 14) and the Advisor's notification (Req 119) are kept. A confirmed balance can be undone.
+
+> Confirming changes advisor assignments on the shared database. **Undo this balance** moves the students back, but the receiving advisors keep their notifications.
+
+**How to test**
+1. Sign in as `tarek.zaki@guc.edu.eg` and open **Advisor assignments**. The chart shows each advisor's count, how many are staying, and the fair-share line.
+2. Press **Balance**: every move (student, from, to) and each advisor's count before → after. Nothing has changed yet. Press **Cancel** and reload: the counts are the same.
+3. Press **Balance** again, **Choose none**, tick two or three moves (the after-counts update) and press **Confirm**. Only those students move.
+4. Sign in as a receiving advisor: the "assigned advising student" notification is there. Open a moved student: their advisor history has a new entry.
+5. Back as the Coordinator, press **Undo this balance**: they return to their previous advisor.
+6. When nothing can move, the panel says so and **Balance** is disabled.
 
 ---
 ## Project Structure
