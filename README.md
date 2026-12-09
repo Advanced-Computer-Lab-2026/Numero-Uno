@@ -8,14 +8,25 @@ Advising schedules, course groups, extra-hours approvals, academic records, and 
 
 ## Build Status
 
-Latest local verification on the current project revision:
+Latest local verification (December 2026, `main`):
 
-- Client: `npm test -- --run` — 482 tests passed across 47 files.
-- Client production build: `npm run build` — passed. Vite reports that the main JavaScript bundle is larger than 500 kB; code splitting is a future optimization.
-- Server integration tests require a local MongoDB test database (`mongodb://127.0.0.1:27017/numero-uno-test`). They were not run in the previous verification because no local MongoDB service was running.
-- The GitHub Actions workflow may be blocked when the repository owner's Actions billing or budget limit is reached; this is an account configuration issue, not a test result.
+| Check | Command | Result |
+| --- | --- | --- |
+| Client tests | `cd client && npm test -- --run` | 538 tests passed in 59 files (Vitest) |
+| Client lint | `cd client && npm run lint` | No errors |
+| Client build | `cd client && npm run build` | Passes, with a warning that the main bundle is over 500 kB |
+| Server tests | `cd server && npx jest --runInBand` | Passes on a MongoDB replica set (as in CI); see the known issues below |
+| CI | `.github/workflows/extra-hours.yml` | Runs the extra-hours regression suite on every pull request against a disposable MongoDB replica set |
 
-This is an active course project, not a claim of a defect-free system. The current known limitations are the large client bundle, optional third-party service configuration (Google Calendar, email, Stripe sandbox), and the local MongoDB requirement for database-backed server tests.
+Known issues and limitations (there is no perfect project):
+
+- **Server tests need a replica set.** Seventeen server test files use MongoDB transactions, so they fail against a plain local `mongod`. Run MongoDB as a single-node replica set (as the CI workflow does) to run the full suite.
+- **Run server tests in band.** The suites share one test database, so `npx jest --runInBand` is needed; running them in parallel makes them clear each other's data.
+- **Large client bundle.** Vite warns that the main JavaScript bundle is larger than 500 kB; splitting it by page is future work.
+- **Occasional slow client test.** `App.offeringDuplication.test.jsx` can time out once under a heavily loaded full run and passes when run again or alone.
+- **Optional services need their own keys.** Stripe Checkout, Google Calendar sync and real email delivery only work when their credentials are in `server/.env`; without them the app falls back (for example, email previews on Ethereal).
+- **GitHub Actions billing.** The workflow can be blocked when the repository owner's Actions budget is used up; that is an account setting, not a test result.
+- **Estimates are estimates.** The Graduation Time Machine, Career Explorer and Policy Sandbox work from the student's recorded courses and the credit-hour rules; they ignore seat capacity, and students with incomplete course histories are listed as not counted.
 
 ## Code Style
 
@@ -39,15 +50,47 @@ These screenshots show the running application with seeded demonstration data:
 
 The financial-records screenshot intentionally shows the empty state; use the payment seed instructions below to populate that screen for a populated example.
 
-## Technologies
+## Tech/Framework used
 
-- Frontend: React + Vite
-- Backend: Node.js + Express
-- Database: MongoDB Atlas
-- ODM: Mongoose
-- Authentication: JWT
-- Password Hashing: bcrypt
-- API Testing: Postman
+The project is a **MERN** stack application.
+
+| Part | Technology |
+| --- | --- |
+| Frontend | [React 19](https://react.dev/) with [Vite](https://vite.dev/), plain CSS with a shared theme (`client/src/theme.css`) |
+| Backend | [Node.js](https://nodejs.org/) and [Express 5](https://expressjs.com/), REST API under `/api` |
+| Database | [MongoDB Atlas](https://www.mongodb.com/atlas) through [Mongoose](https://mongoosejs.com/) |
+| Authentication | JSON Web Tokens (`jsonwebtoken`), passwords hashed with `bcryptjs`, `express-rate-limit` on sign-in |
+| Payments | [Stripe](https://stripe.com/) Checkout in sandbox (test) mode, plus an in-app wallet |
+| Email | `nodemailer` with Gmail SMTP (Ethereal previews in development) |
+| Calendar | Google Calendar API through OAuth 2.0 |
+| Documents | `pdfkit` for receipts and printable schedules, CSV export |
+| Testing | [Vitest](https://vitest.dev/) and React Testing Library (client), [Jest](https://jestjs.io/) and Supertest (server), Postman for manual API checks |
+| Quality and CI | ESLint (with the React Hooks rules), GitHub Actions |
+
+### Project Structure
+
+```text
+Numero-Uno/
+├── client/                 # React + Vite frontend
+│   └── src/
+│       ├── api/            # One file of fetch helpers per backend area
+│       ├── components/     # Shared components and ui/ building blocks
+│       ├── pages/          # One component (and test) per page
+│       └── utils/          # Pure helpers (estimates, schedule checks, ...)
+├── server/                 # Node.js + Express backend
+│   ├── controllers/        # Read the request, call a service, send the response
+│   ├── models/             # Mongoose schemas
+│   ├── routes/             # Endpoints with authentication and role checks
+│   ├── services/           # Business rules and database work
+│   ├── middleware/         # Authentication, authorization, rate limiting
+│   ├── data/               # MET curriculum and electives (CSV)
+│   ├── scripts/            # Evaluation and demo seed scripts
+│   ├── tests/              # Jest + Supertest suites
+│   ├── app.js, index.js, seed.js
+│   └── .env.example
+├── docs/                   # Screenshots and the Sprint 3 test guide page
+└── README.md
+```
 
 ## Features
 
@@ -58,6 +101,83 @@ The financial-records screenshot intentionally shows the empty state; use the pa
 - Academic records and transcripts, graduation plans, exit-exam requests, mandatory-course removal requests, scheduling preferences, notifications, and calendar sync.
 - Normal-student schedule swaps, advising-student slot-change requests, and the Coordinator pending-work dashboard.
 - Sprint 3 extra features: Schedule Strength Meter, Graduation Time Machine, Career Explorer, Policy Sandbox and Advisor Workload Balancer (see [Sprint 3 extra features](#sprint-3-extra-features)).
+
+### Sprint 3 extra features: how to test
+
+Five features beyond the requirements sheet. All use the shared evaluation data (`npm run seed` and `npm run seed:evaluation` first) and the seed password (`SEED_PASSWORD`, default `Password123!`). The four with a page of their own start a short guided tour on the first visit; **Take the tour** (top right) replays it.
+
+#### 1. Schedule Strength Meter
+
+**Who:** Advisor. **What:** a live rating of an advising schedule draft, like a password-strength bar: free days, long gaps, heavy days, early or late classes and the student's own scheduling preferences (which weigh more). It suggests better groups for a course, previews them on the week, and applies them with one click (Undo available). It only advises; it never blocks a draft.
+
+**Demo data:** `npm run seed:strength` in `server/` adds four CS semester-3 students with Winter 2026/2027 drafts under `nadia.farouk@guc.edu.eg` (`-- --reset` restores their starting weeks, `-- --remove` deletes them).
+
+| Student / ID | Shows |
+| --- | --- |
+| Yousra Kamal / 60-9101 | A weak week and a "Thursday off" wish: apply the suggestions one by one (about 43 → 79) |
+| Nadine Wagdy / 60-9102 | Classes on all six days: one change frees a day |
+| Mariam Fouad / 60-9103 | Wishes first (nothing before 10:00, avoid Wednesday); full groups are never suggested |
+| Hesham Raouf / 60-9104 | Already balanced, wishes met: nothing to suggest |
+
+**How to test**
+1. Sign in as `nadia.farouk@guc.edu.eg`, open **Advising schedules**, search `60-9101` and choose Winter 2026/2027.
+2. The meter sits above **Courses in draft**, with a score, a four-part bar and the checks grouped into the student's preferences and "A healthy week".
+3. Point at a check: the week view lights up the classes it is about.
+4. Under **Best next change**, hover a suggestion to preview it on the week, then press **Apply**. The group changes, the score rises and **Undo** puts it back.
+5. Open `60-9104`: it rates Good and has nothing to suggest.
+
+#### 2. Graduation Time Machine
+
+**Who:** Advising Student (own record), Advisor and Coordinator (any advising student). **Menu:** Academics → Graduation Time Machine. **What:** every course of the student's major on a prerequisite map (completed, being taken, available, locked, failed) and an estimated graduation term, worked out term by term within the credit-hour limit and the seasons each course is offered. Press **I fail this** on any course not yet passed to see the courses it blocks and how far the date moves. Nothing is saved.
+
+**How to test**
+1. Sign in as `omar.sameh@student.guc.edu.eg` (60-8401) and open the page. The tour starts; walk its steps.
+2. The estimate reads **Winter 2029/2030**.
+3. Point at a course: its prerequisites and the courses it unlocks light up with lines. Hold the mouse and drag the map sideways; long columns fold behind **Show N more**.
+4. Press **I fail this** on CSEN 301: the courses that need it turn red, the old date is crossed out and the estimate becomes **Winter 2030/2031 (+2 terms later)**. Failing CSEN 401 instead gives **No delay**.
+5. **Undo** or **Reset** returns to the real record. **Term by term** lists the estimated courses per term.
+6. Sign in as the Advisor, search `60-8401`: the same map and estimate. An Administrator does not see the page.
+
+#### 3. Career Explorer
+
+**Who:** Advising Student, Advisor and Coordinator. **Menu:** Academics → Career Explorer. **What:** pick a career track (AI & Machine Learning, Data Science, Mobile & IoT, Smart Systems & Logic, Human-Computer Interaction) and see which of its electives are open, being taken or done, which are locked and by what, the graduation date with that track against the normal estimate, and a map of only the path to the track. The tracks are defined by elective code in `client/src/utils/careerTracks.js`, since the catalogue has no track field. Nothing is saved.
+
+**How to test**
+1. Sign in as `omar.sameh@student.guc.edu.eg` and open the page. The tour starts; the track with the most electives open is already chosen (AI & Machine Learning).
+2. The summary reads **3 of 4 electives open now**, with CSEN 907 **Locked**: needs CSEN 901 first.
+3. **Graduation with this track** shows Winter 2029/2030, **No delay**, and the two electives the estimate would take.
+4. The path map shows CSEN 102 → 202 → 301 → 901 leading to the track's electives.
+5. Choose **Mobile & IoT**: the summary, date and map change to that track.
+
+#### 4. Policy Sandbox
+
+**Who:** Coordinator only. **Menu:** Academics → Policy Sandbox. **What:** move the credit-hour allowance per term by −6 to +6 hours (never above 34; the probation cut and approved limits still apply) and compare how many advising students finish by their 10th semester today and with the change, with the students who move into or out of "on time". Students that cannot be counted are listed apart. It ignores seat capacity and changes no rule or record.
+
+**Demo data:** `npm run seed:sandbox` in `server/` adds four CS semester-9 students under `nadia.farouk@guc.edu.eg` (`-- --remove` deletes them): Karim Elbanna / 60-9201 is on time from **+2**, Salma Adel / 60-9202 from **+4**, Omnia Hassan / 60-9203 (on probation) from **+5**, and Youssef Tawfik / 60-9204 stays late even at +6.
+
+**How to test**
+1. Sign in as `tarek.zaki@guc.edu.eg` and open the page. The tour starts.
+2. With no change, **On time today** and **On time with the change** are equal.
+3. Press **+** step by step: Karim appears under **Now on time** at +2, Salma at +4, Omnia at +5; Youssef never does. The number never goes down as the allowance rises.
+4. Lower it to −2: **Now late** lists the students the cut would hold back, and the number never goes up as the allowance falls.
+5. Press **Open in Time Machine** on a listed student: the Time Machine opens on them and shows the same "today" date.
+6. Sign in as an Advisor or a student: the page is not in the menu, and `GET /api/policy-sandbox` returns 403.
+
+#### 5. Advisor Workload Balancer
+
+**Who:** Coordinator. **Where:** Advising → Advisor assignments, the **Balance workload** panel. **What:** each active advisor's number of advising students against the fair share, and a preview of the fewest moves that even them out. Students without an advisor are placed first; students in the middle of advising (an advising draft in progress, a pending slot-change, swap, mandatory-course removal, extra-hours or exit-exam request, or a graduation plan awaiting a decision) stay with their advisor. Only the moves the Coordinator keeps are applied, each through the normal assignment, so advisor history (Req 14) and the Advisor's notification (Req 119) are kept. A confirmed balance can be undone.
+
+> Confirming changes advisor assignments on the shared database. **Undo this balance** moves the students back, but the receiving advisors keep their notifications.
+
+**How to test**
+1. Sign in as `tarek.zaki@guc.edu.eg` and open **Advisor assignments**. The chart shows each advisor's count, how many are staying, and the fair-share line.
+2. Press **Balance**: every move (student, from, to) and each advisor's count before → after. Nothing has changed yet. Press **Cancel** and reload: the counts are the same.
+3. Press **Balance** again, **Choose none**, tick two or three moves (the after-counts update) and press **Confirm**. Only those students move.
+4. Sign in as a receiving advisor: the "assigned advising student" notification is there. Open a moved student: their advisor history has a new entry.
+5. Back as the Coordinator, press **Undo this balance**: they return to their previous advisor.
+6. When nothing can move, the panel says so and **Balance** is disabled.
+
+A shareable, tickable version of these steps is in [`docs/sprint3-test-guide/index.html`](docs/sprint3-test-guide/index.html).
 
 ## Code Examples
 
@@ -100,12 +220,23 @@ export const markDraftReadyForReview = (token, id) =>
   request(`/advising-schedule-drafts/${encodeURIComponent(id)}/ready`, { method: 'POST', token, body: {} })
 ```
 
----
 ## Installation
 
-The project needs Node.js and npm, a MongoDB database, and (for the full optional integrations) Google OAuth, Gmail SMTP, and Stripe test credentials. The client runs on Vite; the server uses Express and Mongoose.
+### What you need
 
-## Local setup and evaluation data
+- [Node.js](https://nodejs.org/) 22 (with npm).
+- A MongoDB database: a [MongoDB Atlas](https://www.mongodb.com/atlas) cluster for the app; for the server tests, a local MongoDB run as a single-node replica set.
+- Optional, for the full integrations: Stripe test keys, a Google Cloud OAuth client (Calendar) and a Gmail app password (email).
+
+### Steps
+
+1. Clone the repository: `git clone https://github.com/Advanced-Computer-Lab-2026/Numero-Uno.git`.
+2. Install the dependencies: `cd server && npm install`, then `cd ../client && npm install`.
+3. Create `server/.env` from `server/.env.example` (see below).
+4. Seed the database: `cd server && npm run seed`, then `npm run seed:evaluation`.
+5. Start the server (`cd server && npm run dev`, port 5000) and the client (`cd client && npm run dev`, port 5173), then open http://localhost:5173.
+
+### Local setup and evaluation data
 
 Create `server/.env` from [`server/.env.example`](server/.env.example). Keep real database credentials, JWT secrets, Stripe keys and Google secrets only in `server/.env`; never commit that file.
 
@@ -181,7 +312,7 @@ Email delivery uses `GMAIL_USER` and `GMAIL_APP_PASSWORD` in `server/.env`. With
 
 All seeded accounts use the password configured by `SEED_PASSWORD` (default: `Password123!`).
 
-## Stripe, payments and wallets
+### Stripe, payments and wallets
 
 Extra-hours approval does not activate hours or courses. The student must settle an approved request first. The supported settlement paths are:
 
@@ -195,7 +326,7 @@ The payment lifecycle is visible in the request history and includes statuses su
 
 Wallet balances and transaction history are seeded idempotently by `npm run seed`. The wallet history records credits, debits, references and running balances; refunds and deferred-charge reversals are handled through the request's financial reversal workflow and retain an audit history.
 
-### Payment-record evaluation cases (Req 93, 94, 97-102, 127)
+#### Payment-record evaluation cases (Req 93, 94, 97-102, 127)
 
 Run `npm run seed:payments` from `server/` (after `npm run seed` and `npm run seed:evaluation`, which offers CSEN 301 in Winter 2026/2027). It adds eight advising students, each with one approved CSEN 301 extra-hours request taken to a prepared payment state through the application services. It is additive and resumable: it never resets a case, so a case used in a live demonstration stays as it is when the script runs again. The two card outcomes are recorded with a history note saying they are prepared cases; nothing was charged.
 
@@ -212,7 +343,7 @@ Run `npm run seed:payments` from `server/` (after `npm run seed` and `npm run se
 
 Students sign in with their lower-case dotted names (for example `omar.fathy@student.guc.edu.eg`) and the seed password. The Coordinator (`tarek.zaki@guc.edu.eg`) and the Administrator (`mona.ibrahim@guc.edu.eg`) see every record on Financial records (under Extra hours & payments), where searching `60-87` lists just these cases (Req 98-101) and Export CSV downloads the filtered list (Req 127). A live retry opens a new Stripe sandbox checkout only when the server has `STRIPE_TEST_SECRET_KEY`; without it the retry closes the old attempt and says the new checkout could not be opened.
 
-### Schedule and slot-change evaluation cases (Req 35-37, 40-48, 75-82)
+#### Schedule and slot-change evaluation cases (Req 35-37, 40-48, 75-82)
 
 Run `npm run seed:schedules` from `server/` (after `npm run seed` and `npm run seed:evaluation`). It adds eight semester-3 advising students with full Winter 2026/2027 schedules (every course that fits, with one group of each type) and two normal students, all built through the application services. It only moves each case forward, so a case used in a demonstration keeps its state on a rerun.
 
@@ -230,7 +361,7 @@ Run `npm run seed:schedules` from `server/` (after `npm run seed` and `npm run s
 
 Students sign in with their lower-case dotted names (for example `yassin.adel@student.guc.edu.eg`) and the seed password; their Advisor is `nadia.farouk@guc.edu.eg`.
 
-### Exit-exam and schedule-history evaluation cases (Req 108, 109, 115, 123-126)
+#### Exit-exam and schedule-history evaluation cases (Req 108, 109, 115, 123-126)
 
 Run from `server/` after `npm run seed:evaluation` (both are additive; `--remove` undoes them):
 
@@ -238,106 +369,6 @@ Run from `server/` after `npm run seed:evaluation` (both are additive; `--remove
 - `node scripts/seedEvaluationScheduleActivity.js`: schedule processing/reopening history across Sept 2025, Feb 2026 and Nov 2026 for searching, filtering and exporting (Req 123-126), and a second pending exit-exam request.
 
 Dina Sherif (60-8303) also has a submitted graduation plan in which her approved exit exam covers CSEN 1001.
-
-## Sprint 3 extra features
-
-Five features beyond the requirements sheet. All use the shared evaluation data (`npm run seed` and `npm run seed:evaluation` first) and the seed password (`SEED_PASSWORD`, default `Password123!`). The four with a page of their own start a short guided tour on the first visit; **Take the tour** (top right) replays it.
-
-### 1. Schedule Strength Meter
-
-**Who:** Advisor. **What:** a live rating of an advising schedule draft, like a password-strength bar: free days, long gaps, heavy days, early or late classes and the student's own scheduling preferences (which weigh more). It suggests better groups for a course, previews them on the week, and applies them with one click (Undo available). It only advises; it never blocks a draft.
-
-**Demo data:** `npm run seed:strength` in `server/` adds four CS semester-3 students with Winter 2026/2027 drafts under `nadia.farouk@guc.edu.eg` (`-- --reset` restores their starting weeks, `-- --remove` deletes them).
-
-| Student / ID | Shows |
-| --- | --- |
-| Yousra Kamal / 60-9101 | A weak week and a "Thursday off" wish: apply the suggestions one by one (about 43 → 79) |
-| Nadine Wagdy / 60-9102 | Classes on all six days: one change frees a day |
-| Mariam Fouad / 60-9103 | Wishes first (nothing before 10:00, avoid Wednesday); full groups are never suggested |
-| Hesham Raouf / 60-9104 | Already balanced, wishes met: nothing to suggest |
-
-**How to test**
-1. Sign in as `nadia.farouk@guc.edu.eg`, open **Advising schedules**, search `60-9101` and choose Winter 2026/2027.
-2. The meter sits above **Courses in draft**, with a score, a four-part bar and the checks grouped into the student's preferences and "A healthy week".
-3. Point at a check: the week view lights up the classes it is about.
-4. Under **Best next change**, hover a suggestion to preview it on the week, then press **Apply**. The group changes, the score rises and **Undo** puts it back.
-5. Open `60-9104`: it rates Good and has nothing to suggest.
-
-### 2. Graduation Time Machine
-
-**Who:** Advising Student (own record), Advisor and Coordinator (any advising student). **Menu:** Academics → Graduation Time Machine. **What:** every course of the student's major on a prerequisite map (completed, being taken, available, locked, failed) and an estimated graduation term, worked out term by term within the credit-hour limit and the seasons each course is offered. Press **I fail this** on any course not yet passed to see the courses it blocks and how far the date moves. Nothing is saved.
-
-**How to test**
-1. Sign in as `omar.sameh@student.guc.edu.eg` (60-8401) and open the page. The tour starts; walk its steps.
-2. The estimate reads **Winter 2029/2030**.
-3. Point at a course: its prerequisites and the courses it unlocks light up with lines. Hold the mouse and drag the map sideways; long columns fold behind **Show N more**.
-4. Press **I fail this** on CSEN 301: the courses that need it turn red, the old date is crossed out and the estimate becomes **Winter 2030/2031 (+2 terms later)**. Failing CSEN 401 instead gives **No delay**.
-5. **Undo** or **Reset** returns to the real record. **Term by term** lists the estimated courses per term.
-6. Sign in as the Advisor, search `60-8401`: the same map and estimate. An Administrator does not see the page.
-
-### 3. Career Explorer
-
-**Who:** Advising Student, Advisor and Coordinator. **Menu:** Academics → Career Explorer. **What:** pick a career track (AI & Machine Learning, Data Science, Mobile & IoT, Smart Systems & Logic, Human-Computer Interaction) and see which of its electives are open, being taken or done, which are locked and by what, the graduation date with that track against the normal estimate, and a map of only the path to the track. The tracks are defined by elective code in `client/src/utils/careerTracks.js`, since the catalogue has no track field. Nothing is saved.
-
-**How to test**
-1. Sign in as `omar.sameh@student.guc.edu.eg` and open the page. The tour starts; the track with the most electives open is already chosen (AI & Machine Learning).
-2. The summary reads **3 of 4 electives open now**, with CSEN 907 **Locked**: needs CSEN 901 first.
-3. **Graduation with this track** shows Winter 2029/2030, **No delay**, and the two electives the estimate would take.
-4. The path map shows CSEN 102 → 202 → 301 → 901 leading to the track's electives.
-5. Choose **Mobile & IoT**: the summary, date and map change to that track.
-
-### 4. Policy Sandbox
-
-**Who:** Coordinator only. **Menu:** Academics → Policy Sandbox. **What:** move the credit-hour allowance per term by −6 to +6 hours (never above 34; the probation cut and approved limits still apply) and compare how many advising students finish by their 10th semester today and with the change, with the students who move into or out of "on time". Students that cannot be counted are listed apart. It ignores seat capacity and changes no rule or record.
-
-**Demo data:** `npm run seed:sandbox` in `server/` adds four CS semester-9 students under `nadia.farouk@guc.edu.eg` (`-- --remove` deletes them): Karim Elbanna / 60-9201 is on time from **+2**, Salma Adel / 60-9202 from **+4**, Omnia Hassan / 60-9203 (on probation) from **+5**, and Youssef Tawfik / 60-9204 stays late even at +6.
-
-**How to test**
-1. Sign in as `tarek.zaki@guc.edu.eg` and open the page. The tour starts.
-2. With no change, **On time today** and **On time with the change** are equal.
-3. Press **+** step by step: Karim appears under **Now on time** at +2, Salma at +4, Omnia at +5; Youssef never does. The number never goes down as the allowance rises.
-4. Lower it to −2: **Now late** lists the students the cut would hold back, and the number never goes up as the allowance falls.
-5. Press **Open in Time Machine** on a listed student: the Time Machine opens on them and shows the same "today" date.
-6. Sign in as an Advisor or a student: the page is not in the menu, and `GET /api/policy-sandbox` returns 403.
-
-### 5. Advisor Workload Balancer
-
-**Who:** Coordinator. **Where:** Advising → Advisor assignments, the **Balance workload** panel. **What:** each active advisor's number of advising students against the fair share, and a preview of the fewest moves that even them out. Students without an advisor are placed first; students in the middle of advising (an advising draft in progress, a pending slot-change, swap, mandatory-course removal, extra-hours or exit-exam request, or a graduation plan awaiting a decision) stay with their advisor. Only the moves the Coordinator keeps are applied, each through the normal assignment, so advisor history (Req 14) and the Advisor's notification (Req 119) are kept. A confirmed balance can be undone.
-
-> Confirming changes advisor assignments on the shared database. **Undo this balance** moves the students back, but the receiving advisors keep their notifications.
-
-**How to test**
-1. Sign in as `tarek.zaki@guc.edu.eg` and open **Advisor assignments**. The chart shows each advisor's count, how many are staying, and the fair-share line.
-2. Press **Balance**: every move (student, from, to) and each advisor's count before → after. Nothing has changed yet. Press **Cancel** and reload: the counts are the same.
-3. Press **Balance** again, **Choose none**, tick two or three moves (the after-counts update) and press **Confirm**. Only those students move.
-4. Sign in as a receiving advisor: the "assigned advising student" notification is there. Open a moved student: their advisor history has a new entry.
-5. Back as the Coordinator, press **Undo this balance**: they return to their previous advisor.
-6. When nothing can move, the panel says so and **Balance** is disabled.
-
----
-## Project Structure
-
-```text
-Numero-Uno-main/
-│
-├── client/                 # React frontend
-│
-├── server/                 # Node.js + Express backend
-│   ├── controllers/
-│   ├── models/
-│   ├── routes/
-│   ├── services/
-│   ├── middleware/
-│   ├── data/
-│   ├── tests/
-│   ├── .env.example
-│   ├── index.js
-│   ├── app.js
-│   ├── seed.js
-│   └── package.json
-│
-├── README.md
-└── .gitignore
 
 ## API References
 
@@ -353,10 +384,17 @@ The server mounts its JSON API under `/api`. Most endpoints require a bearer tok
 | `POST` | `/api/advising-drafts/:id/extra-hours` | Submit an extra-hours request |
 | `POST` | `/api/extra-hours/:id/decision` | Record a Coordinator decision |
 | `GET` | `/api/schedule-activity` | Read schedule activity available to the signed-in user |
+| `GET` | `/api/advising-students/:id/time-machine` | Graduation Time Machine data for one advising student |
+| `GET` | `/api/policy-sandbox` | Policy Sandbox data (Coordinator only) |
+| `GET` | `/api/advisors/balance` | Preview an even advisor workload (Coordinator only) |
+| `POST` | `/api/advisors/balance` | Apply the chosen balance moves |
+| `POST` | `/api/advisors/balance/undo` | Undo a balance |
+
+All responses use one JSON envelope: `{ "success": true, "data": ... }` on success, or `{ "success": false, "error": "message" }` with a matching HTTP status (400, 401, 403, 404, 409).
 
 ## Tests
 
-Run the automated suites from their respective folders:
+Run the automated suites from their folders:
 
 ```bash
 cd client
@@ -365,18 +403,27 @@ npm test -- --run
 
 ```bash
 cd server
-npm test
+npx jest --runInBand
 ```
 
-Client tests use Vitest and React Testing Library; server tests use Jest and require a local MongoDB test database. Five concrete server integration cases in `server/tests/advisingDraft.integration.test.js` are:
+The client has 538 Vitest + React Testing Library tests in 59 files; the server has 70 Jest + Supertest test files. Server tests need a local MongoDB test database run as a replica set (see Build Status).
 
-1. `Req62/74 creates and reloads an incomplete draft without preferences; no student/admin edit access`.
-2. `Req70/71 excludes completed, unmet-prerequisite, future-semester and unpublished courses`.
-3. `Req63 requires mandatory courses first and Req79 reports missing mandatory courses`.
-4. `Req76 rejects timetable overlap and reserves the last seat once across two concurrent students`.
-5. `Req87/91 wallet settlement adds courses atomically, then slots, review, processing and reopening use the actual schedule`.
+Examples of server integration tests (Jest), with the file to run:
 
-Run them with `npm test -- --runInBand tests/advisingDraft.integration.test.js` from `server/`; a local MongoDB test database must be running. For manual API checks, use Postman with `http://localhost:5000/api` and a bearer token from login. Capture at least five passing test results or Postman requests for submission; screenshots are not currently included here.
+| # | Test | File |
+| --- | --- | --- |
+| 1 | `Req62/74 creates and reloads an incomplete draft without preferences; no student/admin edit access` | `tests/advisingDraft.integration.test.js` |
+| 2 | `Req70/71 excludes completed, unmet-prerequisite, future-semester and unpublished courses` | `tests/advisingDraft.integration.test.js` |
+| 3 | `Req63 requires mandatory courses first and Req79 reports missing mandatory courses` | `tests/advisingDraft.integration.test.js` |
+| 4 | `Req76 rejects timetable overlap and reserves the last seat once across two concurrent students` | `tests/advisingDraft.integration.test.js` |
+| 5 | `Req87/91 wallet settlement adds courses atomically, then slots, review, processing and reopening use the actual schedule` | `tests/advisingDraft.integration.test.js` |
+| 6 | `applies only the chosen moves through the usual assignment, and skips a student changed since the preview` | `tests/workloadBalancer.test.js` |
+| 7 | `undoes a balance, leaving previously unassigned students with their new advisor` | `tests/workloadBalancer.test.js` |
+| 8 | `previews an even split, keeps students in the middle of advising, and changes nothing` | `tests/workloadBalancer.test.js` |
+
+Run one file with, for example, `npx jest --runInBand tests/workloadBalancer.test.js` from `server/`.
+
+For manual API checks, use Postman with base URL `http://localhost:5000/api`: call `POST /auth/login` with a seeded account, then send the returned token as `Authorization: Bearer <token>` on the other requests in [API References](#api-references).
 
 ## Contribute
 
@@ -384,12 +431,15 @@ Contributions from the project team are welcome. Create a feature branch, instal
 
 ## Credits
 
-- German University in Cairo course materials and MET curriculum: [GUC](https://www.guc.edu.eg/).
-- [React](https://react.dev/), [Vite](https://vite.dev/), [Node.js](https://nodejs.org/), [Express](https://expressjs.com/), [MongoDB](https://www.mongodb.com/docs/), and [Mongoose](https://mongoosejs.com/docs/).
-- [Vitest](https://vitest.dev/), [Jest](https://jestjs.io/), [React Testing Library](https://testing-library.com/docs/react-testing-library/intro/), and [Postman](https://learning.postman.com/).
-- [Stripe API documentation](https://docs.stripe.com/) and [Google Calendar API documentation](https://developers.google.com/calendar/api/guides/overview).
-- Add any external tutorials or videos used by the team here; none were identified in the repository.
+- German University in Cairo MET curriculum and course pages: [GUC](https://www.guc.edu.eg/).
+- Framework documentation: [React](https://react.dev/), [Vite](https://vite.dev/), [Node.js](https://nodejs.org/), [Express](https://expressjs.com/), [MongoDB](https://www.mongodb.com/docs/) and [Mongoose](https://mongoosejs.com/docs/).
+- Testing documentation: [Vitest](https://vitest.dev/), [Jest](https://jestjs.io/), [React Testing Library](https://testing-library.com/docs/react-testing-library/intro/), [Supertest](https://github.com/ladjs/supertest) and [Postman](https://learning.postman.com/).
+- Integrations: [Stripe API documentation](https://docs.stripe.com/), [Stripe test cards](https://docs.stripe.com/testing), [Google Calendar API guides](https://developers.google.com/calendar/api/guides/overview) and [Nodemailer](https://nodemailer.com/).
+- Accessibility guidance: [WCAG 2.2](https://www.w3.org/TR/WCAG22/) and the [WAI-ARIA Authoring Practices](https://www.w3.org/WAI/ARIA/apg/).
+- README structure: the course's README.MD file template.
 
 ## License
 
-The server package declares ISC, and the repository has no root `LICENSE` file. The course rubric requests Apache License 2.0 when Stripe is used; see the [Apache License 2.0 text](https://www.apache.org/licenses/LICENSE-2.0). Confirm the team's intended project-wide license before redistribution; this README does not relicense third-party code.
+This project is licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), as required for projects that use Stripe.
+
+Third-party packages keep their own licenses (for example React, Express and Mongoose are MIT-licensed). Stripe and Google services are used under their own terms of service, in test (sandbox) mode only.
