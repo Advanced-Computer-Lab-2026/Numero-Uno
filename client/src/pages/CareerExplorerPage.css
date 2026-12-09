@@ -1,0 +1,197 @@
+/* Career Explorer. Builds on the Time Machine's colours, course cards and map (GraduationTimeMachinePage.css).
+   Flat colours only; every text colour meets WCAG AA on its background. */
+
+.ce-tracks {
+  margin-top: 20px;
+
+  h2 {
+    margin: 0;
+    font-size: 1.1rem;
+  }
+}
+
+.ce-track-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ce-track {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  width: 100%;
+  height: 100%;
+  padding: 12px 14px;
+  font: inherit;
+  text-align: left;
+  color: #1f2937;
+  background: #fff;
+  border: 1px solid #d1d5db;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+
+  strong {
+    font-size: 0.95rem;
+  }
+  &:hover {
+    border-color: var(--sec, #6d28d9);
+  }
+  &:focus-visible {
+    outline: 3px solid var(--sec, #6d28d9);
+    outline-offset: 2px;
+  }
+  &[aria-pressed='true'] {
+    background: var(--sec-tint, #f5f3ff);
+    border: 2px solid var(--sec-strong, #5b21b6);
+    padding: 11px 13px;
+  }
+}
+
+.ce-track-blurb {
+  font-size: 0.82rem;
+  line-height: 1.35;
+  color: #4b5563;
+}
+
+.ce-track-count {
+  margin-top: 4px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--sec-strong, #5b21b6);
+}
+
+/* What is open on the left, the graduation date on the right. */
+.ce-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(240px, 1fr);
+  gap: 16px;
+  align-items: start;
+  margin-top: 20px;
+}
+
+.ce-summary,
+.ce-finish {
+  padding: 16px 18px;
+  border-radius: var(--radius, 12px);
+}
+
+.ce-summary {
+  background: #fff;
+  border: 1px solid var(--border, #e5e7eb);
+
+  h2 {
+    margin: 4px 0 0;
+    font-size: 1.05rem;
+  }
+}
+
+.ce-finish {
+  background: var(--tm-available-t);
+  border: 1px solid var(--tm-available-s);
+  border-left: 5px solid var(--tm-available);
+
+  &.is-late {
+    background: var(--tm-failed-t);
+    border-color: var(--tm-failed-s);
+    border-left-color: var(--tm-failed);
+  }
+}
+
+.ce-finish-term {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 12px;
+  margin: 6px 0 0;
+
+  strong {
+    font-size: 1.7rem;
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    color: var(--text-h);
+  }
+}
+.ce-finish.is-late .ce-finish-term strong {
+  color: var(--tm-failed);
+}
+
+.ce-finish-picks {
+  margin: 10px 0 0;
+  color: #1f2937;
+}
+
+.ce-map {
+  margin-top: 20px;
+
+  h2 {
+    margin: 0;
+    font-size: 1.1rem;
+  }
+  /* Few courses per column: centre them, so the path narrows into the track's electives. */
+  .tm-column {
+    display: flex;
+    flex-direction: column;
+  }
+  .tm-column > ul {
+    flex: 1;
+    align-content: center;
+  }
+  .tm-map-scroll {
+    cursor: grab;
+  }
+}
+
+/* The track's electives, each with its state. */
+.tm-track-list {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9rem;
+
+  li {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+  small {
+    color: #4b5563;
+  }
+  .is-completed { --c: var(--tm-completed); --t: var(--tm-completed-t); }
+  .is-current { --c: var(--tm-current); --t: var(--tm-current-t); }
+  .is-ready { --c: var(--tm-available); --t: var(--tm-available-t); }
+  .is-failed { --c: var(--tm-failed); --t: var(--tm-failed-t); }
+  .is-locked { --c: var(--tm-locked); --t: var(--tm-locked-t); }
+}
+
+.tm-track-state {
+  flex: none;
+  min-width: 84px;
+  padding: 1px 8px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-align: center;
+  color: var(--c);
+  background: var(--t);
+  border: 1px solid var(--c);
+  border-radius: 999px;
+}
+
+@media (max-width: 760px) {
+  .ce-columns {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ce-track {
+    transition: none;
+  }
+}

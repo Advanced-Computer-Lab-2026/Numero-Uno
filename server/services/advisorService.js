@@ -97,7 +97,9 @@ async function removeAdvisor(id) {
   return changeMembership(advisor, false);
 }
 
-async function assignAdvisorToStudent(studentId, advisorId, coordinator) {
+// `expectedAdvisorId` (optional, null for none): move the student only if this is still their advisor, so a change
+// made by someone else in the meantime is never overwritten (the Workload Balancer's moves and undo).
+async function assignAdvisorToStudent(studentId, advisorId, coordinator, { expectedAdvisorId } = {}) {
   if (!mongoose.isObjectIdOrHexString(studentId)) throw new AppError(400, 'Invalid student id.');
   if (!mongoose.isObjectIdOrHexString(advisorId)) throw new AppError(400, 'Invalid advisor id.');
 
@@ -107,6 +109,9 @@ async function assignAdvisorToStudent(studentId, advisorId, coordinator) {
   ]);
   if (!student) throw new AppError(404, 'Advising student not found.');
   if (!advisor) throw new AppError(404, 'Choose an active advisor in the advising system.');
+  if (expectedAdvisorId !== undefined && String(student.advisor ?? null) !== String(expectedAdvisorId ?? null)) {
+    throw new AppError(409, 'The assigned Advisor changed. Reload the student and try again.');
+  }
 
   if (String(student.advisor) === advisor.id) {
     await student.populate('advisor', 'fullName email');

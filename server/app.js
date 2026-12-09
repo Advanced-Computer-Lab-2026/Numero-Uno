@@ -28,6 +28,8 @@ app.use(cors({ origin: process.env.CLIENT_ORIGIN || 'http://localhost:5173' }));
 app.use('/api/courses/import', express.json({ limit: '1mb' }));
 // Req 30 permits up to 500 student IDs (over 10kb); leave other endpoints at their normal limit.
 app.use('/api/schedule-templates/:id/students', express.json({ limit: '32kb' }));
+// The Workload Balancer sends every chosen move (up to 1000) at once.
+app.use('/api/advisors/balance', express.json({ limit: '128kb' }));
 app.use(express.json({ limit: '10kb' }));
 
 app.use('/api/auth', authRoutes);
@@ -54,6 +56,7 @@ app.use('/api/swap-requests', require('./routes/swapRequestRoutes')); // Req 35-
 app.use('/api/slot-change-requests', require('./routes/slotChangeRequestRoutes')); // Req 40-42
 app.use('/api/offering-duplications', require('./routes/offeringDuplicationRoutes')); // Req 24
 app.use('/api/pending-work', require('./routes/pendingWorkRoutes')); // Req 122
+app.use('/api/policy-sandbox', require('./routes/policySandboxRoutes')); // Pitch feature: Policy Sandbox
 
 app.use(notFound);
 app.use(errorHandler);
